@@ -41,7 +41,7 @@ CHECK_PANELS = """() => {
     if(kind==='vacuum')d.state='cleaning';
     if(!fitsType(d,p)||!Object.hasOwn(paths,p.icon))throw Error('Missing configuration for '+p.key);
     mock.items=[d];prefs[d.entity_id]={deviceType:p.key};combine();showPanel(d);
-    if(!$('panelMain')||!$('panelMain').innerText.includes(p.title)||!document.querySelector('.panel-body').children.length)
+    if(!$('panelMain')||!$('panelMain').textContent.includes(p.title)||!document.querySelector('.panel-body').children.length)
       throw Error('Empty panel for '+p.key);
     if(document.querySelector('.physical [data-key="ok"]') && kind!=='remote')throw Error('Unbound direction key');
     if(p.face==='lighting'){
@@ -296,7 +296,7 @@ def exercise():
                 assert count>=50
                 print("Manual profiles",count)
                 capture('catalogue')
-                page.fill('#findType','washing')
+                page.fill('#findType','washing machine')
                 assert page.locator('#typeResults [data-type]').count()==1
                 click('#typeResults [data-type=washer]')
                 assert page.locator('.target-list button').count()==0

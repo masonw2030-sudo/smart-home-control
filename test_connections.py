@@ -70,6 +70,18 @@ class AccountTests(unittest.TestCase):
             with self.assertRaises(VendorError):
                 src.send(dict(entity=tv['entity_id'],service='volume_set',args={'volume_level':1.5}))
 
+    def test_tv_inputs_and_channels(self):
+        src=account('smartthings')
+        with patch.object(src,'request',return_value=samsung_fixture()) as req:
+            tv=src.snapshot()['items'][0]['entity_id']
+            for service,field,value,command in [('set_channel','channel','7.1','setTvChannel'),('select_source','source','HDMI2','setInputSource')]:
+                src.send(dict(entity=tv,service=service,args={field:value}))
+                result=req.call_args.args[1]['commands'][0]
+                self.assertEqual((result['command'],result['arguments']),(command,[value]))
+                for args in [{field:'HDMI42'},{field:value,'other':1},{}]:
+                    with self.assertRaises(VendorError):
+                        src.send(dict(entity=tv,service=service,args=args))
+
     def test_smartthings_health_pagination_and_missing_parent(self):
         src=account('smartthings')
         items=samsung_fixture()['items']

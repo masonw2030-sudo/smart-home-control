@@ -90,7 +90,11 @@ class Remote:
             ws=client()(uri,ssl=ctx,proxy=None,compression=None,open_timeout=5,
                         close_timeout=0.5,max_size=131072,max_queue=16)
             self.socket=ws
-            if self.closed or hashlib.sha256(ws.socket.getpeercert(binary_form=True)).hexdigest()!=actual:
+            if self.closed:
+                ws.close()
+                self.socket=None
+                raise TVError("Pairing has ended.")
+            if hashlib.sha256(ws.socket.getpeercert(binary_form=True)).hexdigest()!=actual:
                 raise TVError("Pairing ended. Check your TV and try again.")
             deadline=time.monotonic()+30
             for _ in range(32):

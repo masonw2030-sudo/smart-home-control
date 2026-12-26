@@ -288,6 +288,7 @@ async function pollDirect(source,cmd){
     }catch(err){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
+      if(source.provider==='Samsung Wi-Fi' && err.message.startsWith('Wait a moment'))throw err;
       if(source.provider==='Samsung Wi-Fi'||err.status===410 || (source.cloud && err.message.startsWith('Access denied')))clearInterval(source.timer);
       if(!source.error)record(source.name+' · '+err.message,'warning');
       source.error=err.message;
