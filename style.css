@@ -281,3 +281,6 @@ body.booting > :not(#loading){visibility:hidden!important}
   #loading #launchRetry{animation:offer-reload 0s 8s forwards!important}
 }
 @media(max-height:430px){#loading{--tile:62px;overflow-y:auto}.launch-brand{gap:12px;padding:18px 0}}
+
+/* Optical kerning: separate r and m without changing the other letter pairs. */
+.brand .wordmark-tail,.launch-brand .wordmark-tail{margin-left:.045em}
