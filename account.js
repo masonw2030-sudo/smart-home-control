@@ -1,91 +1,221 @@
-// File mode is a standalone notebook. Server mode stores account data in SQLite.
-const offline=location.protocol==='file:';
-let profile, queue=Promise.resolve(), unsaved=0, failed=false;
-const retry=document.getElementById('retry');
-const indicator=document.getElementById('saveState');
-const account=document.getElementById('profile');
-function readLocal(key){
- return offline?localStorage.getItem(key):profile.data[key];
+// Local files keep their own notebook. Server mode talks only to the current origin.
+const offline = location.protocol === 'file:';
+const indicator = document.getElementById('saveState');
+const retry = document.getElementById('retry');
+const account = document.getElementById('profile');
+const localPending = new Map();
+let profile, ended = false, saving, dirty = false, saveError = null;
+const readLocal = key => offline ? localStorage.getItem(key) : profile.data[key];
+
+function saveStatus(message, error = false) {
+  indicator.classList.toggle('failed', error);
+  indicator.textContent = message;
+  retry.hidden = !error || ended;
 }
-function saveLocal(key,value){
- if(offline){localStorage.setItem(key,value);return}
- profile.data[key]=value;
- enqueueSave();
+
+async function api(path, data) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch('/api/' + path, {
+      cache:'no-store', signal:controller.signal,
+      ...(data ? {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({...data, session:profile.session})
+      } : {})
+    });
+    const result = await response.json();
+    if (!response.ok) throw Object.assign(Error(result.error || 'Request failed.'), {status:response.status});
+    return result;
+  } catch (err) {
+    if (!err.status) throw Error('Could not reach Forma. Check the local server.');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
-function enqueueSave(){
- unsaved++;
- indicator.textContent='Saving…';
- queue=queue.then(async()=>{
-   if(failed)return;
-   const response=await fetch('/api/home',{
-     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)
-   });
-   const result=await response.json();
-   if(!response.ok)throw Error(result.error);
-   profile.version=result.version;
-   unsaved--;
-   if(!unsaved)indicator.textContent='Saved on device';
- }).catch(err=>{
-   retry.hidden=false;
-   failed=true;
-   indicator.className='failed';
-   indicator.textContent='Unsaved · '+err.message;
- });
+
+// Coalesce rapid edits without acknowledging a revision until SQLite commits it.
+function flush() {
+  if (saving || !dirty || ended || saveError) return saving;
+  saving = Promise.resolve().then(async () => {
+    saveStatus('Saving…');
+    while (dirty && !ended) {
+      dirty = false;
+      if (offline) {
+        for (const [key,value] of localPending) {
+          localStorage.setItem(key,value);
+          localPending.delete(key);
+        }
+      } else {
+        const ack = await api('home', {data:profile.data, version:profile.version});
+        profile.version = ack.version;
+      }
+    }
+    if (!ended) saveStatus(offline ? 'Saved in this browser' : 'Saved on device');
+  }).catch(err => {
+    dirty = true;
+    saveError = err;
+    if (err.status === 401) return endSession();
+    saveStatus('Unsaved · ' + err.message, true);
+  }).finally(() => {saving = null});
+  return saving;
 }
-retry.onclick=()=>{
- // Reuse the current revision. A newer save from another tab must win.
- failed=false;
- unsaved=0;
- retry.hidden=true;
- indicator.className='';
- enqueueSave();
+
+function saveLocal(key, value) {
+  if (ended) return;
+  if (offline) localPending.set(key,value);
+  else profile.data[key] = value;
+  dirty = true;
+  flush();
+}
+
+retry.onclick = async () => {
+  if (!saveError) return;
+  if (saveError.status === 409) {
+    modal('A newer version exists',
+      '<p>Another tab saved this profile. Download this layout before reloading to preserve your edits. Device assignments are not included in the download.</p>',
+      'Reload saved version', () => { dirty = false; location.reload() });
+    $('actions').prepend(button('Download layout', exportLayout, 'outlined'));
+    return;
+  }
+  saveError = null;
+  await flush();
 };
-window.addEventListener('beforeunload',e=>{
- if(unsaved){e.preventDefault();e.returnValue=true}
+
+window.addEventListener('beforeunload', e => {
+  if (dirty || saving) { e.preventDefault(); e.returnValue = true }
 });
-async function start(){
- if(!offline){
-   const response=await fetch('/api/home',{cache:'no-store'});
-   if(!response.ok)throw Error('Start python3 server.py and open http://localhost:8050');
-   profile=await response.json();
-   account.hidden=false;
-   account.textContent=profile.name.slice(0,1);
-   account.title=profile.name+' · Sign out';
-   indicator.textContent='On this device';
-   account.onclick=async()=>{
-     await queue;
-     if(unsaved&&!confirm('Unsaved changes will be lost. Sign out?'))return;
-     try{
-     const result=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:profile.session})});
-     if(result.ok||result.status===401){unsaved=0;location.replace('/')}
-     else throw Error();
-     }catch{alert('Unable to sign out. Check that Forma is running and try again.')}
-   };
-   async function checkSession(){
-     try{
-       const response=await fetch('/api/home',{cache:'no-store'});
-       if(response.status===401||(response.ok&&(await response.json()).session!==profile.session)){
-         if(typeof disconnect==='function')disconnect('Account session ended.');
-         if(!unsaved)location.replace('/');
-         else{
-           indicator.className='failed';
-           indicator.textContent='Session ended. Export your plan and reload.';
-         }
-       }
-     }catch{indicator.textContent='Cannot reach local server'}
-   }
-   window.addEventListener('focus',checkSession);
-   setInterval(checkSession,60000);
-   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
- }else indicator.textContent='Local file · no account';
- for(const src of ['app.js','model.js','devices.js']){
-   await new Promise((resolve,reject)=>{
-     const script=document.createElement('script');
-     script.src=src;
-     script.onload=resolve;
-     script.onerror=()=>reject(Error('Unable to load '+src));
-     document.body.append(script);
-   });
- }
+
+function endSession() {
+  if (ended) return;
+  ended = true;
+  if (typeof disconnect === 'function') disconnect('Signed out.');
+  if (!dirty && !saving) return location.replace('/');
+  saveStatus('Session ended', true);
+  document.querySelector('dialog[open]')?.close();
+  document.querySelectorAll('body > :not(dialog)').forEach(el => el.hidden = true);
+  const locked = document.createElement('dialog');
+  locked.innerHTML = '<h1>Session ended</h1><p>Your latest edits may not have been saved. Export the layout before returning to sign-in.</p>';
+  locked.oncancel = e => e.preventDefault();
+  locked.append(button('Download layout', exportLayout, 'outlined'), button('Return to sign-in', () => {
+    dirty = false; saving = null; location.replace('/');
+  },'primary'));
+  document.body.append(locked);
+  locked.showModal();
 }
-start().catch(err=>{indicator.className='failed';indicator.textContent=err.message});
+
+async function checkSession() {
+  if (ended || offline || !profile) return;
+  const current = profile.session;
+  try {
+    const remote = await api('session');
+    if (current === profile.session && remote.session !== current) endSession();
+  } catch (err) {
+    if (err.status === 401 && current === profile.session) endSession();
+  }
+}
+
+async function signOut() {
+  await flush();
+  if (dirty && !confirm('Sign out and discard unsaved edits?')) return;
+  try {
+    await api('logout', {});
+    dirty = false;
+    ended = true;
+    location.replace('/');
+  } catch (err) {
+    if (err.status === 401) endSession();
+    else $('error').textContent = err.message;
+  }
+}
+
+function accountMenu() {
+  modal('Your profile', '<p id="identity"></p><p id="method"></p><div class="accountActions"></div>');
+  $('identity').textContent = profile.name;
+  $('method').textContent = (profile.provider === 'local' ? 'Local account' : 'Google sign-in') +
+    ' · Data stored on this computer';
+  const list = document.querySelector('.accountActions');
+  list.append(button('Layout history', showRevisions, 'outlined'));
+  if (profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
+  const exit = button('Sign out', signOut, 'danger');
+  exit.id = 'signOut';
+  list.append(exit);
+}
+
+function passwordDialog() {
+  modal('Change password', `
+    <p>Other sessions for this account will be signed out.</p>
+    <label>Current password<input type="password" id="current" autocomplete="current-password" maxlength="256" required></label>
+    <label>New password<input type="password" id="replacement" autocomplete="new-password" minlength="12" maxlength="256" placeholder="At least 12 characters" required></label>
+    <label>Confirm new password<input type="password" id="repeat" autocomplete="new-password" minlength="12" maxlength="256" required></label>`, 'Update password', async () => {
+    const newPassword = $('replacement').value;
+    if (newPassword !== $('repeat').value) throw Error('The two new passwords must match.');
+    await flush();
+    if (dirty) throw Error('Resolve unsaved edits before changing your password.');
+    const result = await api('password', {password:$('current').value,newPassword});
+    profile.session = result.session;
+    notify('Password changed. Other sessions signed out.');
+  });
+}
+
+async function showRevisions() {
+  modal('Layout history', '<p>Restore an earlier layout. You can undo the change. Device preferences stay as they are.</p><div id="versions" role="status">Loading…</div>');
+  const list = $('versions');
+  try {
+    await flush();
+    if (dirty) throw Error('Resolve unsaved changes before restoring a layout.');
+    const {items} = await api('revisions', {});
+    list.textContent = items.length ? '' : 'Earlier versions will appear after your next layout edit.';
+    for (const item of items) {
+      const line = node('div','','row version');
+      const info = node('div',new Date(item.saved*1000).toLocaleString());
+      info.append(node('small', 'Revision ' + item.version + ' · ' + item.floors + ' levels · ' + item.rooms + ' rooms'));
+      const restore = button('Restore', async () => {
+        restore.disabled = true;
+        try {
+          const response = await api('revision',{version:item.version});
+          if (!dialog.open || !list.isConnected) return;
+          importLayout(response.layout);
+          dialog.close();
+          notify('Earlier layout restored.');
+        } catch (err) {
+          if (list.isConnected) $('error').textContent = err.message;
+          restore.disabled = false;
+        }
+      },'outlined');
+      line.append(info,restore);
+      list.append(line);
+    }
+  } catch (err) {list.textContent = err.message}
+}
+
+async function start() {
+  if (!offline) {
+    profile = await api('home');
+    account.hidden = false;
+    account.textContent = profile.name.slice(0,1);
+    account.title = profile.name + ' · Your profile';
+    account.onclick = accountMenu;
+    saveStatus('On this device');
+    window.addEventListener('focus',checkSession);
+    document.addEventListener('visibilitychange', () => {if (!document.hidden) checkSession()});
+    setInterval(checkSession,30000);
+    window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
+  } else saveStatus('Local file · no account');
+  for (const src of ['app.js','model.js','studio.js','controls.js','devices.js']) {
+    await new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(Error('Unable to load ' + src));
+      document.body.append(script);
+    });
+  }
+  document.body.classList.remove('booting');
+}
+
+start().catch(err => {
+  if (err.status === 401) return location.replace('/');
+  document.getElementById('loading').textContent = err.message + ' Reload this page to retry.';
+});

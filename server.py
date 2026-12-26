@@ -1,4 +1,5 @@
-"""Forma's loopback-only account server. Run with python3 server.py."""
+"""Local-only Forma server. All state lives under the current user's home directory."""
+import argparse
 import hashlib
 import hmac
 import json
@@ -9,16 +10,23 @@ import re
 import secrets
 import sqlite3
 import time
-import sys
 import webbrowser
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock
+from threading import RLock
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-STATIC = {"mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js", "account.js", "login.js"}
+STATIC = {
+    "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js",
+}
+PLAN = "forma.plan.v1"
+MAX_BODY = 2_000_000
+MAX_PLAN = 500_000
+HISTORY = 15
+SESSION_SECONDS = 12 * 3600
 
 
 def password_hash(password, salt):
@@ -35,128 +43,253 @@ def google_identity(token, client):
     return "google:" + claims["sub"], claims["email"]
 
 
+class Problem(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def integer(value):
+    return type(value) is int and 0 <= value < 2**63 - 1
+
+
+def plan_summary(text):
+    try:
+        if not isinstance(text, str) or len(text.encode()) > MAX_PLAN:
+            raise ValueError
+        plan = json.loads(text)
+        floors = plan["floors"]
+        if not isinstance(floors, list) or not 1 <= len(floors) <= 100:
+            raise ValueError
+        if not all(isinstance(f["rooms"], list) for f in floors):
+            raise ValueError
+        return {"floors": len(floors), "rooms": sum(len(f["rooms"]) for f in floors)}
+    except (ValueError, TypeError, KeyError, RecursionError):
+        raise Problem(400, "Invalid layout or layout over 500 KB.") from None
+
+
+def save_profile(db, user, body):
+    """Only archive replaced layouts. Device-only writes never evict floor plans."""
+    data, version = body.get("data"), body.get("version")
+    if not isinstance(data, dict) or not integer(version):
+        raise Problem(400, "Invalid profile.")
+    if PLAN in data:
+        plan_summary(data[PLAN])
+    encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
+    with db:
+        row = db.execute("SELECT data FROM profiles WHERE id=? AND version=?",
+                         (user, version)).fetchone()
+        if not row:
+            raise Problem(409, "Another tab saved a newer version.")
+        previous = json.loads(row[0]).get(PLAN)
+        if previous and previous != data.get(PLAN):
+            db.execute("INSERT INTO revisions VALUES (?,?,?,?)",
+                       (user, version, time.time(), previous))
+            db.execute("""
+                DELETE FROM revisions WHERE owner=? AND version NOT IN (
+                    SELECT version FROM revisions WHERE owner=? ORDER BY version DESC LIMIT ?
+                )
+            """, (user, user, HISTORY))
+        result = db.execute("UPDATE profiles SET data=?,version=version+1 "
+                            "WHERE id=? AND version=?", (encoded, user, version))
+        if not result.rowcount:
+            raise Problem(409, "Another tab saved a newer version.")
+    return {"version": version + 1}
+
+
+def list_revisions(db, user):
+    items = []
+    for version, stamp, layout in db.execute(
+        "SELECT version,saved,layout FROM revisions WHERE owner=? ORDER BY version DESC", (user,)
+    ):
+        try:
+            items.append({"version": version, "saved": stamp, **plan_summary(layout)})
+        except Problem:
+            continue
+    return {"items": items}
+
+
 class Handler(BaseHTTPRequestHandler):
+    # No access log. Credentials and layouts don't belong in terminal output.
     def log_message(self, *args):
         pass
 
-    def reply(self, code, obj, mime="application/json", cookie=None):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(12)
+        self.cookie = None
+
+    def reply(self, code, obj, mime="application/json"):
         raw = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
         self.send_response(code)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if mime == "text/html":
+            google = " https://accounts.google.com" if CLIENT and b"login.js" in raw else ""
+            self.send_header("Content-Security-Policy", (
+                "default-src 'self'; object-src 'none'; base-uri 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; "
+                f"script-src 'self'{google}; style-src 'self' 'unsafe-inline'{google}; "
+                f"connect-src 'self' ws: wss:{google}; frame-src 'self'{google}"
+            ))
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        if cookie is not None:
-            self.send_header("Set-Cookie", f"forma={cookie}; HttpOnly; SameSite=Strict; Path=/")
+        if self.cookie is not None:
+            expire = "" if self.cookie else "; Max-Age=0"
+            self.send_header("Set-Cookie", f"forma={self.cookie}; HttpOnly; SameSite=Strict; Path=/{expire}")
         self.end_headers()
         self.wfile.write(raw)
 
-    def error(self, code, message):
-        self.reply(code, {"error": message})
+    def request_body(self, host):
+        if self.headers.get("Origin") != "http://" + host or self.headers.get_content_type() != "application/json":
+            raise Problem(403, "Use the local Forma app.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_BODY:
+            raise Problem(413, "Request size exceeds local limits.")
+        body = json.loads(self.rfile.read(length))
+        if not isinstance(body, dict):
+            raise Problem(400, "Invalid JSON.")
+        return body
 
-    def route(self):
-        server = self.server
-        host = self.headers.get("Host")
-        if host != f"localhost:{server.server_port}":
-            return self.error(403, "Open Forma at localhost.")
-        cookies = SimpleCookie(self.headers.get("Cookie", ""))
-        sid = cookies["forma"].value if "forma" in cookies else ""
+    def session(self, sid):
+        s = self.server
         now = time.time()
-        server.sessions = {k: v for k, v in server.sessions.items() if v[1] > now}
-        user = server.sessions.get(sid, (None,))[0]
-        db = server.db
-        if self.command == "GET":
+        s.sessions = {k: v for k, v in s.sessions.items() if v[1] > now}
+        return s.sessions.get(sid, (None, None, None))
+
+    def get(self, sid):
+        s = self.server
+        with s.lock:
+            user, expiry, tag = self.session(sid)
             if self.path == "/api/config":
-                return self.reply(200, {"client": CLIENT})
-            if self.path == "/api/home":
+                return {"client": CLIENT}
+            if self.path in ("/api/home", "/api/session"):
                 if not user:
-                    return self.error(401, "Sign in again.")
-                name, data, version = db.execute(
+                    raise Problem(401, "Sign in again.")
+                if self.path == "/api/session":
+                    return {"session": tag, "expires": expiry}
+                name, data, version = s.db.execute(
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
-                return self.reply(200, dict(name=name, data=json.loads(data), version=version,
-                                            session=server.sessions[sid][2]))
-            filename = self.path[1:]
-            if self.path in ("/", "/index.html"):
-                filename = "index.html" if user else "login.html"
-            elif filename not in STATIC:
-                return self.error(404, "No such page.")
-            return self.reply(200, (ROOT / filename).read_bytes(), mimetypes.guess_type(filename)[0])
+                return dict(name=name, data=json.loads(data), version=version, session=tag,
+                            provider=user.split(":")[0], expires=expiry)
+        filename = self.path[1:]
+        if self.path in ("/", "/index.html"):
+            filename = "index.html" if user else "login.html"
+        elif filename not in STATIC or not (ROOT / filename).is_file():
+            raise Problem(404, "No such page.")
+        return (ROOT / filename).read_bytes()
 
-        if (self.headers.get("Origin") != "http://" + host or
-                self.headers.get_content_type() != "application/json"):
-            return self.error(403, "Use the local Forma app.")
-        try:
-            length = int(self.headers["Content-Length"] or 0)
-            if not 0 < length <= 1_000_000:
-                return self.error(413, "Request size exceeds local limits.")
-            body = json.loads(self.rfile.read(length))
-            if not isinstance(body, dict):
-                raise ValueError
-        except (ValueError, RecursionError):
-            return self.error(400, "Invalid JSON.")
-        if self.path in ("/api/logout", "/api/home"):
-            if not user or body.get("session") != server.sessions[sid][2]:
-                return self.error(401, "Session changed. Export your plan and reload.")
-            if self.path == "/api/logout":
-                del server.sessions[sid]
-                return self.reply(200, {}, cookie="")
-            data = body.get("data")
-            if not isinstance(data, dict) or not isinstance(body.get("version"), int):
-                return self.error(400, "Invalid profile.")
-            with db:
-                count = db.execute("UPDATE profiles SET data=?,version=version+1 "
-                                   "WHERE id=? AND version=?",
-                                   (json.dumps(data), user, body["version"])).rowcount
-            if count != 1:
-                return self.error(409, "Changed in another tab. Export and reload.")
-            return self.reply(200, {"version": body["version"] + 1})
-
-        server.attempts = [t for t in server.attempts if now - t < 60]
-        if len(server.attempts) >= 12:
-            return self.error(429, "Too many attempts. Wait one minute.")
-        server.attempts.append(now)
+    def authenticate(self, sid, body):
+        s = self.server
+        now = time.time()
+        s.attempts = [t for t in s.attempts if now - t < 60]
+        if len(s.attempts) >= 12:
+            raise Problem(429, "Too many attempts. Wait one minute.")
+        s.attempts.append(now)
         if self.path == "/api/google" and CLIENT:
             try:
                 uid, name = google_identity(body.get("credential"), CLIENT)
             except Exception:
-                return self.error(401, "Google verification failed. Check setup and try again.")
-            with db:
-                db.execute("INSERT OR IGNORE INTO profiles(id,name) VALUES(?,?)", (uid, name))
-        elif self.path in ("/api/register", "/api/login"):
-            name, password = body.get("name"), body.get("password")
-            if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{3,32}", name):
-                return self.error(400, "Use 3–32 letters, digits, dots, underscores or hyphens.")
-            if not isinstance(password, str) or not 12 <= len(password) <= 256:
-                return self.error(400, "Use a password of 12–256 characters.")
-            uid = "local:" + name.lower()
-            if self.path == "/api/register":
-                salt = secrets.token_bytes(16)
-                try:
-                    with db:
-                        db.execute("INSERT INTO profiles(id,name,salt,hash) VALUES(?,?,?,?)",
-                                   (uid, name, salt, password_hash(password, salt)))
-                except sqlite3.IntegrityError:
-                    return self.error(409, "Username already registered.")
+                raise Problem(401, "Google verification failed. Check setup and try again.") from None
+            with s.db:
+                s.db.execute("INSERT OR IGNORE INTO profiles(id,name) VALUES(?,?)", (uid, name))
+        elif self.path in ("/api/register", "/api/login", "/api/password"):
+            change = self.path == "/api/password"
+            if change:
+                uid, _, tag = self.session(sid)
+                if not uid or tag != body.get("session") or not uid.startswith("local:"):
+                    raise Problem(401, "Sign in to a local profile first.")
             else:
-                row = db.execute("SELECT salt,hash FROM profiles WHERE id=?", (uid,)).fetchone()
+                name = body.get("name")
+                if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{3,32}", name):
+                    raise Problem(400, "Use 3–32 letters, digits, dots, underscores or hyphens.")
+                uid = "local:" + name.lower()
+            password = body.get("password")
+            if not isinstance(password, str) or not 12 <= len(password) <= 256:
+                raise Problem(400, "Use a password of 12–256 characters.")
+            if self.path != "/api/register":
+                row = s.db.execute("SELECT salt,hash FROM profiles WHERE id=?", (uid,)).fetchone()
                 digest = password_hash(password, row[0] if row else secrets.token_bytes(16))
                 if not row or not hmac.compare_digest(row[1], digest):
-                    return self.error(401, "Incorrect username or password.")
+                    raise Problem(401, "Incorrect username or password.")
+            if change:
+                new = body.get("newPassword")
+                if not isinstance(new, str) or not 12 <= len(new) <= 256 or new == password:
+                    raise Problem(400, "Choose a different password of 12–256 characters.")
+                salt = secrets.token_bytes(16)
+                with s.db:
+                    s.db.execute("UPDATE profiles SET salt=?, hash=? WHERE id=?",
+                                 (salt, password_hash(new, salt), uid))
+                s.sessions = {k: v for k, v in s.sessions.items() if v[0] != uid}
+            elif self.path == "/api/register":
+                salt = secrets.token_bytes(16)
+                try:
+                    with s.db:
+                        s.db.execute("INSERT INTO profiles(id,name,salt,hash) VALUES(?,?,?,?)",
+                                     (uid, name, salt, password_hash(password, salt)))
+                except sqlite3.IntegrityError:
+                    raise Problem(409, "Username already registered.") from None
         else:
-            return self.error(404, "Sign-in method unavailable.")
-        server.sessions.pop(sid, None)
-        key = secrets.token_urlsafe(32)
-        server.sessions[key] = (uid, now + 43200, secrets.token_urlsafe(24))
-        self.reply(200, {}, cookie=key)
+            raise Problem(404, "Sign-in method unavailable.")
+        s.attempts.pop()
+        s.sessions.pop(sid, None)
+        self.cookie = secrets.token_urlsafe(32)
+        tag = secrets.token_urlsafe(24)
+        s.sessions[self.cookie] = (uid, time.time() + SESSION_SECONDS, tag)
+        return {"session": tag}
+
+    def post(self, sid, body):
+        s = self.server
+        if self.path in ("/api/login", "/api/register", "/api/google", "/api/password"):
+            return self.authenticate(sid, body)
+        user, _, tag = self.session(sid)
+        if not user or tag != body.get("session"):
+            raise Problem(401, "Session changed. Export your plan and reload.")
+        if self.path == "/api/logout":
+            del s.sessions[sid]
+            self.cookie = ""
+            return {}
+        if self.path == "/api/home":
+            return save_profile(s.db, user, body)
+        if self.path == "/api/revisions":
+            return list_revisions(s.db, user)
+        if self.path == "/api/revision" and integer(body.get("version")):
+            row = s.db.execute("SELECT layout FROM revisions WHERE owner=? AND version=?",
+                               (user, body["version"])).fetchone()
+            if row:
+                return {"layout": row[0]}
+        raise Problem(404, "No such resource.")
 
     def do_GET(self):
-        self.connection.settimeout(10)
         try:
-            with self.server.lock:
-                self.route()
+            host = self.headers.get("Host")
+            if host != f"localhost:{self.server.server_port}":
+                raise Problem(403, "Open Forma at localhost.")
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            sid = cookies["forma"].value if "forma" in cookies else ""
+            if self.command == "POST":
+                body = self.request_body(host)
+                with self.server.lock:
+                    result = self.post(sid, body)
+            else:
+                result = self.get(sid)
+            if isinstance(result, bytes):
+                mime = "text/html" if self.path == "/" else mimetypes.guess_type(self.path)[0]
+                self.reply(200, result, mime or "application/octet-stream")
+            else:
+                self.reply(200, result)
+        except Problem as exc:
+            self.reply(exc.code, {"error": str(exc)})
+        except (CookieError, ValueError, RecursionError):
+            self.reply(400, {"error": "Invalid request."})
         except sqlite3.Error:
-            self.error(500, "Database unavailable. Check disk and permissions.")
+            self.reply(500, {"error": "Database unavailable. Check disk and permissions."})
+        except (ConnectionError, TimeoutError):
+            pass
 
     do_POST = do_GET
 
@@ -165,26 +298,53 @@ def create_server(data=DATA, port=8050):
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.db = sqlite3.connect(data / "profiles.sqlite3", check_same_thread=False)
-    server.db.execute("CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT,"
-                      "salt BLOB,hash BLOB,data TEXT DEFAULT '{}',version INTEGER DEFAULT 0)")
-    server.lock = Lock()
+    server.db.executescript("""
+        CREATE TABLE IF NOT EXISTS profiles (
+            id TEXT PRIMARY KEY, name TEXT, salt BLOB, hash BLOB,
+            data TEXT DEFAULT '{}', version INTEGER DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS revisions (
+            owner TEXT, version INTEGER, saved REAL, layout TEXT, PRIMARY KEY(owner,version)
+        );
+    """)
+    server.lock = RLock()
     server.sessions = {}
     server.attempts = []
     return server
 
 
-if __name__ == "__main__":
+def main():
     os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--open", action="store_true", help="Launch the local site in your browser")
+    parser.add_argument("--port", type=int, default=8050)
+    args = parser.parse_args()
+    if not hasattr(hashlib, "scrypt"):
+        parser.error("This Python is missing scrypt. Install Python 3.12+ from python.org.")
+    global CLIENT
     if CLIENT:
-        import google.oauth2.id_token
-        import google.auth.transport.requests
-    with create_server() as server:
-        print("Open http://localhost:8050")
-        if "--open" in sys.argv:
-            webbrowser.open("http://localhost:8050")
+        try:
+            import google.oauth2.id_token  # noqa: F401
+            import google.auth.transport.requests  # noqa: F401
+        except ImportError:
+            print("Google sign-in disabled. Install requirements-google.txt to enable it.")
+            CLIENT = ""
+    try:
+        server = create_server(port=args.port)
+    except (OSError, sqlite3.Error) as exc:
+        parser.error(f"Could not open Forma on port {args.port}. Check running copies and disk access. {exc}")
+    with server:
+        address = f"http://localhost:{server.server_port}"
+        print(f"Forma is running at {address}. Press Ctrl+C to stop.")
+        if args.open:
+            webbrowser.open(address)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
             server.db.close()
+
+
+if __name__ == "__main__":
+    main()

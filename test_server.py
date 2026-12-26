@@ -57,6 +57,51 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.call("/api/home")["data"], first["data"])
         self.call("/profiles.sqlite3", expected=404)
 
+    def test_layout_history_has_owners_and_a_limit(self):
+        self.call("/api/register", self.user)
+        state = self.call("/api/home")
+        for i in range(server.HISTORY + 4):
+            plan = {"floors": [{"rooms": [{"name": str(i)}]}]}
+            state["data"][server.PLAN] = json.dumps(plan)
+            state.update(self.call("/api/home", state))
+        before = self.call("/api/revisions", state)["items"]
+        self.assertEqual(len(before), server.HISTORY)
+        state["data"]["preference"] = True
+        state.update(self.call("/api/home", state))
+        self.assertEqual(before, self.call("/api/revisions", state)["items"])
+        version = before[0]["version"]
+        previous = self.call("/api/revision", dict(state, version=version))
+        self.assertEqual(json.loads(previous["layout"])["floors"][0]["rooms"][0]["name"], str(version-1))
+        self.call("/api/register", dict(self.user, name="sandy"))
+        second = self.call("/api/home")
+        self.assertEqual(self.call("/api/revisions", second)["items"], [])
+        self.call("/api/revision", dict(second, version=version), 404)
+        self.call("/api/revisions", state, 401)
+
+    def test_bad_layout_preserves_existing_record(self):
+        self.call("/api/register", self.user)
+        state = self.call("/api/home")
+        for layout in ('bad json', '{"floors": []}', 'x' * 500001, 12):
+            self.call("/api/home", dict(state, data={server.PLAN: layout}), 400)
+        self.assertEqual(state, self.call("/api/home"))
+
+    def test_local_password_change(self):
+        self.call("/api/register", self.user)
+        first = self.cookie
+        self.cookie = ""
+        self.call("/api/login", self.user)
+        state = self.call("/api/home")
+        change = dict(self.user, newPassword="a-longer-test-password", session=state["session"])
+        self.call("/api/password", dict(change, password="not-the-right-one"), 401)
+        self.call("/api/password", change)
+        self.assertNotEqual(state['session'], self.call("/api/session")["session"])
+        self.cookie = first
+        self.call("/api/session", expected=401)
+        self.call("/api/login", self.user, 401)
+        self.call("/api/login", dict(self.user, password=change["newPassword"]))
+        with patch.object(server.time, "time", return_value=10**10):
+            self.call("/api/home", expected=401)
+
     @patch.object(server, "CLIENT", "test")
     @patch.object(server, "google_identity")
     def test_google_boundary(self, verify):

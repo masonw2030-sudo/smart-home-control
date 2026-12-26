@@ -42,19 +42,30 @@ function notify(text){
 }
 const dialog=document.querySelector('dialog');
 $('close').onclick=()=>dialog.close();
-dialog.onclose=()=>{$('fields').replaceChildren();$('form').onsubmit=null};
+dialog.onclose=()=>{
+ if(dialog.open)return;
+ $('fields').replaceChildren();
+ $('form').onsubmit=null;
+};
 function modal(title,html,action,submit){
  $('title').textContent=title;
  $('fields').innerHTML=html;
  $('error').textContent='';
  $('actions').replaceChildren();
- if(action)$('actions').append(node('button',action,'primary'));
- $('form').onsubmit=e=>{
+ const confirmButton=node('button',action||'','primary');
+ if(action)$('actions').append(confirmButton);
+ $('form').onsubmit=async e=>{
    e.preventDefault();
-   try{if(submit && submit()!==false)dialog.close()}
-   catch(err){$('error').textContent=err.message}
+   if(!submit||confirmButton.disabled)return;
+   confirmButton.disabled=true;
+   try{
+     if(await submit()!==false&&confirmButton.isConnected)dialog.close();
+   }catch(err){
+     if(confirmButton.isConnected)$('error').textContent=err.message;
+   }finally{ confirmButton.disabled=false }
  };
- dialog.showModal();
+ if(!dialog.open)dialog.showModal();
+ $('fields').querySelector('input:not([type="file"]),select')?.focus();
 }
 const colors=['#84afff','#7ad5bc','#c29df2','#f4be80','#f2a1b8','#bdcf83','#a0afc4'];
 const accents={Blue:'#2854dc',Violet:'#7043c6',Teal:'#04756f',Rose:'#b32c59',Clay:'#a44a22',Graphite:'#2c3954'};
@@ -116,7 +127,7 @@ function persist(){
 }
 function edit(fn){
  const before=snapshot();
- try{fn();validate(home)}
+ try{fn();validate(home);checkSize(JSON.stringify(home))}
  catch(e){restore(before);throw e}
  historyBack.push(before);
  if(historyBack.length>60)historyBack.shift();
@@ -267,26 +278,56 @@ function roomForm(r={}){
  if(r.id)removeAction('Delete this room?',()=>{floor().rooms=floor().rooms.filter(a=>a.id!==r.id);selected=''});
 }
 $('addRoom').onclick=()=>roomForm();
+function checkSize(text){
+ if(new Blob([text]).size>500000)throw Error('The layout must be smaller than 500 KB.');
+}
+function download(blob,filename){
+ const link=node('a','');
+ link.download=filename;
+ link.href=URL.createObjectURL(blob);
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+function exportLayout(){
+ download(new Blob([JSON.stringify(home)],{type:'application/json'}),'forma-plan.json');
+}
+function importLayout(text){
+ checkSize(text);
+ let data;
+ try{data=JSON.parse(text)}catch{throw Error('Choose a valid Forma JSON file.')}
+ data=validate(data);
+ edit(()=>{home=data;level=0;selected=''});
+ stack=false;
+ setMode('draw');
+ fit();
+}
 $('backup').onclick=()=>{
- modal('Floor plan files','<p>Export the layout only. Import replaces this layout and can be undone.</p><button type="button" class="outlined" id="export">Export JSON</button><label>Import layout<input type="file" id="file" accept=".json"></label>');
- $('export').onclick=()=>{
-   const link=node('a','');
-   link.download='forma-plan.json';
-   link.href=URL.createObjectURL(new Blob([JSON.stringify(home,null,2)],{type:'application/json'}));
-   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
- };
+ modal('Plans & exports',`
+   <p>Save a copy of this layout. Exports leave out device assignments, sign-in details and activity.</p>
+   <div class="accountActions">
+    <button type="button" class="outlined" id="export">Download layout · JSON</button>
+    <button type="button" class="outlined" id="imageExport">Save current view · PNG</button>
+   </div><label>Import a layout<input type="file" id="file" accept=".json"></label>
+   <small>Import replaces your layout. Use Undo to go back.</small>`);
+ $('export').onclick=exportLayout;
+ $('imageExport').onclick=exportImage;
+ if(!offline)document.querySelector('.accountActions').append(button('Layout history',showRevisions,'outlined'));
  $('file').onchange=async e=>{
-   const file=e.target.files[0];
+   const input=e.target,file=input.files[0];
    if(!file)return;
    try{
      if(file.size>500000)throw Error('Maximum file size is 500 KB.');
-     const data=validate(JSON.parse(await file.text()));
-     edit(()=>{home=data;level=0;selected=''});
-     dialog.close();fit();
-   }catch(err){$('error').textContent=err.message}
+     const text=await file.text();
+     if(!dialog.open||!input.isConnected)return;
+     importLayout(text);
+     dialog.close();
+     notify('Layout imported.');
+   }catch(err){
+     input.value='';
+     if(input.isConnected)$('error').textContent=err.message;
+   }
  };
 };
-
 $('gridToggle').onclick=()=>edit(()=>{home.view={...settings(),grid:!settings().grid}});
 $('custom').onclick=()=>{
  const view=settings();

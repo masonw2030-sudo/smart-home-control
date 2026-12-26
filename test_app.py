@@ -33,7 +33,10 @@ def exercise():
 
     with serve(handler, "127.0.0.1", 0) as server, sync_playwright() as p:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        engine = os.getenv("FORMA_ENGINE", "chromium")
+        browser = getattr(p, engine).launch(
+            executable_path=os.getenv("CHROMIUM") if engine == "chromium" else None
+        )
         page = browser.new_page(viewport={"width": 1340, "height": 820})
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("dialog", lambda dialog: dialog.accept())
@@ -172,9 +175,26 @@ def exercise():
                 page.fill("#name", "Saved studio")
                 click("#actions .primary")
                 page.wait_for_selector("text=Saved on device")
+                click("#addRoom")
+                page.fill("#name", "Second")
+                click("#actions .primary")
+                page.wait_for_selector("text=Saved on device")
                 click("#profile")
+                click("text=Layout history")
+                click("#versions button")
+                page.wait_for_selector("text=Saved on device")
+                assert page.locator("#rooms .entry").count() == 1
+                click("#profile")
+                click("text=Change password")
+                page.fill("#current", "for-testing-only")
+                page.fill("#replacement", "a-new-password-for-tests")
+                page.fill("#repeat", "a-new-password-for-tests")
+                click("#actions .primary")
+                page.wait_for_selector("dialog", state="hidden")
+                click("#profile")
+                click("#signOut")
                 page.fill("#username", "tester")
-                page.fill("#password", "for-testing-only")
+                page.fill("#password", "a-new-password-for-tests")
                 click("#signin .primary")
                 page.wait_for_selector("text=Saved studio")
                 assert not errors, errors
