@@ -77,7 +77,7 @@ function symbolFor(d){
   const symbol=prefs[d.entity_id]?.symbol;
   if(deviceIcons.includes(symbol))return symbol;
   const physical=prefs[d.entity_id]?.bluetoothType;
-  if(d.attributes?.measurement==='battery'&&['headphones','speaker'].includes(physical))return typeIcon(physical);
+  if(d.attributes?.measurement&&typeLibrary.has(physical)&&(prefs[d.entity_id]?.readings?.length||sources.get(d.source)?.items.length===1))return typeIcon(physical);
   const kind=deviceType(d),unit=d.attributes?.unit_of_measurement;
   if(kind==='sensor'){
     if(unit==='%')return 'humidifier';

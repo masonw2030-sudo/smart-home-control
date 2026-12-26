@@ -4,7 +4,7 @@ function speakerPicker(route){
   const target=route?.provider==='route'?route:null;
   modal('Speakers & headphones','<div id="audioChoices"></div><p id="outputHint"></p><div id="outputs"></div>');
   const list=$('outputs');
-  $('outputHint').textContent=target?'Choose '+target.name+' in the '+target.label+' or system output menu, then open the player.':'Pair Bluetooth speakers in system settings first. Audio files play locally on this device.';
+  $('outputHint').textContent=target?'Choose '+target.name+(target.physicalType?' ('+typeLabel(target.physicalType)+')':'')+' in the '+target.label+' or system output menu, then open the player.':'Pair Bluetooth speakers in system settings first. Audio files play locally on this device.';
   const offer=(label,desc,fn,iconKey='speaker',hue='pink')=>{
     const b=choiceRow(label,desc,iconKey,hue,async()=>{
       b.disabled=true;

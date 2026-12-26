@@ -8,7 +8,7 @@ const names={wiz:'WiZ',speaker:'Sonos · local',ha:'Home Assistant',wled:'WLED',
 const info={
  wiz:'Connect a local WiZ light or plug with local communication enabled.',
  speaker:'Use the local address of a Sonos player. For other Wi-Fi speakers use Find Wi-Fi speakers.',
- ble:'Select a nearby Bluetooth sensor with a standard battery or environmental service. Read battery level, temperature and humidity.',
+ ble:'Choose a nearby Bluetooth device. Compatible standard services can report battery and environmental readings.',
  shelly1:'Connect a first-generation Shelly device for relay control, metering and available sensor readings.',
  ha:'Lights, switches, sensors, fans, scenes, media players and thermostats from your existing server.',
  wled:'Connect an LED controller running WLED. Controls global power, brightness and main segment colour.',
@@ -179,7 +179,7 @@ async function syncHA(){
   try{await ws.syncing}finally{ws.buffer=null;ws.syncing=null}
 }
 
-function openConnection(target,token,monitor,saveFor=''){
+function openConnection(target,token,monitor,saveFor='',manualType=false){
   let pendingCredential=saveFor?{url:saveFor,provider:'ha',access:token}:null;
   const chosenType=pendingType;
   if(socket)throw Error('Home Assistant already connected.');
@@ -213,7 +213,11 @@ function openConnection(target,token,monitor,saveFor=''){
           if(pendingCredential){saveDeviceKey(pendingCredential);pendingCredential=null}
           record('Connected to '+target.host);
           combine();tab('devices');
-          if(chosenType&&!dialog.open){
+          if(manualType){
+            const source=sources.get('ha');source.seen=new Set(ws.states.keys());
+            if(!dialog.open)identifyNewDevices(source,source.items,true);
+            else newChannels.set('ha',{link:ws,ids:new Set(ws.states.keys()),manual:true});
+          }else if(chosenType&&!dialog.open){
             const source=sources.get('ha');source.seen=new Set(ws.states.keys());
             finishType(chosenType,source);
           }
@@ -256,7 +260,7 @@ function scheduleCards(){
   },150);
 }
 
-async function addDirect(data){
+async function addDirect(data,manualType=false){
   const chosenType=pendingType;
   const panel=$('fields').firstElementChild;
   const result=await api('device',{action:'connect',...data});
@@ -282,7 +286,8 @@ async function addDirect(data){
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
   source.seen=new Set(items.map(d=>d.entity_id));
-  if(chosenType)finishType(chosenType,source);else identifyNewDevices(source);
+  if(manualType)identifyNewDevices(source,source.items,true);
+  else if(chosenType)finishType(chosenType,source);else identifyNewDevices(source);
 }
 
 async function pollDirect(source,cmd){
@@ -420,7 +425,7 @@ function shortcutList(target){
   target.append(list);
 }
 
-function connectDialog(initial='ha',saved){
+function connectDialog(initial='ha',saved,manualType=false){
   modal('Manual setup',`
     <label>Integration<select id="provider"></select></label>
     <p id="guide"></p><div id="inputs"></div>
@@ -440,7 +445,7 @@ function connectDialog(initial='ha',saved){
       const token=$('useSaved')?.checked?(await api('vault',{action:'use',provider:'ha',url:endpoint})).access:field.value.trim();
       if(!field.isConnected||!dialog.open||new URL($('url').value).href!==endpoint)return false;
       if(!token)throw Error('Enter an access token.');
-      openConnection(target,token,monitor,store?endpoint:'');
+      openConnection(target,token,monitor,store?endpoint:'',manualType);
       $('token').value='';
     }else{
       const data={provider:kind,monitor,address:$('ip').value.trim(),name:$('alias').value.trim(),
@@ -450,7 +455,7 @@ function connectDialog(initial='ha',saved){
       const save=kind==='openhab'&&data.tls&&$('saveKey')?.checked;
       if(kind==='openhab'&&data.tls)data.saved=!!$('useSaved')?.checked;
       if(save&&!data.access)throw Error('Enter a token first.');
-      if(await addDirect(data)===false)return false;
+      if(await addDirect(data,manualType)===false)return false;
       if(remember && !ended)rememberLink(data);
       if(save&&!data.saved&&!ended)await saveDeviceKey(data);
     }
@@ -463,13 +468,13 @@ function connectDialog(initial='ha',saved){
     $('monitor').checked=true;
     const submit=$('actions').querySelector('.primary');
     submit.disabled=false;
-    submit.textContent=kind==='ble'?'Choose sensor':'Connect';
+    submit.textContent=kind==='ble'?'Search for devices':'Connect';
     if(kind==='ble'){
       $('inputs').replaceChildren();
       submit.disabled=!navigator.bluetooth?.requestDevice || !window.isSecureContext;
       $('privacy').textContent=submit.disabled?
         'This browser does not provide Web Bluetooth. Try Chrome on a compatible device or use Home Assistant.':
-        'Read-only. You choose one sensor in your browser. Forma reads it every 30 seconds while visible.';
+        'Choose a nearby device in your browser. Supported readings refresh every 30 seconds while visible.';
       return;
     }
     if(kind==='ha'){

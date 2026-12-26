@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
     files=app.updates.base.copy()
     files['style.css']+=b'\n:root{--forma-auto-test:verified}'
     downloads=[]
-    version='2.2.12'
+    version='2.2.13'
     meta=dict(engine=updates.ENGINE,version=version,source='9'*40,files=updates.describe(files))
     # Initially there is no update. Make it available only after a room is saved.
     available=False

@@ -20,7 +20,7 @@ def verify_upgrade(previous,browser):
     sys.path.insert(0,str(previous))
     import server
     import updates
-    assert server.ROOT==previous and updates.BASE in ('2.2.0','2.2.1')
+    assert server.ROOT==previous and updates.BASE in ('2.2.0','2.2.1','2.2.11')
     current=runpy.run_path(str(ROOT/'updates.py'))
     paths=server.STATIC|{'index.html','login.html'}
     meta=current['manifest'](ROOT,paths)

@@ -1,5 +1,5 @@
-// Standard read-only Bluetooth LE services. No device discovery outside the
-// browser's permission picker, manufacturer commands or background pairing.
+// Bluetooth LE connections use the browser permission picker. Only verified
+// standard read-only measurements are exposed, never invented commands.
 const bleReadings = [
   {service:0x180f, uuid:0x2a19, label:'Battery', unit:'%', size:1,
     decode:v=>v.getUint8(0), min:0, max:100},
@@ -98,18 +98,23 @@ function closeBluetooth(source) {
 }
 
 const pairingBluetooth=new Set();
-async function chooseBluetooth(picker,selectedDevice,prefix='') {
-  if(!navigator.bluetooth?.requestDevice || !window.isSecureContext)
+async function selectBluetoothDevice(prefix=''){
+  if(!navigator.bluetooth?.requestDevice||!window.isSecureContext)
     throw Error('Use a browser with Web Bluetooth on localhost, or pair through Home Assistant.');
   let device;
   try{
-    device=selectedDevice||await navigator.bluetooth.requestDevice({
-      filters:prefix?[{namePrefix:prefix}]:[{services:[0x180f]},{services:[0x181a]}],
+    device=await navigator.bluetooth.requestDevice({
+      ...(prefix?{filters:[{namePrefix:prefix}]}:{acceptAllDevices:true}),
       optionalServices:[0x180f,0x181a,0x180a]
     });
   }catch(err){
     throw Error(err.name==='NotFoundError'?'Selection cancelled.':'Bluetooth is unavailable. Check browser and system permissions.');
   }
+  if(isComputer(device.name))throw Error('This looks like a computer. Nothing was added.');
+  return device;
+}
+async function chooseBluetooth(picker,selectedDevice){
+  const device=selectedDevice||await selectBluetoothDevice();
   if(ended||!picker.isConnected||!dialog.open)return;
   if(isComputer(device.name))throw Error('This looks like a computer. Nothing was added.');
   if(!device.gatt)throw Error('No Bluetooth LE connection is available. Check Bluetooth permissions.');
@@ -117,15 +122,15 @@ async function chooseBluetooth(picker,selectedDevice,prefix='') {
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device.id));
   const id='ble:'+Array.from(new Uint8Array(bytes,0,10),n=>n.toString(16).padStart(2,'0')).join('');
   if(ended||!picker.isConnected||!dialog.open)return;
-  if(sources.has(id)||pairingBluetooth.has(id))throw Error('This sensor is connected or pairing already.');
+  if(sources.has(id)||pairingBluetooth.has(id))throw Error('This device is connected or pairing already.');
   pairingBluetooth.add(id);
-  const source={id,device,name:(device.name||'Bluetooth sensor').slice(0,70),
+  const source={id,device,name:(device.name||'Bluetooth device').slice(0,70),
     provider:'Bluetooth LE',monitor:true,channels:[],items:[]};
   const lost=()=>{
     if(sources.get(id)!==source)return;
     sources.delete(id);
     closeBluetooth(source);
-    record(source.name+' disconnected. Select the sensor again to reconnect.','warning');
+    record(source.name+' disconnected. Select the device again to reconnect.','warning');
     combine();
   };
   source.lost=lost;
@@ -133,7 +138,7 @@ async function chooseBluetooth(picker,selectedDevice,prefix='') {
   try{
     let server;
     try{server=await device.gatt.connect()}
-    catch{throw Error('Can’t connect. Move the sensor closer, wake it and disconnect any other app using it.')}
+    catch{throw Error('Can’t connect. Move the device closer, wake it and disconnect any other app using it.')}
     if(ended||!picker.isConnected||!dialog.open)return;
     const model=[];
     for(const uuid of [0x2a29,0x2a24]){
@@ -161,7 +166,7 @@ async function chooseBluetooth(picker,selectedDevice,prefix='') {
       }catch{ /* An optional service or characteristic may be absent. */ }
     }
     if(ended||!picker.isConnected||!dialog.open)return;
-    if(!source.channels.length)throw Error('No standard measurements found. For audio, choose Speakers & headphones.');
+    if(!source.channels.length)throw Error('This device does not expose a supported Bluetooth service. For audio, pair in system settings. For other controls, use its supported integration.');
     await readBluetooth(source);
     if(!offline && (await api('session')).session!==profile.session){endSession();return}
     if(ended||!picker.isConnected||!dialog.open||!device.gatt.connected)return;
@@ -171,7 +176,7 @@ async function chooseBluetooth(picker,selectedDevice,prefix='') {
     },30000);
     record('Connected · '+source.name+' (Bluetooth LE)');
     combine();tab('devices');
-    if(pendingType)finishType(pendingType,source);else identifyNewDevices(source);
+    identifyNewDevices(source,source.items,true);
   }finally{
     pairingBluetooth.delete(id);
     if(sources.get(id)!==source)closeBluetooth(source);

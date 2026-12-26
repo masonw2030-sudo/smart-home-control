@@ -109,3 +109,13 @@ article .card-top{gap:2px}
  #cards .guides{margin:16px 0}
  #cards .guides h2{font-size:17px}
 }
+
+/* A shared, text-only connection list for both radios. */
+.nearby-list{border:1px solid var(--line);border-radius:16px;background:var(--surface,#fff);overflow:hidden;margin-block:8px 14px}
+.nearby-list:empty{display:none}
+#fields .nearby-row{border:0;border-radius:0;background:#fff;width:100%;min-height:54px;padding:15px 17px;display:block;text-align:left;font-size:15px;font-weight:540;color:var(--ink);overflow-wrap:anywhere;transition:background .15s}
+#fields .nearby-row+.nearby-row{border-top:1px solid var(--line)}
+#fields .nearby-row:hover{background:#edf1f6}
+#fields .nearby-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.nearby-review{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;margin:5px 0 15px;background:#fff;overflow-wrap:anywhere}
+.nearby-selected{font-size:18px;font-weight:600;letter-spacing:-.025em}

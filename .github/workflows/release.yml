@@ -1,4 +1,4 @@
-name: Publish Forma 2.2.11 interface update
+name: Publish Forma 2.2.12 interface update
 on:
   push:
     branches: [main]
@@ -7,7 +7,7 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'fc6694e3cd51f743fd3727e7fe4d052e2636c927'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '4bffc5d76889965bf79ad077bac2acc9a618a558'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -24,20 +24,28 @@ jobs:
       - run: python -m unittest test_server test_bridges test_connections test_local
       - run: for script in *.js; do node --check "$script"; done
       - run: python tools/test_auto_update.py
+      - run: python tools/test_nearby_ui.py
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.2.11
+          path: build/previous
+          persist-credentials: false
+      - name: Verify existing 2.2.11 installations can download the delta
+        run: python tools/test_upgrade.py build/previous
       - uses: actions/checkout@v5
         with:
           ref: v2.2.1
-          path: build/previous
+          path: build/base
           persist-credentials: false
-      - name: Verify existing 2.2.1 installations can download the delta
-        run: python tools/test_upgrade.py build/previous
+      - name: Verify the original desktop and portable base can download the delta
+        run: python tools/test_upgrade.py build/base
       - name: Generate the interface manifest
         run: |
           python - <<'PY'
           import json, os, server, updates
           from pathlib import Path
           meta=updates.manifest(server.ROOT,server.STATIC|{'index.html','login.html'})
-          assert meta['version']=='2.2.11' and meta['engine']=='2.2.0'
+          assert meta['version']=='2.2.12' and meta['engine']=='2.2.0'
           meta['source']=os.environ['GITHUB_SHA']
           Path('Forma-UI.json').write_text(json.dumps(meta,sort_keys=True))
           PY
@@ -62,26 +70,26 @@ jobs:
         run: |
           set -euo pipefail
           jq -e --arg source "$GITHUB_SHA" '
-            .version == "2.2.11" and .engine == "2.2.0" and
+            .version == "2.2.12" and .engine == "2.2.0" and
             .source == $source and (.files|length) == 24 and
             all(.files|to_entries[]; (.key|test("^[a-z]+[.](js|css|html|svg)$")) and
               (.value[0]>0 and .value[0]<=524288) and (.value[1]|test("^[a-f0-9]{64}$")))
           ' Forma-UI.json
           cat > notes.md <<'NOTES'
-          ## Forma 2.2.11
+          ## Forma 2.2.12
 
-          - Refined the Forma wordmark spacing on the launch screen, login and top-left header.
-          - Compatible updates now download and install automatically in the main profile, with verification before reloading.
-          - Automatic installation waits for pending saves, device commands and other dialogs. Disable it in Updates if preferred.
-          - Restore bundled interface also disables automatic updates so the restored version stays in place.
+          - Wi-Fi and Bluetooth now use a matching, name-only device list with no product icons or service names.
+          - Review a device, connect, and manually choose its type every time. Wi-Fi controls stay limited to the integration's actual capabilities.
+          - Search for new Bluetooth devices in the browser's permission picker. Previously permitted devices appear by name. Compatible Bluetooth readings remain read-only; selecting a physical type never creates unsupported controls.
+          - Already paired Bluetooth audio outputs on macOS appear in the same list. Computer names are excluded.
 
-          **Already using 2.2.0 or 2.2.1?** Open the main profile and choose **Updates → Check for updates → Install and reload** once. Future compatible releases install automatically by default. No new full download is necessary. Your home and material library remain on your device.
+          **Already using 2.2.11?** Forma automatically installs the verified changed interface files unless automatic updates are turned off. Open Profile → Updates to check now. Earlier copies can install directly through Updates once.
 
-          **New installations:** [Download Mac, Windows, Core or Full base packages and checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1), then install this interface update inside Forma. This is a delta-only release, not a new desktop executable.
+          **New installations:** [Download Mac, Windows, Core or Full base packages and checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1), then install the interface update inside Forma. No new full download is required.
 
-          Tiny source-only commits do not trigger app updates; only published stable releases do.
+          Only published stable releases trigger the updater; tiny source-only commits do not.
           NOTES
           printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c . Forma-UI.json)" >> notes.md
-          gh release create v2.2.11 --target "$GITHUB_SHA" --title "Forma 2.2.11 · Automatic updates" --latest --notes-file notes.md Forma-UI.json
-          gh api "repos/$GH_REPO/releases/tags/v2.2.11" | jq -e --arg source "$GITHUB_SHA" '
+          gh release create v2.2.12 --target "$GITHUB_SHA" --title "Forma 2.2.12 · Simplified Wi-Fi and Bluetooth" --latest --notes-file notes.md Forma-UI.json
+          gh api "repos/$GH_REPO/releases/tags/v2.2.12" | jq -e --arg source "$GITHUB_SHA" '
             .draft == false and .prerelease == false and (.body|contains($source))'

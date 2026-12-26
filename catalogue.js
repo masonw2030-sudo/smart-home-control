@@ -350,7 +350,7 @@ function chooseType(p){
   backTo(()=>showCatalogue(),'All types');
 }
 
-function samsungPair(){
+function samsungPair(manualType=false){
   modal('Samsung TV','<p>Turn on your TV and connect it to the same trusted network. Find its IP under Network Status on the TV.</p>'+
     '<label>TV address<input id="tvIP" placeholder="192.168.1.42" inputmode="decimal" required></label>'+
     '<label>Name (optional)<input id="tvName" placeholder="Living room TV" maxlength="48"></label>'+
@@ -364,15 +364,15 @@ function samsungPair(){
         const status=$('tvWait');
         status.textContent='Waiting for the TV. Approve Forma on the screen within 30 seconds.';
         try{
-          await addDirect({provider:'samsung',address,name,fingerprint,confirmed:true,monitor:false,tls:true});
+          await addDirect({provider:'samsung',address,name,fingerprint,confirmed:true,monitor:false,tls:true},manualType);
         }finally{if(status.isConnected)status.textContent='Check the TV before trying to pair again.'}
       });
     $('tvTarget').textContent=(name||'Samsung TV')+' · '+address;
     $('tvPin').textContent=fingerprint;
-    backTo(samsungPair);
+    backTo(()=>samsungPair(manualType));
     return false;
   });
-  backTo(()=>chooseType(typeLibrary.get('tv')));
+  backTo(manualType?wifiPicker:()=>chooseType(typeLibrary.get('tv')));
 }
 
 // Ask about an actual connection, never a discovery result or a made-up device.
@@ -416,20 +416,22 @@ function connectionKey(source){
 function stillConnected(source){
   return source.id?sources.get(source.id)===source:source.connection===socket && !!socket;
 }
-function identifyNewDevices(source,items=source.items){
+function identifyNewDevices(source,items=source.items,manual=false){
   if(ended||!stillConnected(source))return;
-  const targets=questionCandidates(source,items);
+  const targets=manual?(source.device?(items.length?[readingDevice(source)]:[]):
+    items.filter(d=>!isComputer(d.attributes?.friendly_name,d.attributes?.model,d.entity_id)&&
+      [...typeLibrary.values()].some(p=>fitsType(d,p)))):questionCandidates(source,items);
   if(!targets.length)return;
   pendingType='';
-  const list=targets.map(d=>d.entity_id);
+  const list=targets.map(d=>d.entity_id),completed=new Set();
   function choose(){
     if(ended||!stillConnected(source)){dialog.close();return}
-    const waiting=list.map(id=>byId.get(id)).filter(d=>d&&needsType(d,source));
+    const waiting=list.map(id=>byId.get(id)).filter(d=>d&&!completed.has(d.entity_id)&&(manual||needsType(d,source)));
     if(!waiting.length){dialog.close();return}
     modal('Identify devices','<p id="reviewCount"></p><input type="search" id="reviewSearch" aria-label="Search new devices" placeholder="Search new devices"><div id="reviewList" class="target-list"></div>');
     $('reviewCount').textContent=waiting.length===1?
-      'One device still needs a type. You can also choose it later from its card.':
-      waiting.length+' devices have no clear type. Choose any you recognise or finish later from their cards.';
+      'Choose a type for this connected device. You can change it later from its card.':
+      'Choose types for '+waiting.length+' connected devices. You can finish later from their cards.';
     const rows=$('reviewList'),field=$('reviewSearch');
     const render=()=>{
       const q=field.value.trim().toLowerCase();
@@ -437,7 +439,7 @@ function identifyNewDevices(source,items=source.items){
       rows.replaceChildren();
       const more=offset=>{
         for(const d of visible.slice(offset,offset+32)){
-          const row=choiceRow(friendly(d),d.entity_id,symbolFor(d),'blue',()=>askType(d,source,choose));
+          const row=choiceRow(friendly(d),d.entity_id,symbolFor(d),'blue',()=>askType(d,source,()=>{completed.add(d.entity_id);choose()}));
           rows.append(row);
         }
         if(visible.length>offset+32)rows.append(button('Show more',e=>{e.currentTarget.remove();more(offset+32)}));
@@ -453,7 +455,10 @@ function identifyNewDevices(source,items=source.items){
 }
 function askType(d,source,back){
   const ble=!!source.device,entity=d.entity_id;
-  const candidates=ble?bluetoothTypes(source):[...typeLibrary.values()].filter(p=>fitsType(d,p));
+  // Bluetooth hardware can be labelled with any physical type. Its live
+  // panel continues to be determined by verified GATT readings, not the label.
+  const candidates=ble?[...new Set([...bluetoothTypes(source),...typeLibrary.values()])]:
+    [...typeLibrary.values()].filter(p=>fitsType(d,p));
   if(!candidates.length)return;
   if(domain(d)==='switch')candidates.sort((a,b)=>Number(b.face==='power')-Number(a.face==='power'));
   modal('What is this device?', '<div id="identifyType"><div class="identity-card"><span id="identityIcon"></span><div><strong id="identityName"></strong><small id="identitySource"></small></div></div><p id="identityHint"></p><div id="identityOptions"></div></div>');
@@ -462,10 +467,10 @@ function askType(d,source,back){
   $('identityName').textContent=name;
   $('identitySource').textContent=source.provider+' · '+(ble?source.items.map(x=>x.attributes.readingLabel).join(', '):source.address||d.entity_id);
   $('identityIcon').innerHTML=icon(ble?'bluetooth':domain(d)==='switch'?'switch':domain(d)==='media_player'?'media_player':'sensor');
-  const note=ble?'Choose a main reading for this device. Bluetooth measurements are read-only.':
+  const note=ble?'Choose the physical device type. Only the measurements this connection provides will appear.':
     domain(d)==='switch'?'What does this switch control? This connection only supports power.':
     'Choose a layout. Only supported controls and readings will appear.';
-  $('identityHint').textContent=(ble&&source.items.length===1?'Choose a device type. This Bluetooth link supports readings only.':note)+
+  $('identityHint').textContent=note+
     (!ble&&source.monitor?' Monitor only is on.':'');
   function select(p){
     const live=byId.get(entity);
@@ -540,7 +545,7 @@ function reviewChannels(source){
   const ids=waiting?.link===connectionKey(source)?waiting.ids:new Set();
   for(const d of fresh)if(needsType(d,source))ids.add(d.entity_id);
   if(!ids.size)return;
-  newChannels.set(id,{link:connectionKey(source),ids});
+  newChannels.set(id,{link:connectionKey(source),ids,manual:waiting?.manual===true});
   nextQuestion();
 }
 function nextQuestion(){
@@ -549,7 +554,7 @@ function nextQuestion(){
     newChannels.delete(id);
     const source=sources.get(id);
     if(!source||job.link!==connectionKey(source))continue;
-    identifyNewDevices(source,source.items.filter(d=>job.ids.has(d.entity_id)));
+    identifyNewDevices(source,source.items.filter(d=>job.ids.has(d.entity_id)),job.manual===true);
     if(dialog.open)return;
   }
 }

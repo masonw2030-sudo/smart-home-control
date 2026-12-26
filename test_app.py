@@ -98,7 +98,7 @@ BLUETOOTH = """() => {
   };
   Object.defineProperty(navigator,'bluetooth',{configurable:true,value:{
     async requestDevice(options){
-      if(options.acceptAllDevices || options.filters.length!==2)throw Error('Missing filters');
+      if(!options.acceptAllDevices || options.optionalServices.length!==3)throw Error('Missing device discovery');
       return sensor;
     }
   }});
@@ -308,8 +308,8 @@ def exercise():
                 files=app.updates.base.copy()
                 files['style.css']+=b'\n:root{--test-patch:installed}'
                 if host=='api.github.com':
-                    metadata=dict(version='2.2.12',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
-                    return json.dumps(dict(tag_name='v2.2.12',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
+                    metadata=dict(version='2.2.13',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
+                    return json.dumps(dict(tag_name='v2.2.13',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
                 downloads.append(path)
                 return files[path.rsplit('/',1)[1]]
             app.updates.fetch=release
@@ -403,7 +403,8 @@ def exercise():
                 with patch('nearby.discover',return_value=network), patch('bridges.identify',side_effect=DeviceError('No supported API recognised.')):
                     click('[data-choice="wifi"]')
                     page.wait_for_selector('#nearby button')
-                    assert page.locator('#nearby button').count()==1 and 'MacBook' not in page.inner_text('#nearby')
+                    assert page.locator('#nearby button').count()==1 and page.inner_text('#nearby')=='Bench light'
+                    assert page.locator('#nearby svg,#nearby small').count()==0
                     click('dialog button:text-is("Enter an address")')
                     page.fill('#address','192.168.1.99')
                     click('#actions .primary')
@@ -415,6 +416,10 @@ def exercise():
                     click('#nearby button')
                     assert page.is_checked('#monitor')
                     click('#actions .primary')
+                    page.wait_for_selector('#identityName:has-text("Bench light")')
+                    click('#identityOptions [data-type=strip]')
+                    page.wait_for_selector('#devicePanel')
+                    click('#close')
                     page.wait_for_selector('#cards article:has-text("Bench light")')
                     click('#cards .edit-device')
                     page.select_option('#deviceProfile','strip')
@@ -494,6 +499,8 @@ def exercise():
                 page.fill('#sensorName','Out')
                 capture('bluetooth')
                 click('.bt-name button')
+                page.wait_for_selector('#chosen:has-text("Outdoor sensor")')
+                click('#actions .primary')
                 click('#identityOptions [data-type=temperature]')
                 page.wait_for_selector('#panelMain:has-text("19.25 °C")')
                 page.evaluate('notification.emit(2125)')
@@ -796,9 +803,11 @@ def exercise():
                     click("#addSource")
                     click('dialog [data-choice="bluetooth"]')
                     click("#actions .primary")
+                    page.wait_for_selector('#chosen:has-text("Outdoor sensor")')
+                    click("#actions .primary")
                     page.wait_for_selector("#cards article:has-text('84 %')")
                     page.wait_for_selector('#identifyType')
-                    assert page.locator('#identityOptions [data-type]').count()==4
+                    assert page.locator('#identityOptions [data-type]').count()>=50
                     capture('ble-setup')
                     click('#identityOptions [data-type=temperature]')
                     page.wait_for_selector('#panelMain .extras')
@@ -831,8 +840,12 @@ def exercise():
                     click('#addSource')
                     click('dialog [data-choice="bluetooth"]')
                     click('#actions .primary')
+                    page.wait_for_selector('#chosen:has-text("Outdoor sensor")')
+                    click('#actions .primary')
                     page.wait_for_selector("#cards article:has-text('82 %')")
-                    page.wait_for_selector('dialog',state='hidden')
+                    click('#identityOptions [data-type=temperature]')
+                    page.wait_for_selector('#devicePanel')
+                    click('#close')
                     assert page.evaluate("entities.filter(d=>d.attributes.measurement).every(d=>prefs[d.entity_id].bluetoothType==='temperature')")
                     click('[data-tab="activity"]')
                     page.wait_for_selector("#toast",state="hidden")

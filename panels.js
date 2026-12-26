@@ -131,7 +131,7 @@ function refreshPanel(force=false){
   emblem.innerHTML=icon(symbolFor(d));
   const caption=node('div','','panel-caption');
   const physical=settings.bluetoothType;
-  const displayType=['headphones','speaker'].includes(physical)?typeLabel(physical)+' · '+p.title:p.title;
+  const displayType=physical&&physical!==p.key?typeLabel(physical)+' · '+p.title:p.title;
   caption.append(node('small',displayType+' · '+(sources.get(d.source)?.provider||'Device')),node('strong',stateLabel(d)));
   hero.append(emblem,caption);
   main.dataset.face=p.face;main.dataset.hue=deviceColours.includes(settings.hue)?settings.hue:p.hue;
@@ -158,7 +158,7 @@ function refreshPanel(force=false){
   if(!offlineDevice(d))alertControls(field,d,p,h);
   if(a.measurement)main.append(node('small',['headphones','speaker'].includes(physical)?
     'Only battery level is available here. For audio, choose Speakers & headphones.':
-    'Bluetooth sensor readings are read-only.','panel-note'));
+    'Bluetooth readings are read-only. Other controls require a supported integration.','panel-note'));
   else if(readOnly(d))main.append(node('small','Reconnect with Monitor only turned off to use supported controls.','panel-note'));
   for(const section of main.querySelectorAll('details'))if(oldOpen.has(section.className))section.open=true;
   if(focused)[...main.querySelectorAll('[aria-label]')].find(x=>x.getAttribute('aria-label')===focused)?.focus({preventScroll:true});

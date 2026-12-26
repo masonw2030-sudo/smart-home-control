@@ -1,4 +1,4 @@
-# Forma 2.2.11
+# Forma 2.2.12
 
 [Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Windows.zip) · [Base packages and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1) · [Latest interface update](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
@@ -8,11 +8,17 @@ Pick from **84 device types**, control a TV, check a wash cycle or play your own
 
 *Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
 
+## What’s new in 2.2.12
+
+Wi-Fi and Bluetooth now use matching, name-only discovery lists. Select a device, review the connection, then choose its type yourself — even when Forma already recognises it. Previously permitted Bluetooth devices appear in the list, and Search for devices opens the browser's permission picker for new devices. Paired Bluetooth audio outputs on macOS also appear when available.
+
+The Bluetooth type is a physical label, not permission to invent controls: supported standard GATT readings are shown as read-only, and audio uses the system output. Wi-Fi control layouts remain limited to the commands reported by each integration. Computers are excluded.
+
 ## What’s new in 2.2.11
 
 Refined Forma wordmark spacing on startup and in the header. Compatible interface updates now install automatically in the main profile, after pending saves and commands finish. Only verified changed interface files download.
 
-If you are using 2.2.0 or 2.2.1, install 2.2.11 once through **Profile → Updates → Install and reload** to enable automatic installation. The original 2.2.1 packages above remain valid base installers.
+If you are using 2.2.0 or 2.2.1, install the latest compatible release once through **Profile → Updates → Install and reload** to enable automatic installation. The original 2.2.1 packages above remain valid base installers.
 
 ## What’s new in 2.2.1
 
