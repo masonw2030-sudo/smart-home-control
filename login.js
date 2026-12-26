@@ -93,3 +93,5 @@ async function googleButton(){
   document.head.append(script);
 }
 googleButton().catch(()=>$('error').textContent='Could not load sign-in options.');
+
+finishLaunch();

@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preload" as="image" href="mark.svg">
+<link rel="apple-touch-icon" href="mark.svg">
 <link rel="icon" href="mark.svg">
 <title>Forma · Home control</title>
 <link rel="stylesheet" href="style.css">
@@ -12,7 +14,18 @@
 <link rel="stylesheet" href="household.css">
 </head>
 <body class="booting">
-<div id="loading" role="status">Opening Forma…</div>
+<div id="loading" role="status" aria-live="polite">
+  <div class="launch-brand">
+    <div class="launch-mark" aria-hidden="true">
+      <img src="mark.svg" alt="" width="96" height="96" fetchpriority="high">
+      <svg viewBox="0 0 100 100" fill="white"><path d="M50 0Q56 43 100 50Q57 56 50 100Q43 57 0 50Q43 43 50 0"/></svg>
+    </div>
+    <strong>Forma</strong>
+    <span class="launch-track" aria-hidden="true"></span>
+    <span id="launchStatus">Opening Forma…</span>
+    <a href="" id="launchRetry">Reload</a>
+  </div>
+</div>
 <header>
   <strong class="brand"><img src="mark.svg" width="34" alt="">Forma</strong>
   <nav aria-label="Views">
@@ -72,7 +85,7 @@
 <dialog aria-labelledby="title"><form id="form"><div class="row"><h1 id="title"></h1><button type="button" id="close" aria-label="Close">✕</button></div>
 <div id="fields"></div><p id="error" role="alert"></p><div class="row" id="actions"></div></form></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="account.js"></script>
 <script src="updates.js"></script>
+<script src="account.js"></script>
 </body>
 </html>

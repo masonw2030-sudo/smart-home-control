@@ -1,3 +1,24 @@
+// Finish only after the current screen is ready. Checking GitHub and loading
+// optional Google sign-in must never hold up the first view.
+window.finishLaunch = (() => {
+  const cover=document.getElementById('loading');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start=performance.now();
+  return async error=>{
+    if(error){
+      cover.classList.add('failed');
+      document.getElementById('launchStatus').textContent=error;
+      return;
+    }
+    const remaining=850-(performance.now()-start);
+    if(!reduced && remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
+    document.body.classList.remove('booting');
+    if(reduced){cover.remove();return}
+    cover.classList.add('leaving');
+    setTimeout(()=>cover.remove(),240);
+  };
+})();
+
 // Check privately through localhost. Neither this page nor GitHub receives any saved device data.
 (() => {
   if(location.protocol!=='http:')return;

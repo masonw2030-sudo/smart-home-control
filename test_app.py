@@ -308,11 +308,35 @@ def exercise():
             try:
                 page.goto(f"http://localhost:{app.server_port}/")
                 page.wait_for_selector('#checkUpdates:has-text("Update available")')
+                page.wait_for_selector("#loading",state="detached")
                 capture("mobile-login")
                 page.set_viewport_size({"width": 1340, "height": 820})
                 capture("login")
-                click("#guest")
+                # Hold the session response until the real startup screen has painted.
+                held=[]
+                page.route('**/api/guest',lambda route:held.append(route))
+                with page.expect_request('**/api/guest'):
+                    click("#guest")
+                page.wait_for_selector('body.booting .launch-mark img')
+                assert page.is_hidden('#profile')
+                page.evaluate("""async() => {
+                  const img=document.querySelector('.launch-mark img');
+                  await img.decode();
+                  for(const animation of document.getAnimations()){
+                    animation.pause(); animation.currentTime=680;
+                  }
+                }""")
+                if os.getenv("FORMA_SCREENSHOTS"):
+                    page.screenshot(path="previews/launch.png")
+                    page.set_viewport_size({"width":375,"height":812})
+                    page.screenshot(path="previews/mobile-launch.png")
+                    page.set_viewport_size({"width":1340,"height":820})
+                assert len(held)==1
+                held.pop().continue_()
+                page.unroute('**/api/guest')
                 page.wait_for_selector(".providers button")
+                page.wait_for_selector('#loading',state='detached')
+                print('Boot screen waits for the home session and clears on readiness')
                 assert page.inner_text("#profile")=="Guest"
                 assert page.context.cookies()==[]
                 # Manual selection never creates a device or starts discovery on its own.
@@ -471,7 +495,11 @@ def exercise():
                 click('#undo')
                 assert page.evaluate('floor().rooms[0].x===0.3')
                 assert page.evaluate("localStorage.length+sessionStorage.length")==0
+                page.emulate_media(reduced_motion="reduce")
                 page.reload()
+                page.wait_for_selector('.providers button')
+                assert not page.locator('#loading').count()
+                page.emulate_media(reduced_motion="no-preference")
                 click('[data-tab="plan"]')
                 assert page.locator("#rooms .entry").count()==0
                 assert app.db.execute("select count(*) from profiles").fetchone()[0]==0

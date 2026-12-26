@@ -308,7 +308,7 @@ async function start() {
       document.body.append(script);
     });
   }));
-  document.body.classList.remove('booting');
+  await finishLaunch();
   if(!guest&&!offline&&location.hash==='#profiles'){
     history.replaceState(null,'','/');
     householdPicker();
@@ -317,5 +317,5 @@ async function start() {
 
 start().catch(err => {
   if (err.status === 401) return location.replace('/');
-  document.getElementById('loading').textContent = err.message + ' Reload this page to retry.';
+  finishLaunch(err.message || 'Unable to open your home.');
 });
