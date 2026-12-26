@@ -2,6 +2,8 @@
 
 Draw a home in metres, stack its storeys, and see which rooms have lights on. Forma starts with an empty floor and no devices. It runs in your browser with no build step, package downloads, cloud account or external assets.
 
+![Forma sign-in screen with the layered floor illustration](docs/login.webp)
+
 ## Start on your Mac, Raspberry Pi or PC
 
 [Download ZIP](https://github.com/masonw2030-sudo/smart-home-control/archive/refs/heads/main.zip) and extract the folder. With Python 3.11+ installed, open Terminal in that folder and run
@@ -33,6 +35,10 @@ python3 server.py
 Visit [localhost:8050](http://localhost:8050) and sign out if needed. The Google button only loads when configured. Google authentication needs internet access. The server verifies the signed ID token using Google's library and keys the profile by Google's subject identifier. Google profiles remain separate from password profiles. Signing in on another computer does not sync the home.
 
 ## Build your home
+
+![Example of the 3D planner with two storeys drawn during the automated test](docs/levels.webp)
+
+The screenshot shows a test layout. Your first plan opens empty.
 
 1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles snap to 0.5 m and may share edges.
 2. Use **Move** to drag a room. The pencil edits its size, position, name and colour. Undo and redo cover the last 60 layout edits in this session. Use ⌘Z or Ctrl+Z to undo, add Shift to redo, or press Escape to cancel a drag.
