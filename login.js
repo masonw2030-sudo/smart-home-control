@@ -39,7 +39,7 @@ async function googleButton(){
  script.src='https://accounts.google.com/gsi/client';
  script.onload=()=>{
    google.accounts.id.initialize({client_id:client,callback:({credential})=>login('google',{credential})});
-   google.accounts.id.renderButton($('google'),{theme:'filled_black',size:'large'});
+   google.accounts.id.renderButton($('google'),{theme:'outline',size:'large'});
  };
  script.onerror=()=>$('error').textContent='Google unavailable. Local sign-in still works.';
  document.head.append(script);

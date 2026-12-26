@@ -9,17 +9,17 @@
 </head>
 <body>
 <header>
-  <strong class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#71f0cb" d="M1 11 18 2l17 9-17 9z"/><path fill="#38bda8" d="m1 16 17 9 17-9v6l-17 9L1 22z"/></svg>Forma</strong>
+  <strong class="brand"><img src="mark.svg" width="34" alt="">Forma</strong>
   <nav aria-label="Views">
     <button data-tab="plan" data-icon="cube">Floor plan</button>
     <button data-tab="devices" data-icon="grid">Devices</button>
     <button data-tab="activity" data-icon="pulse">Activity</button>
   </nav>
-  <div class="row actions"><button id="connect"><i></i><span>Connect home</span></button><button id="profile" hidden aria-label="Sign out"></button></div>
+  <div class="row actions"><button id="custom" data-icon="tune" title="Personalise" aria-label="Personalise"></button><button id="connect"><i></i><span>Connect home</span></button><button id="profile" hidden aria-label="Sign out"></button></div>
 </header>
 <main id="plan">
   <aside>
-    <div class="row"><h1>My home</h1><button id="backup" data-icon="save" title="Import or export plan" aria-label="Import or export plan"></button></div>
+    <div class="row"><h1 id="homeTitle">My home</h1><button id="backup" data-icon="save" title="Import or export plan" aria-label="Import or export plan"></button></div>
     <div id="storage"><span id="saveState" role="status"></span><button hidden id="retry">Retry save</button></div>
     <div id="summary"></div>
     <div class="row"><h2>Storeys</h2><button id="addFloor" data-icon="plus">Add</button></div>
@@ -31,12 +31,13 @@
   </aside>
   <section id="stage" aria-label="3D floor planner">
     <canvas aria-label="3D plan. Use Add room for keyboard entry."></canvas>
-    <div class="view"><button id="single">Storey</button><button id="stack">All levels</button></div>
+    <div class="view"><button id="single" data-icon="floor">Storey</button><button id="stack" data-icon="layers">All levels</button></div>
     <div class="zoom">
+      <button id="top" title="Switch between 2D and 3D">2D</button>
       <button id="plus" data-icon="plus" title="Zoom in"></button>
       <button id="minus" data-icon="minus" title="Zoom out"></button>
       <button id="reset" data-icon="fit" title="Fit plan"></button>
-      <button id="top" data-icon="grid" title="Toggle top view"></button>
+      <button id="gridToggle" data-icon="grid" title="Toggle grid"></button>
     </div>
     <div id="hint"></div>
     <div class="tools">

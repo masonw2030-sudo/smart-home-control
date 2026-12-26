@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+ tune:'M3 6h4m4 0h10M3 18h10m4 0h4M9 3v6m6 6v6M3 12h18',
+ floor:'M2 12 12 6l10 6-10 6z',
  cube:'M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  pulse:'M2 12h5l3-9 4 18 3-9h5', save:'M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6',
@@ -54,12 +56,35 @@ function modal(title,html,action,submit){
  };
  dialog.showModal();
 }
-const colors=['#67e7cc','#7eaaff','#c19aff','#ffba77','#fa8bb1','#cee580'];
+const colors=['#84afff','#7ad5bc','#c29df2','#f4be80','#f2a1b8','#bdcf83','#a0afc4'];
+const accents={Blue:'#2854dc',Violet:'#7043c6',Teal:'#04756f',Rose:'#b32c59',Clay:'#a44a22',Graphite:'#2c3954'};
+const defaults={name:'My home',accent:'Blue',snap:.5,grid:true,labels:'Name',walls:'Full',gap:0};
+const settings=()=>({...defaults,...home.view});
+const metres=n=>Math.round(n*100)/100;
+function swatches(el,entries,current,choose){
+ for(const [name,value] of entries){
+   const b=button('',()=>{
+     for(const sibling of el.children)sibling.setAttribute('aria-pressed',String(sibling===b));
+     choose(value);
+   });
+   b.title=name;
+   b.setAttribute('aria-label',name);
+   b.style.background=value;
+   b.setAttribute('aria-pressed',String(current===value));
+   el.append(b);
+ }
+}
 const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
 const key='forma.plan.v1';
 let home={floors:[{id:uid(),name:'Ground floor',height:2.8,rooms:[]}]};
 function validate(obj){
  const ids=new Set();
+ const v={...defaults,...obj.view};
+ if(typeof v.name!=='string'||!v.name.trim()||v.name.length>32||
+    !Object.hasOwn(accents,v.accent)||![.1,.5,1].includes(v.snap)||
+    !['Name','Area','Dimensions','Hidden'].includes(v.labels)||
+    !['Full','Low','Glass'].includes(v.walls)||![0,1,2,4].includes(v.gap)||
+    typeof v.grid!=='boolean')throw Error('Check your planner preferences.');
  function identity(o){
    if(typeof o.id!=='string'||!/^[0-9]+-[0-9]+$/.test(o.id)||typeof o.name!=='string'||!o.name.trim()||o.name.length>42||ids.has(o.id))throw Error('Invalid name or ID.');
    ids.add(o.id);
@@ -70,8 +95,8 @@ function validate(obj){
    if(!Number.isFinite(f.height)||f.height<1||f.height>12||!Array.isArray(f.rooms))throw Error('Check storey height.');
    for(const r of f.rooms){
      identity(r);
-     if(!colors.includes(r.color)||![r.x,r.y,r.w,r.d].every(v=>Number.isFinite(v)&&Number.isInteger(v*2)&&Math.abs(v)<=500)||r.w<.5||r.d<.5)throw Error('Use half-metre steps within 500 m.');
-     if(f.rooms.some(b=>b!==r&&r.x<b.x+b.w&&b.x<r.x+r.w&&r.y<b.y+b.d&&b.y<r.y+r.d))throw Error('Rooms overlap. Move or resize the room.');
+     if(typeof r.color!=='string'||!/^#[0-9a-f]{6}$/i.test(r.color)||!['Plain','Boards','Tiles'].includes(r.finish??'Plain')||![r.x,r.y,r.w,r.d].every(v=>Number.isFinite(v)&&Number.isInteger(v*10)&&Math.abs(v)<=500)||r.w<.5||r.d<.5)throw Error('Use 0.1 m steps within 500 m.');
+     if(f.rooms.some(b=>b!==r&&r.x<metres(b.x+b.w)&&b.x<metres(r.x+r.w)&&r.y<metres(b.y+b.d)&&b.y<metres(r.y+r.d)))throw Error('Rooms overlap. Move or resize the room.');
    }
  }
  return obj;
@@ -137,11 +162,16 @@ function entry(label,active,click,change,color){
  return row;
 }
 function render(){
+ const view=settings();
+ document.documentElement.style.setProperty('--accent',accents[view.accent]);
+ $('homeTitle').textContent=view.name;
+ $('gridToggle').classList.toggle('active',view.grid);
+ $('gridToggle').setAttribute('aria-pressed',String(view.grid));
  $('levelLabel').textContent=stack?'All levels':floor().name;
  $('summary').replaceChildren();
  const rooms=allRooms();
  const area=rooms.reduce((sum,r)=>sum+r.w*r.d,0);
- for(const [value,title] of [[home.floors.length,'Storeys'],[rooms.length,'Rooms'],[area+' m²','Total area']]){
+ for(const [value,title] of [[home.floors.length,'Storeys'],[rooms.length,'Rooms'],[metres(area)+' m²','Total area']]){
    const part=node('div',title);
    part.prepend(node('b',value));
    $('summary').append(part);
@@ -160,12 +190,12 @@ function render(){
    empty.append(node('p','Drag on the grid or enter your room measurements.'),button('Add first room',()=>roomForm(),'primary'));
    $('rooms').append(empty);
  }else floor().rooms.forEach((item,i)=>{
-   $('rooms').children[i].children[0].append(node('small',item.w*item.d+' m²'));
+   $('rooms').children[i].children[0].append(node('small',metres(item.w*item.d)+' m²'));
  });
  const r=floor().rooms.find(x=>x.id===selected);
  $('selection').replaceChildren();
  if(r){
-   $('selection').append(node('p',r.w+' × '+r.d+' m  ·  '+r.w*r.d+' m²'),
+   $('selection').append(node('p',r.w+' × '+r.d+' m  ·  '+metres(r.w*r.d)+' m²'),
      button('View devices',()=>{tab('devices');filterRoom(r.id)},'outlined'),
      button('Edit room',()=>roomForm(r)), node('div','','quick'));
    quickControls();
@@ -197,12 +227,16 @@ function floorForm(i){
      const data={name:$('name').value.trim(),height:+$('height').value};
      if(f)Object.assign(home.floors[i],data);
      else{
-       home.floors.push({...data,id:uid(),rooms:[]});
+       const rooms=$('copyRooms')?.checked?floor().rooms.map(r=>({...r,id:uid()})):[];
+       home.floors.push({...data,id:uid(),rooms});
        level=home.floors.length-1;selected='';
      }
    });
    setMode('draw');fit();
  });
+ if(!f&&floor().rooms.length){
+   $('fields').insertAdjacentHTML('beforeend','<label class="check"><input type="checkbox" id="copyRooms">Copy rooms from the current storey</label>');
+ }
  $('name').value=f?.name??'Level '+home.floors.length;
  $('height').value=f?.height??2.8;
  if(f&&home.floors.length>1)removeAction('Delete this storey and its rooms?',()=>{
@@ -211,10 +245,10 @@ function floorForm(i){
 }
 $('addFloor').onclick=()=>floorForm();
 function roomForm(r={}){
- const number=(id,text,min=-500)=>'<label>'+text+' (m)<input type="number" required id="'+id+'" min="'+min+'" step=".5" max="500"></label>';
- modal(r.id?'Edit room':'New room',nameField+'<div class="row">'+number('w','Width',.5)+number('d','Depth',.5)+'</div><div class="row">'+number('x','X')+number('y','Y')+'</div><label>Floor colour<select id="color"></select></label>','Save room',()=>{
+ const number=(id,text,min=-500)=>'<label>'+text+' (m)<input type="number" required id="'+id+'" min="'+min+'" step=".1" max="500"></label>';
+ modal(r.id?'Edit room':'New room',nameField+'<div class="row">'+number('w','Width',.5)+number('d','Depth',.5)+'</div><div class="row">'+number('x','X')+number('y','Y')+'</div><div class="row"><label>Floor finish<select id="finish"><option>Plain</option><option>Boards</option><option>Tiles</option></select></label><label>Custom colour<input type="color" id="color"></label></div><div class="swatches" id="palette"></div>','Save room',()=>{
    edit(()=>{
-     const data={id:r.id||uid(),name:$('name').value.trim(),color:$('color').value};
+     const data={id:r.id||uid(),name:$('name').value.trim(),color:$('color').value,finish:$('finish').value};
      for(const k of ['x','y','w','d'])data[k]=+$(k).value;
      floor().rooms=floor().rooms.filter(a=>a.id!==r.id).concat(data);
      selected=data.id;
@@ -224,9 +258,12 @@ function roomForm(r={}){
  $('name').value=r.name||'';
  $('name').placeholder='Room name';
  $('w').value=r.w??4;$('d').value=r.d??3;
- $('x').value=r.x??Math.max(0,...floor().rooms.map(a=>a.x+a.w));
+ $('x').value=r.x??Math.max(0,...floor().rooms.map(a=>metres(a.x+a.w)));
  $('y').value=r.y??0;
- options($('color'),colors.map((c,i)=>[c,['Mint','Sky','Lilac','Apricot','Rose','Lime'][i]]),r.color||colors[floor().rooms.length%colors.length]);
+ $('finish').value=r.finish||'Plain';
+ $('color').value=r.color||colors[floor().rooms.length%colors.length];
+ swatches($('palette'),colors.map((c,i)=>[['Sky','Mint','Lilac','Sand','Rose','Lime','Slate'][i],c]),$('color').value,value=>$('color').value=value);
+ $('color').oninput=()=>{for(const b of $('palette').children)b.setAttribute('aria-pressed','false')};
  if(r.id)removeAction('Delete this room?',()=>{floor().rooms=floor().rooms.filter(a=>a.id!==r.id);selected=''});
 }
 $('addRoom').onclick=()=>roomForm();
@@ -248,4 +285,41 @@ $('backup').onclick=()=>{
      dialog.close();fit();
    }catch(err){$('error').textContent=err.message}
  };
+};
+
+$('gridToggle').onclick=()=>edit(()=>{home.view={...settings(),grid:!settings().grid}});
+$('custom').onclick=()=>{
+ const view=settings();
+ let accent=view.accent;
+ modal('Personalise',`
+  <label>Home name<input id="houseName" maxlength="32" required></label>
+  <h2>Accent colour</h2><div class="swatches" id="accents"></div>
+  <h2>Floor plan</h2>
+  <div class="row">
+   <label>Snap distance<select id="spacing"><option value=".1">10 cm</option><option value=".5">50 cm</option><option value="1">1 m</option></select></label>
+   <label>Room labels<select id="labels"><option>Name</option><option>Area</option><option>Dimensions</option><option>Hidden</option></select></label>
+  </div>
+  <div class="row">
+   <label>Wall style<select id="walls"><option>Full</option><option>Low</option><option>Glass</option></select></label>
+   <label>Space between levels<select id="gap"><option value="0">Actual height</option><option value="1">+1 m</option><option value="2">+2 m</option><option value="4">+4 m</option></select></label>
+  </div>
+  <label class="check"><input id="showGrid" type="checkbox">Show grid</label>
+ `,'Apply',()=>{
+   edit(()=>{home.view={name:$('houseName').value.trim(),accent,grid:$('showGrid').checked,
+     labels:$('labels').value,walls:$('walls').value,gap:+$('gap').value,snap:+$('spacing').value}});
+   fit();
+ });
+ function populate(v){
+   accent=v.accent;
+   $('houseName').value=v.name;
+   $('accents').replaceChildren();
+   swatches($('accents'),Object.entries(accents),accents[accent],value=>{
+     accent=Object.keys(accents).find(k=>accents[k]===value);
+   });
+   $('spacing').selectedIndex=[.1,.5,1].indexOf(v.snap);
+   $('showGrid').checked=v.grid;
+   for(const k of ['labels','walls','gap'])$(k).value=v[k];
+ }
+ populate(view);
+ $('actions').prepend(button('Reset',()=>populate(defaults)));
 };

@@ -44,7 +44,7 @@ def exercise():
 
         def capture(name):
             if os.getenv("FORMA_SCREENSHOTS"):
-                page.screenshot(path=f"previews/{name}.png", full_page=True)
+                page.screenshot(animations="disabled", path=f"previews/{name}.png", full_page=True)
 
         capture("empty")
         assert page.locator("#rooms .entry").count() == 0
@@ -54,14 +54,22 @@ def exercise():
         page.mouse.move(860, 485, steps=6)
         page.mouse.up()
         page.fill("#name", "Studio")
+        page.select_option("#finish", "Boards")
+        click("#palette [title=Sand]")
         click("#actions .primary")
         click("#addRoom")
         page.fill("#name", "Hall")
+        page.select_option("#finish", "Tiles")
         page.fill("#x", "-1")
         click("#actions .primary")
         assert "overlap" in page.inner_text("#error")
         page.fill("#x", "2")
         click("#actions .primary")
+        click("#addFloor")
+        page.check("#copyRooms")
+        click("#actions .primary")
+        assert page.locator("#rooms .entry").count() == 2
+        click("#undo")
         click("#addFloor")
         click("#actions .primary")
         click("#addRoom")
@@ -70,9 +78,21 @@ def exercise():
         click("#undo")
         assert page.locator("#rooms .entry").count() == 0
         click("#redo")
+        click("#custom")
+        page.fill("#houseName", "Garden house")
+        page.select_option("#gap", "2")
+        page.select_option("#spacing", ".1")
+        page.select_option("#walls", "Glass")
+        click("#accents [title=Teal]")
+        capture("preferences")
+        click("#actions .primary")
+        click("#gridToggle")
         page.reload()
         page.wait_for_selector("#floors .entry")
         assert page.locator("#floors .entry").count() == 2
+        assert page.inner_text("#homeTitle") == "Garden house"
+        assert page.get_attribute("#gridToggle", "aria-pressed") == "false"
+        click("#gridToggle")
         click("#stack")
         capture("levels")
         page.mouse.move(650, 340)
@@ -82,6 +102,10 @@ def exercise():
         click("#single")
         click("#floors .entry:last-child button:first-child")
         click("#rooms .entry:first-child button:first-child")
+        click("#custom")
+        click("#accents [title=Blue]")
+        page.select_option("#walls", "Full")
+        click("#actions .primary")
         click("#reset")
         capture("plan")
         click("#backup")
@@ -90,6 +114,8 @@ def exercise():
         plan = json.loads(export.value.path().read_text())
         assert len(plan["floors"]) == 2
         assert plan["floors"][0]["rooms"][0]["name"] == "Studio"
+        assert plan["view"]["snap"] == 0.1
+        assert plan["floors"][0]["rooms"][0]["finish"] == "Boards"
         plan["floors"][0]["rooms"][0]["name"] = "Renamed"
         page.set_input_files("#file", {"name": "layout.json", "mimeType": "application/json",
                                       "buffer": json.dumps(plan).encode()})
