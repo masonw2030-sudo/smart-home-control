@@ -60,7 +60,14 @@ window.finishLaunch = (() => {
     area.append(heading,info);
     const open=document.createElement('a');
     open.target='_blank';open.rel='noopener noreferrer';
-    if(optional&&!needed&&kind){
+    if(optional&&!needed&&kind==='Mac'){
+      // A new interface may arrive before the matching Apple silicon build.
+      open.href=releases+'tag/v2.3.0';
+      open.textContent='Check Mac patch availability ↗';
+      const help=document.createElement('p');
+      help.textContent='Use Forma-Mac-Patch.zip when available for the 2.2.1 app. Quit Forma and follow the instructions inside the archive.';
+      area.append(help);
+    }else if(optional&&!needed&&kind){
       open.href=releases+'download/v2.3.0/Forma-'+kind+'-Patch.zip';
       open.textContent='Get '+kind+' patch ↗';
       const help=document.createElement('p');

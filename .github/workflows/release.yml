@@ -1,13 +1,16 @@
-name: Publish Forma 2.3.0
+name: Forma 2.3 quick update
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/release.yml']
+  workflow_run:
+    workflows: ['Verify desktop apps']
+    types: [completed]
 
 permissions: {}
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '9067ba4c0d2848bd89f8879c9c8596024ad02976'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event_name == 'push' && github.event.before == '09ed4cba83bb497cdc552d2f01cb6f5af6167c23'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -22,11 +25,14 @@ jobs:
       DESKTOP: 52005972689
       BUILD: 9067ba4c0d2848bd89f8879c9c8596024ad02976
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Check verified builds and review scope
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "$SOURCE" '
-            .parents[0].sha == $source and [.files[].filename] == [".github/workflows/release.yml"]'
+          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "09ed4cba83bb497cdc552d2f01cb6f5af6167c23" '
+            .parents[0].sha == $source and ([.files[].filename]|sort) == [".github/workflows/release.yml","updates.js"]'
           for id in "$CHECKS" "$PORTABLE"; do
             expected="$BUILD"
             if [ "$id" = "$CHECKS" ]; then expected="$SOURCE"; fi
@@ -44,22 +50,12 @@ jobs:
       - name: Verify package integrity and interface hashes
         run: |
           set -euo pipefail
+          node --check updates.js
           mkdir dist
           gh run download "$PORTABLE" --name Forma-packages --dir dist
           gh run download "$DESKTOP" --name Forma-windows-2025 --dir dist
-          for attempt in {1..65}; do
-            if gh api "repos/$GH_REPO/actions/jobs/160796922464" | jq -e --arg sha "$BUILD" '.conclusion=="success" and .head_sha==$sha' >/dev/null; then
-              gh run download "$DESKTOP" --name Forma-macos-15 --dir dist
-              break
-            fi
-            if gh api "repos/$GH_REPO/actions/jobs/160799815850" | jq -e '.conclusion=="success" and .run_id==52006881647' >/dev/null; then
-              gh run download 52006881647 --name Forma-macos-26 --dir dist
-              break
-            fi
-            sleep 12
-          done
           cd dist
-          for edition in Mac Windows Core Full Mac-Patch Windows-Patch Portable-Patch; do
+          for edition in Windows Core Full Windows-Patch Portable-Patch; do
             file="Forma-$edition.zip"
             test -s "$file"
             grep -Eq "^[a-f0-9]{64}  Forma-$edition[.]zip$" "$file.sha256"
@@ -80,6 +76,13 @@ jobs:
                       assert re.fullmatch(r'[a-z]+[.](js|html|svg|css)',name)
                       raw=archive.read('Forma-'+edition+'/'+name)
                       assert 0<len(raw)<=524288 and entry==[len(raw),hashlib.sha256(raw).hexdigest()]
+          for name,entry in metadata['files'].items():
+              raw=(Path('..')/name).read_bytes()
+              if name=='updates.js':
+                  assert b'Check Mac patch availability' in raw
+                  metadata['files'][name]=[len(raw),hashlib.sha256(raw).hexdigest()]
+              else:assert entry==[len(raw),hashlib.sha256(raw).hexdigest()]
+          Path('Forma-UI.json').write_text(json.dumps(metadata,sort_keys=True))
           PY
       - uses: actions/checkout@v5
         with:
@@ -101,7 +104,7 @@ jobs:
           paths=server.STATIC|{'index.html','login.html'}
           bridge=json.loads(Path('dist/bridge.json').read_text())
           meta=json.loads(Path('dist/Forma-UI.json').read_text())
-          meta['source']=os.environ['BUILD']
+          meta['source']=os.environ['GITHUB_SHA']
           info=dict(tag_name='v2.3.0',body=updates.MARKER+json.dumps(meta)+updates.END)
           with zipfile.ZipFile('dist/Forma-Core.zip') as package:
               for chain in [[info],[bridge,info]]:
@@ -113,7 +116,7 @@ jobs:
                               if host=='api.github.com':return json.dumps(rel).encode()
                               if rel is bridge:return fetch(host,path,limit)
                               name=path.rsplit('/',1)[1]
-                              return package.read('Forma-Core/'+name)
+                              return Path(name).read_bytes()
                           m.fetch=transport
                           version=rel['tag_name'][1:]
                           result=m.run(dict(action='auto'),nullcontext)
@@ -123,12 +126,26 @@ jobs:
                           assert result.get('installed'),result
                           assert updates.Manager(Path(tmp),base,paths).current==version
           PY
-      - name: Publish desktop and portable editions
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.2.13
+          path: bridge
+          persist-credentials: false
+      - name: Verify the quick update in Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/check"
+          source "$RUNNER_TEMP/check/bin/activate"
+          python -m pip install playwright -r requirements-local.txt -r requirements-tv.txt
+          python -m playwright install chromium
+          FORMA_ENGINE=chromium python tools/test_upgrade.py bridge
+      - name: Publish the quick update and available editions
         run: |
           set -euo pipefail
           cd dist
           cat > notes.md <<'NOTES'
           **Already using Forma 2.2?** Open Updates in the main profile. The dashboard and controls install as a verified quick patch. Automatic installs work from 2.2.11 onwards. You can skip 2.2.13 if your app was closed. Reconnect your sources after reloading.
+
+          **Mac users** can install the interface now. The optional Apple silicon downloads are listed below only after the Mac build and patch pass their launch checks. If no Mac patch appears, continue using the updated interface with shared access.
 
           **For household permissions**, apply the matching local engine patch once. Choose Mac-Patch, Windows-Patch or Portable-Patch (Core and Full) for the 2.2.1 installation including later interface updates. Verify the checksum, back up ~/.forma, quit Forma and follow the extracted README. Requires Python 3.11+. The helper stages a verified replacement beside your original, keeps a backup and reuses unchanged files. Full needs room to copy its materials locally. Use the complete edition for a different base, a modified app or a system without a compatible helper. Older engines still share full access.
 
@@ -142,13 +159,13 @@ jobs:
 
           [Setup and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
           NOTES
-          printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c --arg source "$BUILD" '. + {source:$source}' Forma-UI.json)" >> notes.md
+          printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c --arg source "$GITHUB_SHA" '. + {source:$source}' Forma-UI.json)" >> notes.md
           gh api "repos/$GH_REPO/releases/latest" --jq .tag_name | grep -x v2.2.13
-          gh release create v2.3.0 --target "$SOURCE" --title "Forma 2.3 · Home, routines and insights" --notes-file notes.md --latest Forma-{Mac,Windows,Core,Full,Mac-Patch,Windows-Patch,Portable-Patch}.zip{,.sha256}
+          gh release create v2.3.0 --target "$GITHUB_SHA" --title "Forma 2.3 · Home, routines and insights" --notes-file notes.md --latest Forma-{Windows,Core,Full,Windows-Patch,Portable-Patch}.zip{,.sha256}
           gh api "repos/$GH_REPO/releases/latest" > release.json
           jq -r '.assets[]|[.name,.size]|@tsv' release.json
-          jq -e '.tag_name=="v2.3.0" and (.assets|length)==14 and all(.assets[]; .state=="uploaded")' release.json
-          for file in Forma-{Mac,Windows,Core,Full,Mac-Patch,Windows-Patch,Portable-Patch}.zip; do
+          jq -e '.tag_name=="v2.3.0" and (.assets|length)==10 and all(.assets[]; .state=="uploaded")' release.json
+          for file in Forma-{Windows,Core,Full,Windows-Patch,Portable-Patch}.zip; do
             expected="$(sha256sum "$file" | cut -d" " -f1)"
             jq -e --arg name "$file" --arg digest "sha256:$expected" 'any(.assets[]; .name==$name and .digest==$digest)' release.json
           done
@@ -177,7 +194,7 @@ jobs:
                       if result.get('latest')!=tag or result.get('manual'):
                           print('Awaiting public metadata',tag,result.get('error'));break
                       if tag=='2.3.0':
-                          assert manager.latest['source']==os.environ['BUILD']
+                          assert manager.latest['source']==os.environ['GITHUB_SHA']
                       print('Quick update',tag,result['count'],'changed files',result['size'],'bytes')
                       result=manager.run(dict(action='install',version=tag),nullcontext)
                       if not result.get('installed'):
@@ -189,3 +206,43 @@ jobs:
               time.sleep(12)
           else:raise SystemExit('Check public release propagation')
           PY
+
+  apple:
+    if: >-
+      always() && github.repository == 'masonw2030-sudo/smart-home-control' &&
+      (needs.publish.result == 'success' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.id == 52005972689 || github.event.workflow_run.id == 52006881647)))
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: write
+    concurrency: forma-mac-230-assets
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Attach verified Apple silicon archives when ready
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$GH_REPO/releases/tags/v2.3.0" > release.json; then exit 0; fi
+          if jq -e 'any(.assets[]; .name=="Forma-Mac-Patch.zip")' release.json; then exit 0; fi
+          if gh api "repos/$GH_REPO/actions/jobs/160796922464" | jq -e '.head_sha=="9067ba4c0d2848bd89f8879c9c8596024ad02976" and .conclusion=="success"'; then
+            gh run download 52005972689 --name Forma-macos-15 --dir dist
+          elif gh api "repos/$GH_REPO/actions/jobs/160799815850" | jq -e '.head_sha=="902c1f1e9d72fa4c3539425904a511e112636761" and .conclusion=="success"'; then
+            gh run download 52006881647 --name Forma-macos-26 --dir dist
+          else
+            echo 'Waiting for Apple silicon build verification'
+            exit 0
+          fi
+          cd dist
+          for file in Forma-Mac.zip Forma-Mac-Patch.zip; do
+            grep -Eq "^[a-f0-9]{64}  $file$" "$file.sha256"
+            test "$(wc -l < "$file.sha256")" -eq 1
+            sha256sum --check --strict "$file.sha256"
+            unzip -tqq "$file"
+          done
+          gh release upload v2.3.0 Forma-Mac{,-Patch}.zip{,.sha256}
+          gh api "repos/$GH_REPO/releases/tags/v2.3.0" | jq -e '(.assets|length)==14 and all(.assets[]; .state=="uploaded")'
