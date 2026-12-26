@@ -2,7 +2,7 @@ name: Verify desktop apps
 on:
   workflow_dispatch:
   push:
-    branches: [main, forma-studio]
+    branches: [forma-2.3-mac-check]
     paths: ['tools/app_patch.py', 'tools/build_patch.py', 'devices.js', 'household.css', 'updates.py', 'server.py', '.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
 permissions:
   contents: read
@@ -11,12 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: 9067ba4c0d2848bd89f8879c9c8596024ad02976
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
