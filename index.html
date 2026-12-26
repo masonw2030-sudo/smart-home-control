@@ -1,76 +1,60 @@
 <!doctype html>
-  <html lang="en">
-  <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Smart Home Control</title>
-<style>
-* { box-sizing: border-box; }
-body { margin: 0; background: #eee9e1; color: #171717; font-family: system-ui, sans-serif; }
-main { max-width: 1050px; margin: auto; padding: 24px; }
-header { background: #e52b24; color: white; border: 4px solid #171717; border-radius: 28px; padding: clamp(24px, 5vw, 56px); box-shadow: 8px 8px 0 #171717; }
-  h1 { font-size: clamp(3rem, 9vw, 6rem); line-height: .88; letter-spacing: -.06em; margin: 24px 0; text-transform: uppercase; }
-.eyebrow { font-weight: 800; letter-spacing: .15em; font-size: .8rem; }
-.panel { background: white; border: 3px solid #171717; border-radius: 24px; padding: 24px; margin-top: 28px; }
-.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
-label { flex: 1 1 230px; display: grid; gap: 8px; font-weight: 700; }
-input { width: 100%; border: 2px solid #171717; border-radius: 12px; padding: 13px; font: inherit; }
-button { border: 2px solid #171717; border-radius: 12px; background: #171717; color: white; padding: 13px 18px; font: inherit; font-weight: 800; cursor: pointer; }
-button:hover { background: #e52b24; } button:disabled { opacity: .45; cursor: not-allowed; }
-  button:focus-visible, input:focus-visible { outline: 3px solid #e52b24; outline-offset: 3px; }
-.heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-.card { background: #f3f0e9; border: 2px solid #171717; border-radius: 18px; padding: 18px; }
-.card h3 { overflow-wrap: anywhere; margin: 0 0 8px; } .card button { width: 100%; margin-top: 12px; }
-#status { font-weight: 700; } .hint { color: #555; font-size: .9rem; }
-</style>
-  </head>
-  <body>
-  <main>
-  <header><div class="eyebrow">SMART HOME / 01</div><h1>Your home.<br>Your rules.</h1><p>A little control, right where you need it.</p></header>
-  <section class="panel"><h2>Connect to Home Assistant</h2>
-  <div class="row"><label>Home Assistant URL<input id="url" placeholder="http://homeassistant.local:8123" type="url"></label><label>Long-lived access token<input id="token" type="password" autocomplete="off"></label><button id="connect">Connect</button></div>
-  <p id="status" role="status">Not connected</p><p class="hint">Your token stays in this page's memory and is not saved. Use a trusted connection.</p></section>
-  <section class="panel"><div class="heading"><h2>Lights &amp; switches</h2><button id="refresh" disabled>Refresh</button></div><div id="devices" class="grid"><p>Connect to see your devices.</p></div></section>
-  </main>
-  <script>
-
-    const el = id => document.getElementById(id);
-    const urlInput = el("url"), tokenInput = el("token"), status = el("status"), devices = el("devices"), refresh = el("refresh");
-    let socket = null, nextId = 0;
-    const pending = new Map();
-    function message(text) { status.textContent = text; }
-    function send(type, extra = {}) { return new Promise((resolve, reject) => { if (!socket || socket.readyState !== WebSocket.OPEN) { reject(new Error("Not connected")); return; } const id = ++nextId; pending.set(id, {resolve, reject}); socket.send(JSON.stringify({id, type, ...extra})); }); }
-    async function load() { try { render(await send("get_states")); } catch (err) { message(err.message); } }
-    function render(states) {
-      devices.replaceChildren();
-      const list = states.filter(item => /^(light|switch)\./.test(item.entity_id));
-      if (!list.length) { devices.textContent = "No lights or switches found."; return; }
-      for (const item of list) {
-        const card = document.createElement("article"), title = document.createElement("h3"), state = document.createElement("p"), button = document.createElement("button");
-        card.className = "card"; title.textContent = item.attributes.friendly_name || item.entity_id; state.textContent = `${item.entity_id} · ${item.state}`;
-        const isOn = item.state === "on"; button.textContent = isOn ? "Turn off" : "Turn on"; button.disabled = !["on", "off"].includes(item.state);
-        button.onclick = async () => { button.disabled = true; try { await send("call_service", {domain: item.entity_id.split(".")[0], service: isOn ? "turn_off" : "turn_on", service_data: {entity_id: item.entity_id}}); await load(); } catch (err) { message(err.message); button.disabled = false; } };
-        card.append(title, state, button); devices.append(card);
-      }
-    }
-    el("connect").onclick = () => {
-      const token = tokenInput.value.trim(); let target;
-      try { target = new URL(urlInput.value.trim()); if (!["http:", "https:"].includes(target.protocol)) throw new Error(); target.protocol = target.protocol === "https:" ? "wss:" : "ws:"; target.pathname = target.pathname.replace(/\/$/, "") + "/api/websocket"; target.search = ""; target.hash = ""; } catch { message("Enter a valid Home Assistant URL."); return; }
-      if (!token) { message("Enter an access token."); return; }
-      if (socket) socket.close(); pending.forEach(job => job.reject(new Error("Disconnected"))); pending.clear();
-      const ws = new WebSocket(target.toString()); socket = ws; let invalid = false; message("Connecting…");
-      ws.onmessage = event => {
-        let data; try { data = JSON.parse(event.data); } catch { return; }
-        if (data.type === "auth_required") ws.send(JSON.stringify({type: "auth", access_token: token}));
-        else if (data.type === "auth_ok") { tokenInput.value = ""; refresh.disabled = false; message("Connected"); load(); }
-        else if (data.type === "auth_invalid") { invalid = true; message("Authentication failed."); ws.close(); }
-        else if (data.type === "result") { const job = pending.get(data.id); if (!job) return; pending.delete(data.id); if (data.success) job.resolve(data.result); else job.reject(new Error(data.error?.message || "Request failed")); }
-      };
-      ws.onerror = () => { if (socket === ws) message("Connection failed."); };
-      ws.onclose = () => { if (socket !== ws) return; refresh.disabled = true; pending.forEach(job => job.reject(new Error("Disconnected"))); pending.clear(); if (!invalid) message("Disconnected"); };
-    };
-    refresh.onclick = load;
-</script>
-  </body>body>
-  </html>html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forma · Home control</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#71f0cb" d="M1 11 18 2l17 9-17 9z"/><path fill="#38bda8" d="m1 16 17 9 17-9v6l-17 9L1 22z"/></svg>Forma</strong>
+  <nav aria-label="Views">
+    <button data-tab="plan" data-icon="cube">Floor plan</button>
+    <button data-tab="devices" data-icon="grid">Devices</button>
+    <button data-tab="activity" data-icon="pulse">Activity</button>
+  </nav>
+  <button id="connect"><i></i><span>Connect home</span></button>
+</header>
+<main id="plan">
+  <aside>
+    <div class="row"><h1>My home</h1><button id="backup" data-icon="save" title="Import or export plan" aria-label="Import or export plan"></button></div>
+    <button id="profile" hidden></button><span id="saveState" role="status"></span>
+    <div class="row"><h2>Storeys</h2><button id="addFloor" data-icon="plus">Add</button></div>
+    <div id="floors"></div>
+    <div class="row"><h2>Rooms</h2><button id="addRoom" data-icon="plus">Add</button></div>
+    <div id="rooms"></div>
+    <div id="selection"></div>
+    <div class="foot"><button id="undo" data-icon="undo">Undo</button><button id="redo" data-icon="redo">Redo</button></div>
+  </aside>
+  <section id="stage" aria-label="3D floor planner">
+    <canvas aria-label="3D plan. Use Add room for keyboard entry."></canvas>
+    <div class="view"><button id="single">Storey</button><button id="stack">All levels</button></div>
+    <div class="zoom">
+      <button id="plus" data-icon="plus" title="Zoom in"></button>
+      <button id="minus" data-icon="minus" title="Zoom out"></button>
+      <button id="reset" data-icon="fit" title="Fit plan"></button>
+      <button id="top" data-icon="grid" title="Toggle top view"></button>
+    </div>
+    <div id="hint"></div>
+    <div class="tools">
+      <button data-mode="select" data-icon="cursor">Move</button>
+      <button data-mode="draw" data-icon="draw">Draw room</button>
+      <button data-mode="orbit" data-icon="orbit">Orbit</button>
+      <button data-mode="pan" data-icon="pan">Pan</button>
+    </div>
+    <small id="scale">0.5 m grid</small>
+  </section>
+</main>
+<section id="devices" hidden class="page">
+  <div class="row"><h1>Devices</h1><button id="refresh" data-icon="redo">Refresh</button></div>
+  <div class="filters"><input type="search" id="search" placeholder="Search names or entity IDs" aria-label="Search devices"><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
+  <div id="cards"></div>
+</section>
+<section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div id="events"></div></section>
+<dialog><form id="form"><div class="row"><h1 id="title"></h1><button type="button" id="close" aria-label="Close">✕</button></div>
+<div id="fields"></div><p id="error" role="alert"></p><div class="row" id="actions"></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="account.js"></script>
+</body>
+</html>

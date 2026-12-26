@@ -1,0 +1,119 @@
+"""End-to-end checks using only a loopback WebSocket and temporary browser profile."""
+import json
+import os
+from pathlib import Path
+import threading
+from playwright.sync_api import sync_playwright
+from websockets.sync.server import serve
+import tempfile
+from server import create_server
+
+
+def exercise():
+    commands = []
+    errors = []
+
+    def handler(ws):
+        def send(**msg):
+            ws.send(json.dumps(msg))
+
+        send(type="auth_required")
+        assert json.loads(ws.recv()) == {"type": "auth", "access_token": "test-only"}
+        send(type="auth_ok")
+        light = dict(entity_id="light.test", state="off", attributes={"brightness": 127})
+        for message in ws:
+            request = json.loads(message)
+            result = None
+            if request["type"] == "get_states":
+                result = [light, dict(entity_id="sensor.test", state="3", attributes={})]
+            if request["type"] == "call_service":
+                commands.append(request)
+                light["state"] = "on"
+            send(type="result", id=request["id"], success=True, result=result)
+
+    with serve(handler, "127.0.0.1", 0) as server, sync_playwright() as p:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        page = browser.new_page(viewport={"width": 1340, "height": 820})
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.set_default_timeout(3000)
+        page.goto(Path("index.html").resolve().as_uri())
+        click = page.click
+        assert page.locator("#rooms .entry").count() == 0
+        click("#top")
+        page.mouse.move(670, 330)
+        page.mouse.down()
+        page.mouse.move(860, 485, steps=6)
+        page.mouse.up()
+        page.fill("#name", "Studio")
+        click("#actions .primary")
+        click("#addRoom")
+        page.fill("#name", "Hall")
+        page.fill("#x", "-1")
+        click("#actions .primary")
+        assert "overlap" in page.inner_text("#error")
+        page.fill("#x", "2")
+        click("#actions .primary")
+        click("#addFloor")
+        click("#actions .primary")
+        click("#addRoom")
+        page.fill("#name", "Loft")
+        click("#actions .primary")
+        click("#undo")
+        assert page.locator("#rooms .entry").count() == 0
+        click("#redo")
+        page.reload()
+        assert page.locator("#floors .entry").count() == 2
+        click("#stack")
+        click("#connect")
+        page.fill("#url", "http://127.0.0.1:"+str(server.socket.getsockname()[1]))
+        page.fill("#token", "test-only")
+        click("#actions .primary")
+        page.wait_for_selector("article")
+        assert len(commands) == 0
+        page.locator("article select").first.select_option(index=1)
+        click("text=Turn on")
+        page.wait_for_selector("text=Turn off")
+        assert commands[0]["service_data"] == {"entity_id": "light.test"}
+        page.locator('input[type=range]').press("ArrowRight")
+        page.wait_for_function("!document.querySelector('input[type=range]').disabled")
+        assert commands[-1]["service_data"]["brightness_pct"] == 51
+        assert "test-only" not in page.evaluate("JSON.stringify(localStorage)")
+        click("#connect")
+        click("#actions .primary")
+        assert page.locator("article").count() == 0
+        page.set_viewport_size({"width": 375, "height": 800})
+        click('[data-tab="plan"]')
+        assert page.evaluate("document.body.scrollWidth<=innerWidth")
+        assert not errors, errors
+        with tempfile.TemporaryDirectory() as temp:
+            app = create_server(Path(temp), 0)
+            threading.Thread(target=app.serve_forever, daemon=True).start()
+            try:
+                page.goto(f"http://localhost:{app.server_port}/")
+                click("#switch")
+                page.fill("#username", "tester")
+                page.fill("#password", "for-testing-only")
+                click("#signin .primary")
+                click("#addRoom")
+                page.fill("#name", "Saved studio")
+                click("#actions .primary")
+                page.wait_for_selector("text=Saved on device")
+                click("#profile")
+                page.fill("#username", "tester")
+                page.fill("#password", "for-testing-only")
+                click("#signin .primary")
+                page.wait_for_selector("text=Saved studio")
+                assert not errors, errors
+            finally:
+                app.shutdown()
+                app.server_close()
+                app.db.close()
+        browser.close()
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    exercise()
+    print("Passed")

@@ -1,0 +1,35 @@
+const $=id=>document.getElementById(id);
+let signup=false;
+$('switch').onclick=()=>{
+ signup=!signup;
+ document.querySelector('h1').textContent=document.querySelector('.primary').textContent=signup?'Create account':'Sign in';
+ $('switch').textContent=signup?'Sign in':'Create account';
+ $('password').autocomplete=signup?'new-password':'current-password';
+ $('error').textContent='';
+};
+async function login(path,body){
+ const submit=document.querySelector('.primary');
+ submit.disabled=true;
+ try{
+   const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   if(!response.ok)throw Error((await response.json()).error);
+   location.replace('/');
+ }catch(err){$('error').textContent=err.message;submit.disabled=false}
+}
+$('signin').onsubmit=e=>{
+ e.preventDefault();
+ login(signup?'register':'login',{name:$('username').value.trim(),password:$('password').value});
+};
+async function googleButton(){
+ const {client}=await (await fetch('/api/config')).json();
+ if(!client)return;
+ const script=document.createElement('script');
+ script.src='https://accounts.google.com/gsi/client';
+ script.onload=()=>{
+   google.accounts.id.initialize({client_id:client,callback:({credential})=>login('google',{credential})});
+   google.accounts.id.renderButton($('google'),{theme:'filled_black',size:'large'});
+ };
+ script.onerror=()=>$('error').textContent='Google unavailable. Local sign-in still works.';
+ document.head.append(script);
+}
+googleButton().catch(()=>$('error').textContent='Could not load sign-in options.');
