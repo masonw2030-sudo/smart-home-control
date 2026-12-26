@@ -341,7 +341,7 @@ def exercise():
                     page.screenshot(path="previews/mobile-launch.png")
                     page.set_viewport_size({"width":1340,"height":820})
                 # Even at the end of the minimum display time the real session is still pending.
-                page.wait_for_function("performance.now()>3300")
+                page.evaluate("() => new Promise(done => setTimeout(done,Math.max(0,3300-performance.now())))")
                 assert page.is_visible('body.booting #loading') and page.is_hidden('#profile')
                 assert len(held)==1
                 held.pop().continue_()
