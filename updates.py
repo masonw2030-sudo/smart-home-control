@@ -12,9 +12,9 @@ from contextlib import closing
 from vendor import tls_context
 
 REPO="masonw2030-sudo/smart-home-control"
-BASE="2.2.12"
+BASE="2.3.0"
 # Increment when Python, native dependencies, asset paths or API semantics change.
-ENGINE="2.2.0"
+ENGINE="2.3.0"
 MAX_FILE=512*1024
 MAX_TOTAL=3*1024*1024
 MARKER="<!-- forma-ui-v1 "

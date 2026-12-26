@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+ home23:'M2 11 12 3l10 8m-17-1v11h5v-7h4v7h5V10',
  tune:'M3 6h4m4 0h10M3 18h10m4 0h4M9 3v6m6 6v6M3 12h18',
  floor:'M2 12 12 6l10 6-10 6z',
  cube:'M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10',
@@ -167,6 +168,7 @@ function tab(name){
    $(b.dataset.tab).hidden=b.dataset.tab!==name;
    b.classList.toggle('active',b.dataset.tab===name);
  }
+ if(name==='overview')window.formaHome?.render();
  if(name==='devices')renderDevices();
  if(name==='activity')filterEvents();
  if(name==='plan'){quickControls();draw()}
@@ -373,7 +375,7 @@ $('custom').onclick=()=>{
  let accent=view.accent;
  modal('Personalise',`
   <label>Home name<input id="houseName" maxlength="32" required></label>
-  <label>Open Forma on<select id="startView"><option value="devices">Devices</option><option value="plan">Floor plan</option></select></label>
+  <label>Open Forma on<select id="startView"><option value="devices">Devices</option><option value="overview">Home dashboard</option><option value="plan">Floor plan</option></select></label>
   <h2>Accent colour</h2><div class="swatches" id="accents"></div>
   <h2>Floor plan</h2>
   <div class="row">

@@ -1,6 +1,7 @@
 // User-selected media stays in this tab. No playback, file reads or output
 // changes take place during discovery. The native controls include seeking.
 function speakerPicker(route){
+  if(restricted()){notify('Audio control is disabled for this profile.');return}
   const target=route?.provider==='route'?route:null;
   modal('Speakers & headphones','<div id="audioChoices"></div><p id="outputHint"></p><div id="outputs"></div>');
   const list=$('outputs');

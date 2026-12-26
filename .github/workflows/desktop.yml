@@ -2,7 +2,7 @@ name: Verify desktop apps
 on:
   workflow_dispatch:
   push:
-    branches: [forma-studio]
+    branches: [main, forma-studio]
     paths: ['.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
 permissions:
   contents: read

@@ -127,13 +127,13 @@ class UpdateTests(unittest.TestCase):
         manager.online=True
         self.content=manager.base.copy()
         self.content['style.css']+=b'/* updated */'
-        self.manifest=dict(engine=updates.ENGINE,version='2.2.13',source='7'*40,files=updates.describe(self.content))
+        self.manifest=dict(engine=updates.ENGINE,version='2.3.1',source='7'*40,files=updates.describe(self.content))
         self.requests=[]
         def fetch(host,path,limit):
             self.requests.append((host,path))
             if host=='api.github.com':
                 body=updates.MARKER+json.dumps(self.manifest)+updates.END
-                return json.dumps(dict(body=body,tag_name='v2.2.13')).encode()
+                return json.dumps(dict(body=body,tag_name='v2.3.1')).encode()
             if host!='raw.githubusercontent.com':raise AssertionError(host)
             return self.content[path.split('/')[-1]]
         manager.fetch=fetch
@@ -153,7 +153,7 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(result['installed'])
         self.assertEqual(self.requests[1:],[('raw.githubusercontent.com','/'+updates.REPO+'/'+'7'*40+'/style.css')])
         self.assertEqual(self.call('/style.css'),self.content['style.css'])
-        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.2.13')
+        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.3.1')
         again=updates.Manager(manager.data,server.ROOT,set(manager.base))
         self.assertEqual(again.files,self.content)
         self.call('/api/updates',dict(auth,action='restore'))
@@ -182,7 +182,7 @@ class UpdateTests(unittest.TestCase):
         self.call('/api/updates',dict(action='auto'))
         self.assertEqual(self.requests,[])
         self.assertTrue(self.call('/api/updates',dict(action='check'))['manual'])
-        result=self.call('/api/updates',dict(auth,action='install',version='2.2.13'))
+        result=self.call('/api/updates',dict(auth,action='install',version='2.3.1'))
         self.assertTrue(result['error'])
         self.assertFalse(manager.db.exists())
 
@@ -241,3 +241,27 @@ class RemoteTests(unittest.TestCase):
                 finally:
                     tv.close()
                     listener.shutdown()
+
+class PermissionTests(unittest.TestCase):
+    setUp=test_server.ProfileTests.setUp
+    call=test_server.ProfileTests.call
+
+    def test_monitor_permissions_and_guest_revocation(self):
+        auth=self.call('/api/register',self.user)
+        guest=self.call('/api/guest',{})
+        person=self.call('/api/people',dict(auth,name='Reader',colour='sky',access='monitor'))['people'][1]
+        self.call('/api/guest-access',dict(auth,access='none'))
+        self.call('/api/session',expected=401,guest=guest['guestKey'])
+        guest=self.call('/api/guest',{})
+        self.assertEqual(guest['access'],'none')
+        self.call('/api/device',dict(guest,action='discover'),403,guest=guest['guestKey'])
+        child=self.call('/api/switch',dict(auth,id=person['id']))
+        for action in ['send','output','tvcheck','connect']:
+            self.call('/api/device',dict(child,action=action,monitor=False),403)
+        self.call('/api/switch',dict(child,id='local:alex'),403)
+        self.call('/api/guest-access',dict(child,access='control'),403)
+        self.call('/api/vault',dict(child,action='use'),403)
+        with patch.object(server.bridges.Source,'request',return_value={'on':True,'bri':128}):
+            source=self.call('/api/device',dict(child,action='connect',monitor=True,provider='wled',address='192.168.1.29'))
+            self.assertTrue(source['items'])
+            self.call('/api/device',dict(child,action='send',id=source['id']),403)

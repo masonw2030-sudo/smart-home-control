@@ -24,7 +24,7 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css", "updates.js",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css", "updates.js", "home.js", "home.css",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000
@@ -196,6 +196,15 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(400, "Invalid JSON.")
         return body
 
+    def revoke_device_sessions(self,user):
+        s=self.server
+        for key,entry in list(s.sessions.items()):
+            if entry[0]==user:
+                del s.sessions[key]
+        with s.db:
+            s.db.execute("DELETE FROM resumable WHERE profile=?",(user,))
+        sweep_sessions(s)
+
     def session(self, sid):
         s = self.server
         sweep_sessions(s)
@@ -228,8 +237,10 @@ class Handler(BaseHTTPRequestHandler):
                 name, data, version = s.db.execute(
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
                 root=household.owner(s.db,user)
-                return dict(people=household.people(s.db,root),main=root==user,
-                            keys=household.saved(s.db,user),vault=bool(s.unlocked.get(sid) and household.AESGCM),
+                return dict(people=household.people(s.db,root),main=root==user,access=household.access(s.db,user),
+                            guestAccess=household.access(s.db,"guest"),
+                            keys=household.saved(s.db,user) if household.access(s.db,user)=="control" else [],
+                            vault=bool(s.unlocked.get(sid) and household.AESGCM and household.access(s.db,user)=="control"),
                             owner=user, name=name, data=json.loads(data), version=version, session=tag,
                             provider=root.split(":")[0], expires=expiry,
                             idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials),desktop=s.desktop)
@@ -342,7 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             expires = time.time() + SESSION_SECONDS
             s.sessions["guest:" + key] = ("guest", expires, token)
             s.inactivity["guest:" + key] = (DEFAULT_IDLE_MINUTES, time.time() + DEFAULT_IDLE_MINUTES*60)
-            return dict(guestKey=key, session=token, expires=expires, idle=DEFAULT_IDLE_MINUTES,
+            return dict(guestKey=key,access=household.access(s.db,"guest"), session=token, expires=expires, idle=DEFAULT_IDLE_MINUTES,
                         materials=len(s.materials))
         if self.path in ("/api/login", "/api/register", "/api/google", "/api/password"):
             return self.authenticate(sid, body)
@@ -350,7 +361,19 @@ class Handler(BaseHTTPRequestHandler):
         if not user or tag != body.get("session"):
             raise Problem(401, "Session changed. Export your plan and reload.")
         if self.path == "/api/people":
-            return household.edit(s.db,user,body)
+            result=household.edit(s.db,user,body)
+            if body.get("id"):
+                self.revoke_device_sessions(body["id"])
+            return result
+        if self.path == "/api/guest-access":
+            if household.owner(s.db,user)!=user:
+                raise Problem(403,"Main profile required.")
+            with s.db:
+                household.set_access(s.db,"guest",body.get("access"))
+            self.revoke_device_sessions("guest")
+            return {"access":household.access(s.db,"guest")}
+        if household.access(s.db,user)!="control" and self.path in ("/api/switch","/api/vault","/api/idle","/api/quit"):
+            raise Problem(403,"Sign out and sign in again with the main account.")
         if self.path == "/api/switch":
             root=household.owner(s.db,user)
             target=body.get("id")
@@ -469,6 +492,13 @@ class Handler(BaseHTTPRequestHandler):
                         user, _, tag=self.session(sid)
                         if not user or tag != body.get("session"):
                             raise Problem(401,"Session changed.")
+                        access=household.access(self.server.db,user)
+                        action=body.get("action")
+                        if access=="none" and action!="disconnect":
+                            raise Problem(403,"Device connections are disabled for this profile.")
+                        if access=="monitor" and (action in ("send","output","tvcheck") or
+                                (action=="connect" and (body.get("monitor") is not True or body.get("provider")=="samsung"))):
+                            raise Problem(403,"This profile can only monitor devices.")
                         if body.get("saved") is True:
                             if user=="guest" or body.get("action") not in ("connect","catalog"):
                                 raise Problem(403,"Sign in to use a saved key.")

@@ -1,0 +1,104 @@
+"""End-to-end browser checks with a loopback Home Assistant controller."""
+import json, os, sys, tempfile, threading
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from playwright.sync_api import sync_playwright
+from websockets.sync.server import serve
+import server
+
+commands=[]
+def controller(ws):
+    def send(**msg):ws.send(json.dumps(msg))
+    send(type='auth_required')
+    assert json.loads(ws.recv())['access_token']=='test-controller'
+    send(type='auth_ok')
+    lamp={'entity_id':'light.desk','state':'off','attributes':{'friendly_name':'Reading light','brightness':150}}
+    power={'entity_id':'sensor.power','state':'320','attributes':{'friendly_name':'Meter','unit_of_measurement':'W'}}
+    players=[{'entity_id':'media_player.'+x,'state':'idle','attributes':{'friendly_name':x,'device_class':'speaker','symbol':'speaker',
+              'supported_features':524288+4+16384+2048,'volume_level':.34,'source_list':['HDMI 1','Video app']}} for x in ['Den','Hall']]
+    for raw in ws:
+        req=json.loads(raw);kind=req['type'];result=None
+        if kind=='ping':
+            send(type='pong',id=req['id']);continue
+        if kind=='get_states':result=[lamp,power,*players]
+        if kind=='config/entity_registry/list_for_display':result={'entities':[{'ei':'light.desk','di':'one','pl':'matter'}]}
+        if kind=='config/device_registry/list':result=[{'id':'one','manufacturer':'Test lights','model':'LED'}]
+        if kind=='call_service':
+            commands.append(req['service'])
+            if req['service']=='turn_on':lamp['state']='on'
+            if req['service']=='turn_off':lamp['state']='off'
+        send(type='result',id=req['id'],result=result,success=True)
+
+with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as app,serve(controller,'127.0.0.1',0) as hub,sync_playwright() as play:
+    for svc in [app,hub]:threading.Thread(target=svc.serve_forever,daemon=True).start()
+    engine=os.getenv('FORMA_ENGINE','chromium')
+    browser=getattr(play,engine).launch()
+    page=browser.new_page(viewport={'width':1360,'height':900})
+    page.set_default_timeout(12000)
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('dialog',lambda d:d.accept())
+    click=page.click
+    def screen(name):
+        Path('previews').mkdir(exist_ok=True)
+        page.screenshot(path='previews/'+name+'.png',full_page=True)
+    def section(title):click('#homeViews button:text-is("'+title+'")')
+    try:
+        page.goto(f'http://localhost:{app.server_port}/')
+        page.wait_for_selector('#guest')
+        assert page.evaluate('getComputedStyle(document.getElementById("guest")).fontSize')=='13px'
+        screen('signin23')
+        click('#switch');page.fill('#username','dashboard');page.fill('#password','temporary-test-login');click('#signin .primary')
+        click('[data-tab=overview]');screen('home-empty')
+        click('#homeBody button:text-is("Add device")');click('dialog .manual')
+        page.fill('#url',f'http://127.0.0.1:{hub.socket.getsockname()[1]}')
+        page.fill('#token','test-controller');page.uncheck('#monitor');click('#actions .primary')
+        page.wait_for_selector('#cards article')
+        click('#cards article:first-child .card-top button')
+        click('[data-tab=overview]')
+        page.wait_for_selector('.h-device:has-text("Reading light")')
+        click('button:text-is("Edit dashboard")')
+        click('#homeBody .h-chips button:text-is("Power now")')
+        click('[data-widget=favourites] button:text-is("Full width")')
+        click('#homeBody button:text-is("Done")');screen('home')
+        section('Network');page.wait_for_selector('.h-branch:has-text("Test lights")');screen('network')
+        click('#homeBody button:text-is("Matter")');page.wait_for_selector('#matterDevices .h-device');click('#close')
+        section('Insights');click('#homeBody button:text-is("Track reading")');page.select_option('#trackChoice','sensor.power');click('#actions .primary')
+        page.evaluate("""() => {const d=byId.get('sensor.power'); d.state='640';formaHome.update()}""")
+        click('#homeViews button:text-is("Insights")')
+        page.wait_for_selector('.h-chart canvas');click('#homeBody button:text-is("Monthly")');screen('energy')
+        section('Routines');click('#homeBody button:text-is("New scene")')
+        page.fill('#ruleName','Evening');page.select_option('#steps select:first-child','light.desk')
+        page.select_option('#steps select:nth-child(2)','turn_on');click('#actions .primary')
+        click('button:text-is("Run now")');page.wait_for_selector('#toast:has-text("1 of 1")')
+        assert commands==['turn_on']
+        click('#homeBody button:text-is("New automation")')
+        page.fill('#ruleName','High draw');page.select_option('#triggerKind','state')
+        page.select_option('#whenRule .h-stack > label select','sensor.power')
+        page.select_option('#whenRule .h-stack .row select','above')
+        page.fill('#whenRule .h-stack input','800')
+        page.select_option('#steps select:first-child','light.desk');page.select_option('#steps select:nth-child(2)','turn_off')
+        screen('routine');click('#actions .primary');click('button:text-is("Enable")')
+        page.evaluate("""() => {byId.get('sensor.power').state='900';formaHome.update();formaHome.update()}""")
+        page.wait_for_selector('#toast:has-text("High draw")')
+        assert commands==['turn_on','turn_off'],commands
+        section('Media');page.locator('#homeBody button:text-is("Group")').first.click()
+        page.check('#groupMembers input');click('#actions .primary');page.wait_for_selector('dialog',state='hidden')
+        assert commands[-1]=='join'
+        page.locator('#homeBody button:text-is("Video app")').first.click()
+        page.wait_for_timeout(400);assert commands[-1]=='select_source'
+        section('Security');screen('security23')
+        page.select_option('#visitorAccess','monitor');click('button:text-is("Save guest access")')
+        page.wait_for_selector('#toast:has-text("Guest access saved")')
+        page.set_viewport_size({'width':375,'height':812})
+        for name in ['Security','Network','Media','Insights','Routines','Overview']:
+            section(name)
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),name
+        screen('home-mobile')
+        page.wait_for_selector('text=Saved on device',state='attached')
+        page.reload();click('[data-tab=overview]');section('Routines')
+        page.wait_for_selector('text=Evening');page.wait_for_selector('button:text-is("Enable")')
+        assert not errors,errors
+    finally:
+        print('Browser errors',errors)
+        browser.close();app.shutdown();hub.shutdown();app.db.close()

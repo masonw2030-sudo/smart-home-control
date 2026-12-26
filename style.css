@@ -227,10 +227,11 @@ button,input,select{letter-spacing:inherit}
 #signin h1{font-size:38px;letter-spacing:-.045em}
 #signin label{color:#44474c}
 #signin .join{margin:12px 0 16px}
-#guest{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px;border-radius:15px;background:var(--wash);color:var(--accent);text-decoration:none;font-size:16px;font-weight:600}
-#guest:hover{background:color-mix(in srgb,var(--accent) 13%,white)}
-#guest:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-#signin .privacy{border:0;padding-top:10px}
+.guest-footer{text-align:center;border-top:1px solid var(--line);padding:6px 0 0;margin-top:14px}
+#guest{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:4px 10px;color:#626770;font-size:13px;font-weight:500;text-decoration:none}
+#guest:hover,#guest:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#guest:focus-visible{outline:2px solid var(--accent);border-radius:6px}
+#signin .privacy{border:0;padding:0 6px;font-size:12px;line-height:1.45;color:#666b73}
 #caps,#nameHint{display:block;margin-top:6px;font-size:13px}
 #caps{color:#9d4609}
 #signin #error:empty{display:none}

@@ -2,6 +2,10 @@
 function householdPicker(){
   modal('Who’s home?', '<p>Choose a profile to open its rooms and devices.</p><div id="household"></div><small>Everyone signed in to this household can switch profiles. Switching disconnects live devices.</small>');
   const grid=$('household');
+  if(profile.access!=='control'){
+    grid.replaceChildren(node('p','Sign out and sign in with the main account to switch profiles.'));
+    $('actions').append(button('Sign out',()=>signOut(),'danger'));return;
+  }
   for(const person of profile.people){
     const current=person.id===profile.owner;
     const tile=button('',async()=>{
@@ -40,12 +44,17 @@ function householdPicker(){
 function editPerson(person=null){
   modal(person?'Edit profile':'New profile','<label>Profile name<input id="personName" maxlength="32" required placeholder="Name"></label><p>Choose a colour</p><div id="peopleColours"></div><small>Profiles have their own plans, favourites and saved keys. They share the main sign-in.</small>',
     person?'Save profile':'Create profile',async()=>{
-      const result=await api('people',{id:person?.id,name:$('personName').value,colour:colour});
+      const result=await api('people',{id:person?.id,name:$('personName').value,colour:colour,access:$('personAccess').value});
       profile.people=result.people;
       if($('personName')&&dialog.open)householdPicker();
       return false;
     });
   $('personName').value=person?.name||'';
+  const label=node('label','Device access'),access=node('select','');
+  access.id='personAccess';
+  options(access,[['control','Full control'],['monitor','Monitor only'],['none','No device connections']],person?.access||'monitor');
+  label.append(access);
+  $('fields').append(label,node('small','Restricted profiles must sign out to switch. Saving changes signs this profile out of active sessions.'));
   let colour=person?.colour||'mint';
   for(const tint of ['blue','rose','mint','gold','violet','sky']){
     const opt=button('',()=>{

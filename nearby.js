@@ -77,6 +77,7 @@ function wifiPicker(){
     if(!list.isConnected||!dialog.open)return;
     items=items.filter(item=>!isComputer(item.name,item.model));
     status.textContent=items.length?'Nearby on your network':'No compatible devices found. Check local network permissions and Wi-Fi.';
+    window.formaHome?.discovered(items);
     nearbyList(list,items,reviewLocal);
   }).catch(e=>{status.textContent=e.message}).finally(()=>{status.classList.remove('looking');reload.disabled=false});
 }
@@ -230,6 +231,7 @@ function accountPicker(){
     row.dataset.provider=key;
     $('fields').append(row);
   }
+  if(!socket)$('fields').append(choiceRow('Matter','Through your Home Assistant controller','hub','mint',()=>window.formaHome.matter()));
   if(!socket)$('fields').append(choiceRow('Home Assistant','Connect your own home hub','cube','sky',()=>connectDialog('ha')));
   if(!offline)$('fields').append(choiceRow('openHAB','Connect a local home hub','cube','orange',()=>connectDialog('openhab')));
   backTo(addPicker);

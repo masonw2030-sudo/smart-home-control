@@ -1,6 +1,6 @@
-# Forma 2.2.12
+# Forma 2.3.0
 
-[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Windows.zip) · [Base packages and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1) · [Latest interface update](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
+[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Windows.zip) · [Base packages and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.3.0) · [Latest interface update](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
 Pick from **84 device types**, control a TV, check a wash cycle or play your own audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
 
@@ -8,7 +8,22 @@ Pick from **84 device types**, control a TV, check a wash cycle or play your own
 
 *Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
 
-## What’s new in 2.2.12
+## Home in 2.3
+
+**Moving from 2.2?** The updated server enforces device access rules and needs a one-time package download. Quit the previous app, back up `~/.forma`, then open the new edition under the same OS user. Existing accounts, plans, keys and settings stay in that folder. An older engine will offer the release as a manual upgrade. Reconnect live sources after changing versions.
+
+- **Home → Overview** shows live availability, rooms, favourites and activity. Edit dashboard to resize, reorder or hide widgets. Select Home dashboard in Personalise to start there. Press ⌘K or Ctrl+K to find devices, scenes and actions.
+- **Routines** combines controllable lights and compatible playback actions into scenes. Add a time or state crossing and an optional exact-state condition. Enable each automation after connecting devices. They run only in this open, awake tab. Use a single tab. Missed times are skipped, automatic runs are limited to one per minute per rule, and a failed step stops later actions. Accepted commands do not guarantee physical completion.
+- **Insights** tracks up to 12 numeric readings with 240 samples and 370 daily energy totals per track. Estimates from W/kW use the average power over observed intervals. Wh/kWh inputs should be cumulative consumption meters. Decreases reset the baseline. Hidden tabs, reloads and gaps over six minutes interrupt collection. Activity history is opt-in and retains 100 events. Temporary guests keep all of this in memory only.
+- **Network** shows the connection path through each source, last Wi-Fi results, controller-reported manufacturers and protocols, and troubleshooting. Choose Matter to connect a Home Assistant controller with the Matter integration. Pair products in that controller first. Registry permissions determine which entities can be identified as Matter. This is a logical map, not router topology.
+- **Media** opens existing TV remotes, launches apps offered as input sources by Home Assistant, and groups compatible Home Assistant speakers. Hardware and integration support vary. System output selection requires OS or browser permission.
+- **Security** shows credential storage and link protection. Configure device access for signed-out guests separately from individual profiles. Monitor mode blocks server writes and TV pairing. No connections blocks device requests. Restricted profiles must sign back in to switch. These roles govern Forma, not other apps, independent controller credentials or OS access. Existing profiles retain full access. Check signed-out guest access when restricting a household member. Local notifications require an open app and live sources. Desktop alerts additionally require browser permission.
+
+[Home Assistant Matter](https://www.home-assistant.io/integrations/matter/) · [WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) · [Speaker groups](https://www.home-assistant.io/actions/media_player.join/) · [Media sources](https://www.home-assistant.io/actions/media_player.select_source/)
+
+## Earlier releases
+
+### What’s new in 2.2.12
 
 Wi-Fi and Bluetooth now use matching, name-only discovery lists. Select a device, review the connection, then choose its type yourself — even when Forma already recognises it. Previously permitted Bluetooth devices appear in the list, and Search for devices opens the browser's permission picker for new devices. Paired Bluetooth audio outputs on macOS also appear when available.
 
@@ -18,7 +33,7 @@ The Bluetooth type is a physical label, not permission to invent controls: suppo
 
 Refined Forma wordmark spacing on startup and in the header. Compatible interface updates now install automatically in the main profile, after pending saves and commands finish. Only verified changed interface files download.
 
-If you are using 2.2.0 or 2.2.1, install the latest compatible release once through **Profile → Updates → Install and reload** to enable automatic installation. The original 2.2.1 packages above remain valid base installers.
+If you are using 2.2.0 or 2.2.1, install the latest compatible release once through **Profile → Updates → Install and reload** to enable automatic installation. This applies to the 2.2 release series only.
 
 ## What’s new in 2.2.1
 
@@ -36,10 +51,10 @@ When Forma can read a new device but can’t identify its type, choose what it i
 
 | Download | Launch |
 | --- | --- |
-| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
-| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
-| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
-| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
+| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
+| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
+| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
+| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
 
 The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
@@ -323,7 +338,7 @@ Run `python3 -m unittest test_server test_bridges test_connections test_local` t
 - `devices.js` uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) for authentication, snapshots, state events and service calls.
 - The original Python utilities use the HA_URL and HA_TOKEN environment variables. Run `python3 check_connection.py` for a read-only check or `python3 smart_home.py list` to list lights and switches.
 
-The update test installs the current interface through the 2.2.0 app using a simulated GitHub download. It checks that a saved room survives, that only changed files download and that the verified interface survives a restart.
+The migration test creates a previous-version household and verifies access after upgrading. Separate tests cover compatible interface updates, rollback and the Home dashboard with an isolated controller.
 
 The [browser and account checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/checks.yml) include a 2,002-entity Home Assistant fixture, LAN, SmartThings, Home Connect and Bluetooth test doubles, local audio, grid alignment, session expiry and an isolated temporary database. [Desktop checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/desktop.yml) extract each application, run its executable, create an isolated account and verify its UI files. The [package tests](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/package.yml) load each edition, open a material and verify image requests and archives. Physical devices, live vendor services and Google authentication require testing with the relevant equipment and credentials.
 

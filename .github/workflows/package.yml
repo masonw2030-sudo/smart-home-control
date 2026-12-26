@@ -2,7 +2,7 @@ name: Verify Forma packages
 on:
   workflow_dispatch:
   push:
-    branches: [forma-studio]
+    branches: [main, forma-studio]
     paths: ['.github/workflows/package.yml', 'tools/package.py', 'tools/test_distribution.py']
 permissions:
   contents: read

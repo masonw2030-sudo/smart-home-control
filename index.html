@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="connect.css">
 <link rel="stylesheet" href="panels.css">
 <link rel="stylesheet" href="household.css">
+<link rel="stylesheet" href="home.css">
 </head>
 <body class="booting">
 <div id="loading" role="status" aria-live="polite">
@@ -29,12 +30,18 @@
 <header>
   <strong class="brand"><img src="mark.svg" width="34" alt=""><span>For<span class="wordmark-tail">ma</span></span></strong>
   <nav aria-label="Views">
+    <button data-tab="overview" data-icon="home23">Home</button>
     <button data-tab="devices" data-icon="grid">Devices</button>
     <button data-tab="plan" data-icon="cube">Floor plan</button>
     <button data-tab="activity" data-icon="pulse">Activity</button>
   </nav>
   <div class="row actions"><button id="custom" data-icon="tune" title="Personalise" aria-label="Personalise"></button><button id="connect"><i></i><span>Connect home</span></button><button id="profile" hidden aria-label="Your profile"></button></div>
 </header>
+<section id="overview" class="page" hidden>
+  <div class="row overview-title"><h1 id="homeName">Home</h1><button id="findAction" class="outlined" aria-label="Search devices and actions">Search <kbd>⌘ K</kbd></button></div>
+  <div id="homeViews" aria-label="Home sections"></div>
+  <div id="homeBody"></div>
+</section>
 <main id="plan">
   <aside>
     <div class="row"><h1 id="homeTitle">My home</h1><button id="backup" data-icon="save" title="Import or export plan" aria-label="Import or export plan"></button></div>

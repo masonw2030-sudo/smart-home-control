@@ -2,7 +2,8 @@
 let entities=[], socket=null, haReady=false, ready=false, seq=0, prefs={}, storage='';
 let timeout, heartbeat, connecting=false, scheduled, roomVersion='', onlyStars=false, shown=60;
 const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
-const readOnly = d => !!sources.get(d.source)?.monitor;
+const restricted=()=>!!profile?.access&&profile.access!=='control';
+const readOnly = d => restricted()||!!sources.get(d.source)?.monitor;
 const localKey='forma.devices.direct.v1';
 const names={wiz:'WiZ',speaker:'Sonos · local',ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
 const info={
@@ -37,6 +38,7 @@ function record(text,type='connection'){
   line.append(message,time);
   $('events').prepend(line);
   if($('events').childElementCount>150)$('events').lastChild.remove();
+  window.formaHome?.event(text,type);
   if(!$('activity').hidden)filterEvents();
 }
 function filterEvents(){
@@ -92,6 +94,7 @@ function combine(){
   $('connect').querySelector('span').textContent=connecting?'Connecting…':active?active+' connected':ready?'Check links':'Connect';
   $('refresh').disabled=!ready;
   sampleDevices();
+  window.formaHome?.update();
   if(!ready || !$('devices').hidden)renderDevices();
   else refreshPanel();
   if(!$('plan').hidden){quickControls();draw()}
@@ -182,6 +185,8 @@ async function syncHA(){
 function openConnection(target,token,monitor,saveFor='',manualType=false){
   let pendingCredential=saveFor?{url:saveFor,provider:'ha',access:token}:null;
   const chosenType=pendingType;
+  if(profile?.access==='none')throw Error('Device connections are disabled.');
+  if(restricted())monitor=true;
   if(socket)throw Error('Home Assistant already connected.');
   const ws=new WebSocket(target);
   socket=ws;connecting=true;
@@ -211,6 +216,7 @@ function openConnection(target,token,monitor,saveFor='',manualType=false){
             try{await message(ws,'ping')}catch{if(ws===socket)stopHA('No response from Home Assistant. Reconnect to refresh.') }
           },30000);
           if(pendingCredential){saveDeviceKey(pendingCredential);pendingCredential=null}
+          window.formaHome?.registry(ws);
           record('Connected to '+target.host);
           combine();tab('devices');
           if(manualType){
@@ -262,6 +268,7 @@ function scheduleCards(){
 
 async function addDirect(data,manualType=false){
   const chosenType=pendingType;
+  if(restricted())data.monitor=true;
   const panel=$('fields').firstElementChild;
   const result=await api('device',{action:'connect',...data});
   if(ended||!dialog.open||!panel?.isConnected){
@@ -557,7 +564,7 @@ function savePref(d,data){
 
 async function command(d,service,args={}){
   const id=d.entity_id, key=d.source, source=sources.get(key);
-  if(!ready||ended||busy.has(id)||!source||source.monitor)return;
+  if(!ready||ended||busy.has(id)||!source||readOnly(d))return false;
   const latest=byId.get(id);
   if(!latest||latest.source!==key||latest.state!==d.state||offlineDevice(latest)){
     notify('Device changed. Check the latest state and try again.');renderDevices();return;
@@ -579,6 +586,7 @@ async function command(d,service,args={}){
       await pollDirect(source,{entity:id,before:d.state,service,args});
       if(sources.has(key))record(friendly(d)+' · '+service.replaceAll('_',' ')+' sent','check');
     }
+    return true;
   }catch(err){
     if(err.status===401){endSession();return}
     if(sources.has(key)){
@@ -669,15 +677,14 @@ function layoutMode(mode,save=false){
 for(const key of ['tiles','rows'])$(key).onclick=()=>layoutMode(key,true);
 try{layoutMode(readLocal('forma.cards')==='rows'?'rows':'tiles')}catch{layoutMode('tiles')}
 window.addEventListener('keydown',e=>{
-  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!dialog.open&&ready&&!ended){
-    e.preventDefault();
-    tab('devices');$('search').focus();$('search').select();
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')&&!ended){
+    e.preventDefault();window.formaHome?.palette();
   }
 });
 function startView(){
   try{
     const choice=readLocal('forma.start');
-    if(['plan','devices'].includes(choice))return choice;
+    if(['plan','devices','overview'].includes(choice))return choice;
   }catch{ /* Use defaults if the browser blocks file storage. */ }
   return offline?'plan':'devices';
 }

@@ -21,6 +21,7 @@ class HouseholdError(ValueError):
 
 def setup(db):
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS device_access (profile TEXT PRIMARY KEY, mode TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS members (profile TEXT PRIMARY KEY, owner TEXT, colour TEXT);
         CREATE TABLE IF NOT EXISTS resumable (
             handle BLOB PRIMARY KEY, owner TEXT, profile TEXT, deadline REAL, expires REAL, wrapped BLOB
@@ -55,11 +56,22 @@ def owner(db,user):
     return result[0] if result else user
 
 
+def access(db,user):
+    row=db.execute("SELECT mode FROM device_access WHERE profile=?",(user,)).fetchone()
+    return row[0] if row else "control"
+
+
+def set_access(db,user,mode):
+    if mode not in ("control","monitor","none"):
+        raise HouseholdError("Choose a device access level.")
+    db.execute("INSERT OR REPLACE INTO device_access VALUES(?,?)",(user,mode))
+
+
 def people(db,root):
     rows=db.execute("""SELECT p.id,p.name,m.colour FROM profiles p
         LEFT JOIN members m ON m.profile=p.id WHERE p.id=? OR m.owner=?
         ORDER BY p.id!=?, p.rowid""",(root,root,root))
-    return [dict(id=key,name=name,colour=colour or 'blue',main=key==root) for key,name,colour in rows]
+    return [dict(id=key,name=name,colour=colour or 'blue',main=key==root,access=access(db,key)) for key,name,colour in rows]
 
 
 def edit(db,user,body):
@@ -89,6 +101,7 @@ def edit(db,user,body):
         else:
             db.execute("UPDATE profiles SET name=? WHERE id=?",(name,key))
             db.execute("UPDATE members SET colour=? WHERE profile=?",(colour,key))
+        set_access(db,key,body.get("access",access(db,key)))
     return dict(people=people(db,root))
 
 

@@ -99,6 +99,7 @@ function closeBluetooth(source) {
 
 const pairingBluetooth=new Set();
 async function selectBluetoothDevice(prefix=''){
+  if(profile?.access==='none')throw Error('Device connections are disabled.');
   if(!navigator.bluetooth?.requestDevice||!window.isSecureContext)
     throw Error('Use a browser with Web Bluetooth on localhost, or pair through Home Assistant.');
   let device;
@@ -114,6 +115,7 @@ async function selectBluetoothDevice(prefix=''){
   return device;
 }
 async function chooseBluetooth(picker,selectedDevice){
+  if(profile?.access==='none')throw Error('Device connections are disabled.');
   const device=selectedDevice||await selectBluetoothDevice();
   if(ended||!picker.isConnected||!dialog.open)return;
   if(isComputer(device.name))throw Error('This looks like a computer. Nothing was added.');

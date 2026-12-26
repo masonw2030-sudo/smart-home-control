@@ -308,8 +308,8 @@ def exercise():
                 files=app.updates.base.copy()
                 files['style.css']+=b'\n:root{--test-patch:installed}'
                 if host=='api.github.com':
-                    metadata=dict(version='2.2.13',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
-                    return json.dumps(dict(tag_name='v2.2.13',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
+                    metadata=dict(version='2.3.1',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
+                    return json.dumps(dict(tag_name='v2.3.1',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
                 downloads.append(path)
                 return files[path.rsplit('/',1)[1]]
             app.updates.fetch=release
@@ -827,7 +827,9 @@ def exercise():
                     assert page.evaluate("document.body.scrollWidth<=innerWidth")
                     page.set_viewport_size({"width":1340,"height":820})
                     page.keyboard.press("Control+k")
-                    assert page.locator("#search").evaluate("el => document.activeElement===el")
+                    page.wait_for_selector('#actionQuery')
+                    assert page.locator("#actionQuery").evaluate("el => document.activeElement===el")
+                    click('#close')
                     click("#refresh")
                     page.wait_for_selector("#cards article:has-text('83 %')")
                     click("#connect")

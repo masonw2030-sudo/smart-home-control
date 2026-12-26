@@ -183,8 +183,8 @@ function accountMenu() {
     ' · Data stored on this computer';
   const list = document.querySelector('.accountActions');
   list.append(button('Household profiles', householdPicker, 'outlined'));
-  list.append(button('Saved device keys', keyMenu, 'outlined'));
-  list.append(button('Security & sign-in', securityDialog, 'outlined'));
+  if(!restricted())list.append(button('Saved device keys', keyMenu, 'outlined'));
+  if(!restricted())list.append(button('Security & sign-in', securityDialog, 'outlined'));
   list.append(button(account.classList.contains('update-ready')?'Updates · New version':'Updates',openUpdates,'outlined'));
   list.append(button('Layout history', showRevisions, 'outlined'));
   if (profile.main && profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
@@ -297,7 +297,7 @@ async function start() {
     setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
-  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','household.js','devices.js'];
+  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','household.js','devices.js','home.js'];
   await Promise.all(scripts.map(src => {
     return new Promise((resolve,reject) => {
       const script = document.createElement('script');

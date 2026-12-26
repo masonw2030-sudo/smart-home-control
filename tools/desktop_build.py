@@ -33,8 +33,8 @@ def build():
         plist=app/"Contents"/"Info.plist"
         info=plistlib.loads(plist.read_bytes())
         info["NSLocalNetworkUsageDescription"]="Forma looks for compatible speakers, lights and home devices when you choose Wi-Fi."
-        info["CFBundleShortVersionString"]="2.2.12"
-        info["CFBundleVersion"]="221"
+        info["CFBundleShortVersionString"]="2.3.0"
+        info["CFBundleVersion"]="230"
         plist.write_bytes(plistlib.dumps(info))
         subprocess.run(["codesign","--force","--sign","-",str(app)],check=True)
         subprocess.run(["codesign","--verify","--deep","--strict",str(app)],check=True)
