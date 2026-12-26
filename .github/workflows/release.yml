@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'd15fc637f87031ae4037273f10e474b7173b99d4'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'acde10fc88b873329dc95971475e6823e8c0c263'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -18,10 +18,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE: e7122d6acbdd3003558cd107f649598795352311
-      CHECKS: 51910786607
-      PORTABLE: 51910786681
-      DESKTOP: 51910786694
+      SOURCE: 5db39b1eb72cbe9139e1b38a26ffdab4c59d34e6
+      CHECKS: 51916242364
+      PORTABLE: 51916242371
+      DESKTOP: 51916242361
     steps:
       - name: Verify the source commit and all three completed workflows
         run: |
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           gh run download "$PORTABLE" --name Forma-packages --dir dist
-          gh run download "$DESKTOP" --name Forma-macos-26 --dir dist
+          gh run download "$DESKTOP" --name Forma-macos-15 --dir dist
           gh run download "$DESKTOP" --name Forma-windows-2025 --dir dist
           cd dist
           for edition in Mac Windows Core Full; do
@@ -57,21 +57,22 @@ jobs:
           set -euo pipefail
           cd dist
           cat > notes.md <<'NOTES'
-          **Continue as guest** starts an empty workspace with no account or autosave. Reloading or closing the tab clears your edits. The Full and Core editions can launch straight into Guest with `python3 server.py --guest --port 0`.
+          **Add a device** over Wi-Fi, Bluetooth, Speakers or Accounts. You can also start with a category, from TVs and kitchen appliances to lights, laundry, sensors and blinds.
 
-          Local sign-in now accepts a username or email as the account name and checks the session before opening your profile. Separate running copies no longer overwrite each other’s sign-in cookies.
+          - Discover supported Wi-Fi services on request. Try direct WiZ lighting, local speaker controls and Bluetooth sensor readings.
+          - Play your own files through a connected speaker. On Mac, changing the system output requires confirmation.
+          - Connect Samsung SmartThings, Home Connect, Sonos, LIFX, Govee or SwitchBot with your own credentials. See supported appliance readings and devices linked to a TV hub when SmartThings reports the relationship. Set up the hub on a compatible TV first.
+          - Use expanded Home Assistant controls, personalise cards, filter Activity and align existing rooms to the selected grid.
 
-          **Mac with Apple silicon or Windows x64** — Extract your platform ZIP and open Forma. Both include a local companion and open in your default browser. No Python installation, separate server or subscription is required. These community builds have no Apple notarisation or Windows publisher certificate.
+          **Getting started** — Extract the Mac (Apple silicon) or Windows (x64) ZIP and open Forma. The community builds have no Apple notarisation or Windows publisher certificate. Core and Full use Python 3.11+ and include the local companion. Full includes 38 surface materials. Run `python3 server.py --guest --port 0` in the extracted portable folder for an empty session without saving.
 
-          **Portable** — Choose Core or Full with Python 3.11+. Full also supplies the optional 38-material library for the desktop apps.
-
-          Local accounts, monitor-only connections by default, Bluetooth sensor readings, Home Assistant, WLED, Shelly, Tasmota, ESPHome and openHAB. Compatibility depends on device and browser. Google sign-in needs an OAuth client ID. No preloaded devices.
+          Devices start in monitor mode. Support varies by model, permissions, software and browser. Vendor accounts require the internet. New SmartThings personal tokens normally last 24 hours. The automated checks use test devices. No sample homes or credentials ship with Forma.
 
           [Setup, screenshots and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
           NOTES
-          gh release create v2.0.1 --target "$GITHUB_SHA" --title "Forma 2.0.1 · Guest mode and local account fixes" \
+          gh release create v2.1.0 --target "$GITHUB_SHA" --title "Forma 2.1 · Connect your home" \
             --notes-file notes.md Forma-{Mac,Windows,Core,Full}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/tags/v2.0.1" > release.json
+          gh api "repos/$GH_REPO/releases/tags/v2.1.0" > release.json
           jq -e '.draft == false and (.assets|length) == 8 and all(.assets[]; .state == "uploaded")' release.json
           jq -r '.assets[] | [.name,.size,.browser_download_url] | @tsv' release.json
           for file in Forma-{Mac,Windows,Core,Full}.zip; do
