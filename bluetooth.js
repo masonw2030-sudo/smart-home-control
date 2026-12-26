@@ -13,6 +13,7 @@ const bleReadings = [
     decode:v=>(v.getUint16(0,true)+65536*v.getUint8(2))/100,min:0,max:167772.14}
 ];
 
+const bleType=new Map([[0x2a19,'battery'],[0x2a6e,'temperature'],[0x2a6f,'humidity'],[0x2a6d,'pressure'],[0x2afb,'illuminance']]);
 async function readBluetooth(source) {
   if(source.reading)return source.reading;
   source.reading=(async()=>{
@@ -29,7 +30,7 @@ async function readBluetooth(source) {
         }
       }catch{ /* Keep other readable channels usable. */ }
       items.push({entity_id:'sensor.'+source.id+':'+spec.uuid,state,
-        attributes:{model:source.model,friendly_name:source.name+' · '+spec.label,unit_of_measurement:spec.unit}});
+        attributes:{model:source.model,measurement:bleType.get(spec.uuid),readingLabel:spec.label,friendly_name:source.name+' · '+spec.label,unit_of_measurement:spec.unit}});
     }
     if(ended||!source.device.gatt.connected)throw Error('Bluetooth disconnected.');
     const live=sources.get(source.id)===source;
@@ -66,14 +67,18 @@ async function chooseBluetooth(picker,selectedDevice) {
     throw Error(err.name==='NotFoundError'?'Selection cancelled.':'Bluetooth is unavailable. Check browser and system permissions.');
   }
   if(ended||!picker.isConnected||!dialog.open)return;
+  if(isComputer(device.name))throw Error('This looks like a computer. Nothing was added.');
+  if(!device.gatt)throw Error('No Bluetooth LE connection is available. Check Bluetooth permissions.');
   // Keep the device ID in the browser. Only a digest can be part of a saved preference.
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device.id));
   const id='ble:'+Array.from(new Uint8Array(bytes,0,10),n=>n.toString(16).padStart(2,'0')).join('');
+  if(ended||!picker.isConnected||!dialog.open)return;
   if(sources.has(id))throw Error('This sensor is already connected.');
   const source={id,device,name:(device.name||'Bluetooth sensor').slice(0,70),
     provider:'Bluetooth LE',monitor:true,channels:[],items:[]};
   const lost=()=>{
-    if(!sources.delete(id))return;
+    if(sources.get(id)!==source)return;
+    sources.delete(id);
     closeBluetooth(source);
     record(source.name+' disconnected. Select the sensor again to reconnect.','warning');
     combine();
@@ -92,6 +97,7 @@ async function chooseBluetooth(picker,selectedDevice) {
       }catch{ /* Device information is optional. */ }
     }
     source.model=model.join(' · ');
+    if(isComputer(source.model))throw Error('This looks like a computer. Nothing was added.');
     for(const spec of bleReadings){
       if(ended||!picker.isConnected||!dialog.open)break;
       try{
@@ -110,7 +116,7 @@ async function chooseBluetooth(picker,selectedDevice) {
     },30000);
     record('Connected · '+source.name+' (Bluetooth LE)');
     combine();tab('devices');
-    if(pendingType)finishType(pendingType,source);
+    if(pendingType)finishType(pendingType,source);else identifyNewDevices(source);
   }finally{
     if(!sources.has(id))closeBluetooth(source);
   }

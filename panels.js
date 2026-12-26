@@ -77,7 +77,10 @@ function showPanel(d){
   pendingType='';
   modal(friendly(live),'<div id="devicePanel"><div id="panelMain"></div><div id="panelFeedback" role="status"></div></div>');
   panelSession={id:d.entity_id,source:d.source,digits:'',view:'',last:null};
-  const change=button('Change type',()=>showCatalogue(live),'change-type');
+  const change=button('Change type',()=>{
+    const source=sources.get(live.source);
+    if(source?.device)askType(live,source);else showCatalogue(live);
+  },'change-type');
   $('actions').append(change,button('Done',()=>dialog.close(),'primary'));
   refreshPanel(true);
   dialog.scrollTop=0;
@@ -127,7 +130,9 @@ function refreshPanel(force=false){
   const emblem=node('span','','panel-icon');
   emblem.innerHTML=icon(symbolFor(d));
   const caption=node('div','','panel-caption');
-  caption.append(node('small',p.title+' · '+(sources.get(d.source)?.provider||'Device')),node('strong',stateLabel(d)));
+  const physical=settings.bluetoothType;
+  const displayType=['headphones','speaker'].includes(physical)?typeLabel(physical)+' · '+p.title:p.title;
+  caption.append(node('small',displayType+' · '+(sources.get(d.source)?.provider||'Device')),node('strong',stateLabel(d)));
   hero.append(emblem,caption);
   main.dataset.face=p.face;main.dataset.hue=deviceColours.includes(settings.hue)?settings.hue:p.hue;
   main.replaceChildren(hero);
@@ -151,7 +156,8 @@ function refreshPanel(force=false){
     field.append(button('Choose related readings',()=>chooseReadings(d),'link-readings'));
   }
   if(!offlineDevice(d))alertControls(field,d,p,h);
-  if(readOnly(d))main.append(node('small','Reconnect with Monitor only turned off to use supported controls.','panel-note'));
+  if(a.measurement)main.append(node('small','Bluetooth shares readings only. To play audio, choose Speakers & headphones.','panel-note'));
+  else if(readOnly(d))main.append(node('small','Reconnect with Monitor only turned off to use supported controls.','panel-note'));
   for(const section of main.querySelectorAll('details'))if(oldOpen.has(section.className))section.open=true;
   if(focused)[...main.querySelectorAll('[aria-label]')].find(x=>x.getAttribute('aria-label')===focused)?.focus({preventScroll:true});
   dialog.scrollTop=scroll;
@@ -501,7 +507,7 @@ function controlPanel(box,d,p){
     text.append(node('strong',value+unit),node('small',label));
     widget.append(text);box.append(widget);
   }
-  if(p.face==='lighting'){
+  if(p.face==='lighting'&&k==='light'){
     const brightness=Math.round(100*a.brightness/255);
     if(on&&hasValue(brightness))dial(brightness,0,100,'%','Brightness');
     if(live&&on&&hasValue(brightness))presets(p.headline,v=>fire(d,'turn_on',{brightness_pct:v}),brightness,'%',values.filter(v=>v>=(a.min_brightness||1)));
@@ -583,7 +589,7 @@ function controlPanel(box,d,p){
     facts(box,rows);
     if(live&&ha&&(flags&1024)&&['paused','idle','docked'].includes(d.state))box.append(button('Spot clean',()=>{if(confirm('Clean this area now?'))fire(d,'clean_spot')},'outlined'));
   }
-  if(p.face==='power'){
+  if(p.face==='power'||k==='switch'){
     const badge=node('div','','power-label');
     badge.innerHTML=icon(p.icon);badge.append(node('strong',p.headline));box.append(badge);
     if(live&&['on','off'].includes(d.state)){

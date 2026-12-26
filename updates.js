@@ -3,15 +3,17 @@
 window.finishLaunch = (() => {
   const cover=document.getElementById('loading');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start=performance.now();
+  // Count the minimum from the painted logo, in parallel with loading the view.
+  const minimum=cover.querySelector('img').decode().catch(()=>{}).then(()=>new Promise(resolve=>{
+    requestAnimationFrame(()=>setTimeout(resolve,3000));
+  }));
   return async error=>{
+    await minimum;
     if(error){
       cover.classList.add('failed');
       document.getElementById('launchStatus').textContent=error;
       return;
     }
-    const remaining=850-(performance.now()-start);
-    if(!reduced && remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
     document.body.classList.remove('booting');
     if(reduced){cover.remove();return}
     cover.classList.add('leaving');

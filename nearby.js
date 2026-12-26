@@ -45,6 +45,10 @@ function addPicker(){
   shortcutList($('fields'));
   $('actions').append(manualButton());
 }
+// A laptop may advertise AirPlay or a battery level. Leave it alone.
+function isComputer(...values){
+  return values.some(value=>/\b(?:mac\s?book(?:\s?(?:pro|air))?\d*|mac\s?(?:mini|pro|studio)\d*|iMac(?:Pro)?\d*|laptop|notebook|chromebook|thinkpad|desktop|computer|pc|surface (?:pro|book|laptop))\b/i.test(String(value||'').replace(/[_-]/g,' ')));
+}
 function wifiPicker(){
   if(offline){
     modal('Wi-Fi','<p>Open Forma from the desktop app or Start.command to look for devices on your local network.</p>');
@@ -59,6 +63,7 @@ function wifiPicker(){
   $('actions').append(reload);backTo(addPicker);
   api('device',{action:'discover'}).then(({items})=>{
     if(!list.isConnected||!dialog.open)return;
+    items=items.filter(item=>!isComputer(item.name,item.model));
     status.textContent=items.length?'Nearby on your network':'No compatible devices found. Check local network permissions and Wi-Fi.';
     for(const item of items){
       list.append(choiceRow(item.name,item.label+' · '+item.address,item.symbol,'blue',()=>reviewLocal(item)));
@@ -68,8 +73,20 @@ function wifiPicker(){
 function addressPicker(){
   modal('Find a device','<p>Check one device on your home network for supported lighting, relay or speaker controls.</p><label>Local IP address<input id="address" required inputmode="decimal" placeholder="192.168.1.42"></label>','Identify',async()=>{
     const field=$('address'),address=field.value.trim();
-    const result=await api('device',{action:'identify',address});
-    if(field.isConnected&&dialog.open)reviewLocal({...result,address});
+    let result;
+    try{result=await api('device',{action:'identify',address})}
+    catch(err){
+      if(!field.isConnected||!dialog.open)return false;
+      if(!err.message.startsWith('No supported API'))throw err;
+      modal('What is this device?','<p>Forma couldn’t recognise a supported Wi-Fi service at this address. Choose a type to see other ways to connect. Nothing has been added.</p>');
+      $('fields').append(profileButton());
+      backTo(addressPicker,'Try another address');
+      return false;
+    }
+    if(field.isConnected&&dialog.open){
+      if(isComputer(result.name,result.model))throw Error('This looks like a computer. Nothing was added.');
+      reviewLocal({...result,address});
+    }
     return false;
   });
   backTo(wifiPicker);
@@ -100,7 +117,7 @@ function bluetoothPicker(){
   list.append(choiceRow('Speakers & headphones','Choose a connected audio output','speaker','pink',speakerPicker));
   $('btHelp').textContent=supported?'Choose a nearby Bluetooth LE sensor to read its battery or environmental measurements.':'For Bluetooth LE sensors, open Forma in Chrome on a compatible device and grant Bluetooth permission.';
   if(supported && navigator.bluetooth.getDevices)navigator.bluetooth.getDevices().then(devices=>{
-    for(const device of devices.slice(0,16)){
+    for(const device of devices.filter(d=>!isComputer(d.name)).slice(0,16)){
       const b=choiceRow(device.name||'Sensor','Previously allowed · connect','bluetooth','purple',async()=>{
         b.disabled=true;
         try{await chooseBluetooth(list,device);if(list.isConnected)dialog.close()}

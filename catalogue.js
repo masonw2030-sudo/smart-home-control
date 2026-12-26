@@ -169,6 +169,8 @@ const usableCover=d=>domain(d)==='cover' && ['blind','curtain','shade','shutter'
 function fitsType(d,p){
   if(!p)return false;
   const k=domain(d),symbol=d.attributes?.symbol;
+  if(k==='sensor'&&d.attributes?.measurement)return p.key===d.attributes.measurement||p.key==='sensor';
+  if(k==='switch'&&p.face==='lighting')return p.key!=='dimmer';
   if(p.face==='utility')return p.focus.split(' ').includes(k);
   if(p.face==='cover')return usableCover(d);
   if(p.face==='contact'&&k==='cover')return p.key==='garage' && d.attributes?.device_class==='garage';
@@ -184,6 +186,8 @@ function fitsType(d,p){
 }
 function detectedType(d){
   const a=d.attributes||{},k=domain(d);
+  if(a.measurement && typeLibrary.has(a.measurement))return a.measurement;
+  if(k==='switch'&&a.device_class==='outlet')return 'plug';
   if(a.symbol && typeLibrary.has(a.symbol))return a.symbol;
   if(k==='remote')return 'tv';
   if(k==='cover')return usableCover(d)?({blind:'blind',shutter:'shutter',awning:'awning',curtain:'curtain'}[a.device_class]||'shade'):a.device_class==='garage'?'garage':'cover';
@@ -263,7 +267,7 @@ function showCatalogue(target=null){
   };
   search.oninput=group.onchange=render;render();
 }
-function assignType(d,key){
+function assignType(d,key,after){
   const live=byId.get(d.entity_id),p=typeLibrary.get(key);
   if(!live || live.source!==d.source || (key&&!fitsType(live,p))){
     $('error').textContent='That device changed. Choose a compatible device again.';return;
@@ -272,7 +276,7 @@ function assignType(d,key){
   $('type').value='';
   const old=prefs[d.entity_id]||{};
   savePref(live,{deviceType:key,remoteMode:'',alert:null,watchChange:false,symbol:old.symbol||''});
-  showPanel(live);
+  if(after)after();else showPanel(live);
 }
 function matchingTargets(p,items){
   return items.filter(d=>fitsType(d,p)).sort((a,b)=>Number(deviceType(b)===p.key)-Number(deviceType(a)===p.key));
@@ -369,3 +373,184 @@ function samsungPair(){
   });
   backTo(()=>chooseType(typeLibrary.get('tv')));
 }
+
+// Ask about an actual connection, never a discovery result or a made-up device.
+// Use one question per Bluetooth peripheral, even if it exposes several readings.
+function bluetoothTypes(source){
+  const readings=source.items.map(d=>d.attributes.measurement);
+  const types=readings.filter(k=>k!=='battery');
+  if(readings.includes('battery'))types.push('battery');
+  types.push('sensor');
+  if(readings.length===1&&readings[0]==='battery')types.push('headphones','speaker');
+  return types.map(key=>typeLibrary.get(key));
+}
+function needsType(d,source){
+  const key=prefs[d.entity_id]?.deviceType;
+  if(typeLibrary.has(key)&&fitsType(d,typeLibrary.get(key)))return false;
+  const k=domain(d),a=d.attributes||{};
+  if(isComputer(a.friendly_name,a.device_class,a.model,d.entity_id))return false;
+  if(a.symbol==='hub'||(a.symbol&&typeLibrary.has(a.symbol)&&!['switch','sensor'].includes(a.symbol)))return false;
+  if(k==='switch')return detectedType(d)==='switch';
+  if(k==='media_player'||k==='remote'){
+    const name=[a.device_class,a.friendly_name,d.entity_id].join(' ').replaceAll('_',' ');
+    return !/\btv\b|television|speaker|soundbar|projector|receiver|headphone|sonos|\bradio\b/i.test(name);
+  }
+  if(k==='sensor'||k==='binary_sensor'){
+    if(['V','A','mA','Hz','kV'].includes(a.unit_of_measurement))return false;
+    return ['sensor','binary_sensor'].includes(detectedType(d));
+  }
+  return k==='appliance'&&!typeFor(d);
+}
+function readingDevice(source){
+  return source.items.find(d=>d.attributes.measurement!=='battery')||source.items[0];
+}
+function questionCandidates(source,items){
+  if(source.device){
+    if(!items.length||source.items.some(d=>prefs[d.entity_id]?.bluetoothType || prefs[d.entity_id]?.deviceType))return [];
+    return [readingDevice(source)];
+  }
+  return items.filter(d=>needsType(d,source));
+}
+function connectionKey(source){
+  return source===sources.get('ha')?socket:source;
+}
+function stillConnected(source){
+  return source.id?sources.get(source.id)===source:source.connection===socket && !!socket;
+}
+function identifyNewDevices(source,items=source.items){
+  if(ended||!stillConnected(source))return;
+  const targets=questionCandidates(source,items);
+  if(!targets.length)return;
+  pendingType='';
+  const list=targets.map(d=>d.entity_id);
+  function choose(){
+    if(ended||!stillConnected(source)){dialog.close();return}
+    const waiting=list.map(id=>byId.get(id)).filter(d=>d&&needsType(d,source));
+    if(!waiting.length){dialog.close();return}
+    modal('Identify devices','<p id="reviewCount"></p><input type="search" id="reviewSearch" aria-label="Search new devices" placeholder="Search new devices"><div id="reviewList" class="target-list"></div>');
+    $('reviewCount').textContent=waiting.length+' devices have no clear type. Choose any you recognise or finish later from their cards.';
+    const rows=$('reviewList'),field=$('reviewSearch');
+    const render=()=>{
+      const q=field.value.trim().toLowerCase();
+      const visible=waiting.filter(d=>(friendly(d)+' '+d.entity_id).toLowerCase().includes(q));
+      rows.replaceChildren();
+      const more=offset=>{
+        for(const d of visible.slice(offset,offset+32)){
+          const row=choiceRow(friendly(d),d.entity_id,symbolFor(d),'blue',()=>askType(d,source,choose));
+          rows.append(row);
+        }
+        if(visible.length>offset+32)rows.append(button('Show more',e=>{e.currentTarget.remove();more(offset+32)}));
+      };
+      more(0);
+      if(!visible.length)rows.append(node('p','No devices match that name.'));
+    };
+    field.oninput=render;render();
+    $('actions').append(button('Done',()=>dialog.close(),'primary'));
+  }
+  if(targets.length===1)askType(targets[0],source);
+  else choose();
+}
+function askType(d,source,back){
+  const ble=!!source.device,entity=d.entity_id;
+  const candidates=ble?bluetoothTypes(source):[...typeLibrary.values()].filter(p=>fitsType(d,p));
+  if(!candidates.length)return;
+  if(domain(d)==='switch')candidates.sort((a,b)=>Number(b.face==='power')-Number(a.face==='power'));
+  modal('What is this device?', '<div id="identifyType"><div class="identity-card"><span id="identityIcon"></span><div><strong id="identityName"></strong><small id="identitySource"></small></div></div><p id="identityHint"></p><div id="identityOptions"></div></div>');
+  const panel=$('identifyType'),grid=$('identityOptions');
+  const name=ble?source.name:friendly(d);
+  $('identityName').textContent=name;
+  $('identitySource').textContent=source.provider+' · '+(ble?source.items.map(x=>x.attributes.readingLabel).join(', '):source.address||d.entity_id);
+  $('identityIcon').innerHTML=icon(ble?'bluetooth':domain(d)==='switch'?'switch':domain(d)==='media_player'?'media_player':'sensor');
+  const note=ble?'Choose a main reading for this device. Bluetooth measurements are read-only.':
+    domain(d)==='switch'?'What does this switch control? This connection only supports power.':
+    'Choose a layout. Only supported controls and readings will appear.';
+  $('identityHint').textContent=(ble&&source.items.length===1?'Choose a device type. This Bluetooth link supports readings only.':note)+
+    (!ble&&source.monitor?' Monitor only is on.':'');
+  function select(p){
+    const live=byId.get(entity);
+    if(!panel.isConnected||!dialog.open||ended)return;
+    if(!live||!stillConnected(source)||live.source!==d.source||(!ble&&!fitsType(live,p))){
+      $('error').textContent='The device disconnected or changed. Reconnect it to choose a type.';return;
+    }
+    if(ble){
+      assignBluetoothType(source,p);
+    }else assignType(live,p.key,back);
+  }
+  if(candidates.length>12){
+    const field=node('input','');
+    field.type='search';field.placeholder='Find a device type';field.id='identitySearch';
+    field.setAttribute('aria-label','Find a device type');
+    field.oninput=()=>render(field.value);
+    grid.before(field);
+  }
+  function render(query=''){
+    const q=query.toLowerCase().trim();
+    grid.replaceChildren();
+    const groups=new Set(candidates.map(p=>p.group));
+    for(const group of groups){
+      const matches=candidates.filter(p=>p.group===group&&[p.key,p.title,p.group].join(' ').toLowerCase().includes(q));
+      if(!matches.length)continue;
+      const row=node('div','','identity-grid');
+      for(const p of matches){
+        const b=button('',()=>select(p),'identity-option');
+        b.dataset.type=p.key;b.dataset.hue=p.hue;
+        b.innerHTML=icon(p.icon);
+        b.append(node('span',ble&&p.key==='sensor'?'Other sensor':p.title));
+        row.append(b);
+      }
+      if(groups.size>1)grid.append(node('h2',group));
+      grid.append(row);
+    }
+    if(!grid.children.length)grid.append(node('p','No matching types for this connection.'));
+  }
+  render();
+  if(back)backTo(back,'All devices');
+  $('actions').append(button('Not now',()=>dialog.close(),'outlined'));
+  $('actions').prepend(node('small',guest?'For this guest session':offline?'Remember in this browser':'Remember for this profile','identity-note'));
+  dialog.scrollTop=0;
+}
+function assignBluetoothType(source,p){
+  const main=source.items.find(x=>x.attributes.measurement===p.key)||readingDevice(source);
+  if(!main||!stillConnected(source))return;
+  const linked=source.items.filter(x=>x!==main).map(x=>x.entity_id);
+  for(const item of source.items){
+    const id=item.entity_id;
+    // Keep the physical label separate from GATT measurement types. A pair of
+    // headphones reporting battery level doesn't provide media controls.
+    prefs[id]={...prefs[id],bluetoothType:p.key,deviceType:item.attributes.measurement,
+      readings:item===main?linked:[]};
+  }
+  $('type').value='';
+  savePreferences();
+  showPanel(main);
+}
+
+// If a hub finds new channels while a dialog is open, finish that interaction
+// first. An existing channel changing state must never reopen setup.
+const newChannels=new Map();
+function reviewChannels(source){
+  const seen=source.seen;
+  if(!seen)return;
+  const fresh=source.items.filter(d=>!seen.has(d.entity_id));
+  for(const d of fresh)seen.add(d.entity_id);
+  if(!fresh.length)return;
+  const id=source.id||'ha';
+  const waiting=newChannels.get(id);
+  const ids=waiting?.link===connectionKey(source)?waiting.ids:new Set();
+  for(const d of fresh)if(needsType(d,source))ids.add(d.entity_id);
+  if(!ids.size)return;
+  newChannels.set(id,{link:connectionKey(source),ids});
+  nextQuestion();
+}
+function nextQuestion(){
+  if(ended||document.hidden||document.querySelector('dialog[open]'))return;
+  for(const [id,job] of newChannels){
+    newChannels.delete(id);
+    const source=sources.get(id);
+    if(!source||job.link!==connectionKey(source))continue;
+    identifyNewDevices(source,source.items.filter(d=>job.ids.has(d.entity_id)));
+    if(dialog.open)return;
+  }
+}
+document.addEventListener('visibilitychange',nextQuestion);
+document.addEventListener('close',()=>setTimeout(nextQuestion,0),true);

@@ -201,6 +201,7 @@ def exercise():
         click("#gridToggle")
         page.reload()
         page.wait_for_selector("#floors .entry")
+        assert page.evaluate('performance.now()')>=3000
         assert page.locator("#floors .entry").count() == 2
         assert page.inner_text("#homeTitle") == "Garden house"
         assert page.get_attribute("#gridToggle", "aria-pressed") == "false"
@@ -242,6 +243,13 @@ def exercise():
         page.uncheck("#monitor")
         click("#actions .primary")
         page.wait_for_selector("#cards article")
+        page.wait_for_selector('#reviewCount')
+        assert page.locator('#reviewList .choice').count()==32
+        page.fill('#reviewSearch','reading_1999')
+        click('#reviewList .choice')
+        click('#identityOptions [data-type=sensor]')
+        page.wait_for_selector('#reviewCount')
+        click('#actions button:text-is("Done")')
         assert len(commands) == 0
         assert page.locator("#cards article").count() == 60
         assert "2002" in page.inner_text("#count")
@@ -309,6 +317,7 @@ def exercise():
                 page.goto(f"http://localhost:{app.server_port}/")
                 page.wait_for_selector('#checkUpdates:has-text("Update available")')
                 page.wait_for_selector("#loading",state="detached")
+                assert page.evaluate('performance.now()')>=3000
                 capture("mobile-login")
                 page.set_viewport_size({"width": 1340, "height": 820})
                 capture("login")
@@ -331,6 +340,9 @@ def exercise():
                     page.set_viewport_size({"width":375,"height":812})
                     page.screenshot(path="previews/mobile-launch.png")
                     page.set_viewport_size({"width":1340,"height":820})
+                # Even at the end of the minimum display time the real session is still pending.
+                page.wait_for_function("performance.now()>3300")
+                assert page.is_visible('body.booting #loading') and page.is_hidden('#profile')
                 assert len(held)==1
                 held.pop().continue_()
                 page.unroute('**/api/guest')
@@ -384,7 +396,20 @@ def exercise():
                     click('#connect')
                     click('#links .danger')
                 assert closed.wait(2) and tv.close.call_count==1
-                with patch("nearby.discover",return_value=[dict(provider="wled",name="Bench light",label="Lighting",symbol="light",address="192.168.1.9")]), patch.object(Source,'request',return_value={'on':True,'bri':148}):
+                network=[dict(provider='route',name='My MacBook Air',label='AirPlay',symbol='speaker',address='192.168.1.7'),
+                         dict(provider='wled',name='Bench light',label='Lighting',symbol='light',address='192.168.1.9')]
+                from bridges import DeviceError
+                with patch('nearby.discover',return_value=network), patch('bridges.identify',side_effect=DeviceError('No supported API recognised.')):
+                    click('[data-choice="wifi"]')
+                    page.wait_for_selector('#nearby button')
+                    assert page.locator('#nearby button').count()==1 and 'MacBook' not in page.inner_text('#nearby')
+                    click('dialog button:text-is("Enter an address")')
+                    page.fill('#address','192.168.1.99')
+                    click('#actions .primary')
+                    page.wait_for_selector('#fields .catalogue-start')
+                    assert page.inner_text('#title')=='What is this device?' and page.evaluate('!sources.size')
+                    click('#close')
+                with patch('nearby.discover',return_value=network), patch.object(Source,'request',return_value={'on':True,'bri':148}):
                     click('[data-choice="wifi"]')
                     click('#nearby button')
                     assert page.is_checked('#monitor')
@@ -498,6 +523,7 @@ def exercise():
                 page.emulate_media(reduced_motion="reduce")
                 page.reload()
                 page.wait_for_selector('.providers button')
+                assert page.evaluate('performance.now()')>=3000
                 assert not page.locator('#loading').count()
                 page.emulate_media(reduced_motion="no-preference")
                 click('[data-tab="plan"]')
@@ -660,14 +686,42 @@ def exercise():
                     page.fill("#alias","Desk")
                     click("#actions .primary")
                     page.wait_for_selector("#cards article:has-text('Temperature')")
+                    page.wait_for_selector('#identifyType')
+                    assert page.locator('#identityOptions [data-type=tv], #identityOptions [data-type=dimmer]').count()==0
+                    capture('identify')
+                    page.set_viewport_size({'width':375,'height':812})
+                    assert page.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth")
+                    capture('mobile-identify')
+                    page.set_viewport_size({'width':1340,'height':820})
+                    page.fill('#identitySearch','plug')
+                    click('#identityOptions [data-type=plug]')
+                    page.wait_for_selector('#panelMain .power-label')
+                    assert page.locator('#panelMain .wide-power').count()==0
+                    click('#close')
                     click("#cards .card-state button")
                     page.wait_for_selector('#cards button:text-is("Turn off")')
                     # Exercise the real picker and card code with an isolated GATT double.
                     page.evaluate(BLUETOOTH)
+                    page.evaluate("testSensor.name='LAPTOP-F210'")
+                    click('#addSource')
+                    click('dialog [data-choice="bluetooth"]')
+                    click('#actions .primary')
+                    page.wait_for_selector('#error:has-text("computer")')
+                    assert page.evaluate('!testSensor.gatt.connected && sources.size===2')
+                    click('#close')
+                    page.evaluate("testSensor.name='Outdoor sensor'")
                     click("#addSource")
                     click('dialog [data-choice="bluetooth"]')
                     click("#actions .primary")
                     page.wait_for_selector("#cards article:has-text('84 %')")
+                    page.wait_for_selector('#identifyType')
+                    assert page.locator('#identityOptions [data-type]').count()==4
+                    capture('ble-setup')
+                    click('#identityOptions [data-type=temperature]')
+                    page.wait_for_selector('#panelMain .extras')
+                    assert '84 %' in page.inner_text('#panelMain .extras')
+                    assert page.locator('#panelMain .wide-power, #panelMain .physical, #panelMain .expanded-controls').count()==0
+                    click('#close')
                     assert page.locator("#cards article").count()==7
                     assert page.locator("#cards article:has-text('-1.25 °C')").count()==1
                     assert page.locator("#cards article:has-text('45.15 %')").count()==1
@@ -691,6 +745,12 @@ def exercise():
                     page.evaluate("window.testSensor.gatt.disconnect()")
                     page.wait_for_selector("#cards article:has-text('83 %')",state="detached")
                     assert page.locator("#cards article").count()==4
+                    click('#addSource')
+                    click('dialog [data-choice="bluetooth"]')
+                    click('#actions .primary')
+                    page.wait_for_selector("#cards article:has-text('82 %')")
+                    page.wait_for_selector('dialog',state='hidden')
+                    assert page.evaluate("entities.filter(d=>d.attributes.measurement).every(d=>prefs[d.entity_id].bluetoothType==='temperature')")
                     click('[data-tab="activity"]')
                     page.wait_for_selector("#toast",state="hidden")
                     capture("activity")

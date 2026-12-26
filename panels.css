@@ -162,3 +162,33 @@ dialog:has(#devicePanel) #error:empty{display:none}
  .type-tools input{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){.appliance-art.running:after{animation:none}}
+
+/* A short list of layouts supported by this connection. */
+dialog:has(#identifyType),dialog:has(#reviewList){width:min(590px,94vw)}
+#identifyType,.identity-card>div,.identity-option span{min-width:0;overflow-wrap:anywhere}
+.identity-card{display:flex;align-items:center;gap:13px;background:linear-gradient(114deg,#edf5ff,#f4f7fc);padding:14px;border-radius:18px}
+#identityIcon{display:grid;place-items:center;flex:none;border-radius:14px;background:white;color:var(--accent);width:44px;height:44px;box-shadow:0 3px 7px #124a8510}
+#identityIcon svg{width:26px;height:26px;stroke-width:1.65}
+#identityName{display:block;font-size:17px;line-height:1.25;letter-spacing:-.025em}
+#identitySource{display:block;margin:3px 0 0;color:#526276}
+#fields #identityHint,#fields #reviewCount{font-size:14px;line-height:1.45;margin:16px 0 12px;color:#4a5261}
+#form #identitySearch,#form #reviewSearch{display:block;width:100%;margin:0 0 14px}
+#identityOptions,#reviewList{max-height:42dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-inline:-5px;padding:4px 5px}
+#identityOptions h2{font-size:14px;font-weight:620;margin:18px 0 9px;letter-spacing:-.015em;text-transform:none;color:var(--ink)}
+#identityOptions h2:first-child{margin-top:0}
+.identity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#fields .identity-option{display:flex;justify-content:flex-start;align-items:center;gap:9px;min-width:0;min-height:58px;padding:10px;text-align:left;line-height:1.25;background:white;color:var(--ink);border:1px solid #e4e8ef;box-shadow:0 2px 4px #10295705;font-size:14px;letter-spacing:-.015em;font-weight:550;border-radius:15px}
+#fields .identity-option svg{color:color-mix(in srgb,var(--tint) 82%,black);background:color-mix(in srgb,var(--tint) 11%,white);padding:6px;width:34px;height:34px;stroke-width:1.7;flex:none;border-radius:11px;margin:0}
+#fields .identity-option:hover,#fields .identity-option:focus-visible{background:color-mix(in srgb,var(--tint) 5%,white);border-color:var(--tint)}
+#fields .identity-option:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#actions .identity-note{margin:0 auto 0 0;color:var(--muted);max-width:48%}
+#actions:has(.identity-note){border-top:1px solid var(--line);padding-top:14px;flex-wrap:wrap}
+#actions:has(.identity-note) .back{margin:0}
+@media(max-width:540px){
+  .identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #fields .identity-option{font-size:13px;padding:8px;gap:7px}
+  #form #identitySearch,#form #reviewSearch{font-size:16px}
+  #identityOptions{max-height:37dvh}
+  #actions:has(.back) .identity-note{width:100%;max-width:none}
+}
+@media(max-height:560px){#identityOptions{max-height:45dvh}.identity-card{padding:8px 10px}}

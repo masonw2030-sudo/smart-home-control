@@ -169,8 +169,12 @@ async function syncHA(){
       mergeEvent(next,id,d);
     }
     ws.states=next;
-    sources.set('ha',{name:'Home Assistant',provider:'Home Assistant',items:[...next.values()],monitor:ws.monitor,tls:ws.url.startsWith('wss:')});
+    const source=sources.get('ha')||{name:'Home Assistant',provider:'Home Assistant',connection:ws,monitor:ws.monitor,tls:ws.url.startsWith('wss:')};
+    source.items=[...next.values()];
+    if(!source.seen)source.seen=new Set();
+    sources.set('ha',source);
     combine();
+    if(haReady)reviewChannels(source);
   })();
   try{await ws.syncing}finally{ws.buffer=null;ws.syncing=null}
 }
@@ -208,7 +212,13 @@ function openConnection(target,token,monitor,saveFor=''){
           },30000);
           if(pendingCredential){saveDeviceKey(pendingCredential);pendingCredential=null}
           record('Connected to '+target.host);
-          combine();tab('devices');if(chosenType&&!dialog.open)finishType(chosenType,sources.get('ha'));break;
+          combine();tab('devices');
+          if(chosenType&&!dialog.open){
+            const source=sources.get('ha');source.seen=new Set(ws.states.keys());
+            finishType(chosenType,source);
+          }
+          else reviewChannels(sources.get('ha'));
+          break;
         case 'pong':
         case 'result':{
           const job=pending.get(msg.id);
@@ -240,8 +250,9 @@ function scheduleCards(){
     if(document.activeElement?.matches('article input:active,article select:focus')){
       scheduleCards();return;
     }
-    sources.get('ha').items=[...socket.states.values()];
-    combine();
+    const source=sources.get('ha');
+    source.items=[...socket.states.values()];
+    combine();reviewChannels(source);
   },150);
 }
 
@@ -258,14 +269,15 @@ async function addDirect(data){
     await api('device',{action:'disconnect',id});
     throw Error('Already connected to this device.');
   }
-  const source={id,name,items,provider,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
+  const source={id,name,items,provider,address:data.address,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
   },data.provider==='homeconnect'?300000:source.cloud?60000:15000);
   sources.set(id,source);
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
-  if(chosenType)finishType(chosenType,source);
+  source.seen=new Set(items.map(d=>d.entity_id));
+  if(chosenType)finishType(chosenType,source);else identifyNewDevices(source);
 }
 
 async function pollDirect(source,cmd){
@@ -298,7 +310,7 @@ async function pollDirect(source,cmd){
       throw err;
     }finally{
       source.polling=null;
-      if(sources.has(id))combine();
+      if(sources.has(id)){combine();reviewChannels(source)}
     }
   })();
   return source.polling;
