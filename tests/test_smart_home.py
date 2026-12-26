@@ -6,7 +6,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO, StringIO
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import smart_home
 
@@ -38,7 +38,7 @@ class HomeAssistantClientTests(unittest.TestCase):
         opener.open.return_value = response
         with patch("smart_home.build_opener", return_value=opener):
             states = smart_home.HomeAssistantClient(
-                "http://ha.local:8123/", "secret"
+                "http://ha.local:8123/", "secret", allow_insecure_http=True
             ).states()
 
         self.assertEqual([item["entity_id"] for item in states], ["light.kitchen"])
@@ -50,9 +50,9 @@ class HomeAssistantClientTests(unittest.TestCase):
         opener = Mock()
         opener.open.return_value = BytesIO(b"[]")
         with patch("smart_home.build_opener", return_value=opener):
-            smart_home.HomeAssistantClient("http://ha.local", "secret").control(
-                "off", "switch.fan"
-            )
+            smart_home.HomeAssistantClient(
+                "http://ha.local", "secret", allow_insecure_http=True
+            ).control("off", "switch.fan")
 
         request = opener.open.call_args.args[0]
         self.assertEqual(
@@ -71,7 +71,9 @@ class HomeAssistantClientTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(smart_home.HomeAssistantError):
                 smart_home.HomeAssistantClient(url, "secret")
 
-        client = smart_home.HomeAssistantClient("http://ha.local", "secret")
+        client = smart_home.HomeAssistantClient(
+            "http://ha.local", "secret", allow_insecure_http=True
+        )
         with self.assertRaises(smart_home.HomeAssistantError):
             client.control("on", "light.kitchen;touch")
 
@@ -92,7 +94,7 @@ class HomeAssistantClientTests(unittest.TestCase):
                 with patch("smart_home.build_opener") as build_opener:
                     build_opener.return_value.open.side_effect = response_error
                     client = smart_home.HomeAssistantClient(
-                        "http://ha.local", "secret-token"
+                        "http://ha.local", "secret-token", allow_insecure_http=True
                     )
                     with self.assertRaises(smart_home.HomeAssistantError) as raised:
                         client.states()
@@ -113,12 +115,33 @@ class HomeAssistantClientTests(unittest.TestCase):
                     build_opener.return_value.open.return_value = response
                     with self.assertRaises(smart_home.HomeAssistantError) as raised:
                         smart_home.HomeAssistantClient(
-                            "http://ha.local", "test-only-token"
+                            "http://ha.local",
+                            "test-only-token",
+                            allow_insecure_http=True,
                         ).states()
                 self.assertEqual(
                     response.read_calls, [smart_home.MAX_RESPONSE_BYTES + 1]
                 )
                 self.assertNotIn("test-only-token", str(raised.exception))
+
+    def test_network_errors_do_not_echo_untrusted_reason_text(self):
+        with patch("smart_home.build_opener") as build_opener:
+            build_opener.return_value.open.side_effect = URLError(
+                "server echoed test-only-token"
+            )
+            with self.assertRaises(smart_home.HomeAssistantError) as raised:
+                smart_home.HomeAssistantClient(
+                    "https://ha.local", "test-only-token"
+                ).states()
+        self.assertNotIn("test-only-token", str(raised.exception))
+        self.assertIn("Could not reach Home Assistant", str(raised.exception))
+
+    def test_client_timeout_is_finite_and_bounded(self):
+        for timeout in (0, -1, float("inf"), float("nan"), 121):
+            with self.subTest(timeout=timeout), self.assertRaises(
+                smart_home.HomeAssistantError
+            ):
+                smart_home.HomeAssistantClient("https://ha.local", "token", timeout)
 
     def test_redirect_does_not_forward_bearer_token(self):
         second_hits = []
@@ -160,7 +183,9 @@ class HomeAssistantClientTests(unittest.TestCase):
         self.addCleanup(home_server.shutdown)
 
         client = smart_home.HomeAssistantClient(
-            f"http://127.0.0.1:{home_server.server_port}", "secret-token"
+            f"http://127.0.0.1:{home_server.server_port}",
+            "secret-token",
+            allow_insecure_http=True,
         )
         with self.assertRaises(smart_home.HomeAssistantError):
             client.states()
@@ -215,13 +240,18 @@ class CommandLineTests(unittest.TestCase):
     def test_http_is_refused_without_opt_in_or_request(self):
         stderr = StringIO()
         with patch("smart_home.build_opener") as build_opener, redirect_stderr(stderr):
-            with self.assertRaises(SystemExit) as raised:
-                smart_home.main(["list"])
+            result = smart_home.main(["list"])
 
-        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(result, 1)
         build_opener.assert_not_called()
         self.assertIn("--allow-insecure-http", stderr.getvalue())
         self.assertNotIn("secret-token", stderr.getvalue())
+
+    def test_http_library_client_requires_explicit_opt_in(self):
+        with patch("smart_home.build_opener") as build_opener:
+            with self.assertRaises(smart_home.HomeAssistantError):
+                smart_home.HomeAssistantClient("http://ha.local", "token")
+        build_opener.assert_not_called()
 
 
 if __name__ == "__main__":

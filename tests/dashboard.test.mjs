@@ -16,19 +16,55 @@ class Element {
     this.textContent = "";
     this.children = [];
     this.handlers = {};
+    this.attributes = {};
+    this.dataset = {};
+    this.checked = false;
   }
 
   addEventListener(name, handler) {
     this.handlers[name] = handler;
   }
 
+  focus() {
+    this.focused = true;
+  }
+
+  contains(target) {
+    if (this === target) return true;
+    return this.children.some(child => child.contains?.(target));
+  }
+
   append(...children) {
+    for (const child of children) child.parentElement = this;
     this.children.push(...children);
   }
 
   replaceChildren(...children) {
+    for (const child of this.children) child.parentElement = null;
+    for (const child of children) child.parentElement = this;
     this.children = children;
     this.textContent = "";
+  }
+
+  remove() {
+    if (this.parentElement) {
+      this.parentElement.children = this.parentElement.children.filter(
+        child => child !== this
+      );
+      this.parentElement = null;
+    }
+  }
+
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
+
+  setCustomValidity(message) {
+    this.validationMessage = message;
+  }
+
+  reportValidity() {
+    return Boolean(this.validationMessage);
   }
 }
 
@@ -64,10 +100,11 @@ class FakeWebSocket {
 function createPage() {
   const ids = [
     "connection-form", "url", "token", "insecure-ack", "status", "devices", "count",
-    "refresh", "search", "domain", "disconnect", "connect"
+    "refresh", "search", "domain", "attention-filter", "reset-filters", "disconnect", "connect"
   ];
   const elements = Object.fromEntries(ids.map(id => [id, new Element(id)]));
   elements.domain.value = "all";
+  elements["attention-filter"].checked = false;
   let timerId = 0;
   const timers = new Map();
   const window = {
@@ -91,7 +128,7 @@ function createPage() {
   };
   vm.runInNewContext(script, { document, window, WebSocket: FakeWebSocket, URL });
   FakeWebSocket.instances = [];
-  return { elements, timers };
+  return { elements, timers, document };
 }
 
 function connect(elements, url, token, { allowInsecure = false } = {}) {
@@ -107,9 +144,29 @@ async function authenticate(socket, states) {
   socket.open();
   socket.receive({ type: "auth_required" });
   socket.receive({ type: "auth_ok" });
-  const request = socket.sent.find(message => message.type === "get_states");
-  assert.ok(request, "authentication success requests Home Assistant states");
-  socket.receive({ id: request.id, type: "result", success: true, result: states });
+  const subscription = socket.sent.find(message => message.type === "subscribe_events");
+  assert.ok(subscription, "authentication subscribes to state changes");
+  assert.equal(subscription.event_type, "state_changed");
+  socket.receive({
+    id: subscription.id,
+    type: "result",
+    success: true,
+    result: null
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const snapshot = socket.sent.find(message => message.type === "get_states");
+  assert.ok(snapshot, "the initial snapshot follows the subscription");
+  socket.receive({ id: snapshot.id, type: "result", success: true, result: states });
+  await new Promise(resolve => setImmediate(resolve));
+  return subscription.id;
+}
+
+async function completeService(socket, request, states) {
+  socket.receive({ id: request.id, type: "result", success: true, result: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  const snapshot = socket.sent.at(-1);
+  assert.equal(snapshot.type, "get_states");
+  socket.receive({ id: snapshot.id, type: "result", success: true, result: states });
   await new Promise(resolve => setImmediate(resolve));
 }
 
@@ -125,11 +182,12 @@ test("connects, lists actual supported states, and refreshes after service calls
   assert.equal(elements.token.value, "");
   await authenticate(socket, devices);
 
-  assert.equal(elements.devices.children.length, 2);
-  assert.equal(elements.count.textContent, "2 devices");
+  assert.equal(elements.devices.children.length, 3);
+  assert.match(elements.count.textContent, /3 matching · 3 supported · 0 need attention/);
   assert.equal(elements.devices.children[0].children[0].textContent, "Fan");
 
-  const action = elements.devices.children[1].children[3].handlers.click();
+  const lightCard = elements.devices.children.find(card => card.children[1].textContent === "light.kitchen");
+  const action = lightCard.children[3].handlers.click();
   const serviceCall = socket.sent.at(-1);
   assert.deepEqual(
     { domain: serviceCall.domain, service: serviceCall.service, entity_id: serviceCall.service_data.entity_id },
@@ -146,13 +204,460 @@ test("connects, lists actual supported states, and refreshes after service calls
     result: [{ ...devices[0], state: "off" }, devices[1], devices[2]]
   });
   await action;
-  assert.equal(elements.devices.children[1].children[3].textContent, "Turn on");
+  const updatedLight = elements.devices.children.find(card => card.children[1].textContent === "light.kitchen");
+  assert.equal(updatedLight.children[3].textContent, "Turn on");
+  const switchCard = elements.devices.children.find(card => card.children[1].textContent === "switch.fan");
+  assert.equal(switchCard.children.at(-1).textContent, "Read only");
+});
+
+test("subscribes before snapshot and applies buffered, ordered and removal events", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "state-token");
+  socket.open();
+  socket.receive({ type: "auth_required" });
+  socket.receive({ type: "auth_ok" });
+  const subscription = socket.sent.find(message => message.type === "subscribe_events");
+  assert.ok(subscription);
+  socket.receive({
+    id: subscription.id,
+    type: "result",
+    success: true,
+    result: null
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const snapshot = socket.sent.find(message => message.type === "get_states");
+  assert.ok(snapshot);
+
+  socket.receive({
+    id: subscription.id,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.room_temperature",
+        old_state: null,
+        new_state: {
+          entity_id: "sensor.room_temperature",
+          state: "21.5",
+          last_updated: "2026-12-26T04:00:02+00:00",
+          attributes: { friendly_name: "Room temperature" }
+        }
+      }
+    }
+  });
+  socket.receive({
+    id: subscription.id,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "lock.front_door",
+        old_state: null,
+        new_state: {
+          entity_id: "lock.front_door",
+          state: "locked",
+          attributes: {}
+        }
+      }
+    }
+  });
+  socket.receive({
+    id: snapshot.id,
+    type: "result",
+    success: true,
+    result: [
+      {
+        entity_id: "sensor.room_temperature",
+        state: "20.0",
+        last_updated: "2026-12-26T04:00:01+00:00",
+        attributes: { friendly_name: "Room temperature" }
+      },
+      {
+        entity_id: "light.reading_lamp",
+        state: "on",
+        attributes: {
+          friendly_name: "Reading lamp",
+          brightness: 180,
+          supported_color_modes: ["brightness"]
+        }
+      }
+    ]
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const lampCard = elements.devices.children.find(item =>
+    item.children[1]?.textContent === "light.reading_lamp"
+  );
+  const brightness = lampCard.children.find(child =>
+    child.children?.some(input => input.id?.startsWith("brightness-"))
+  ).children[1];
+  brightness.focus();
+  let card = elements.devices.children.find(item =>
+    item.children[1]?.textContent === "sensor.room_temperature"
+  );
+  assert.equal(card.children[2].textContent, "State: 21.5");
+  assert.equal(card.children.at(-1).textContent, "Read only");
+
+  socket.receive({
+    id: subscription.id + 1,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.room_temperature",
+        old_state: null,
+        new_state: {
+          entity_id: "sensor.room_temperature",
+          state: "18.0",
+          last_updated: "2026-12-26T03:59:59+00:00",
+          attributes: { friendly_name: "Room temperature" }
+        }
+      }
+    }
+  });
+  socket.receive({
+    id: subscription.id,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.room_temperature",
+        old_state: { entity_id: "sensor.room_temperature", state: "21.5" },
+        new_state: {
+          entity_id: "sensor.other",
+          state: "99",
+          last_updated: "2026-12-26T04:00:04+00:00",
+          attributes: {}
+        }
+      }
+    }
+  });
+  socket.receive({
+    id: subscription.id,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.room_temperature",
+        old_state: { entity_id: "sensor.room_temperature", state: "21.5" }
+      }
+    }
+  });
+  card = elements.devices.children.find(item =>
+    item.children[1]?.textContent === "sensor.room_temperature"
+  );
+  assert.equal(card.children[2].textContent, "State: 21.5");
+
+  socket.receive({
+    id: subscription.id,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.room_temperature",
+        old_state: null,
+        new_state: {
+          entity_id: "sensor.room_temperature",
+          state: "22.0",
+          last_updated: "2026-12-26T04:00:03+00:00",
+          attributes: { friendly_name: "Room temperature" }
+        }
+      }
+    }
+  });
+  assert.equal(
+    elements.devices.children.find(item =>
+      item.children[1]?.textContent === "light.reading_lamp"
+    ),
+    lampCard,
+    "unrelated state events do not replace another entity's focused controls"
+  );
+  assert.equal(
+    lampCard.children.find(child =>
+      child.children?.some(input => input.id?.startsWith("brightness-"))
+    ).children[1],
+    brightness,
+    "an unrelated sensor event preserves the active slider element"
+  );
+  card = elements.devices.children.find(item =>
+    item.children[1]?.textContent === "sensor.room_temperature"
+  );
+  assert.equal(card.children[2].textContent, "State: 22.0");
+
+  socket.receive({
+    id: subscription.id,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.room_temperature",
+        old_state: { entity_id: "sensor.room_temperature", state: "22.0" },
+        new_state: null
+      }
+    }
+  });
+  assert.equal(elements.devices.children.length, 1);
+  assert.equal(elements.devices.children[0].children[1].textContent, "light.reading_lamp");
+  assert.match(elements.count.textContent, /1 matching · 1 supported/);
+});
+
+test("falls back to manual refresh when state subscription is unavailable", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "fallback-token");
+  socket.open();
+  socket.receive({ type: "auth_required" });
+  socket.receive({ type: "auth_ok" });
+  const subscription = socket.sent.find(message => message.type === "subscribe_events");
+  socket.receive({
+    id: subscription.id,
+    type: "result",
+    success: false,
+    error: { message: "untrusted service details" }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const snapshot = socket.sent.find(message => message.type === "get_states");
+  assert.ok(snapshot, "snapshot fallback is requested after subscription failure");
+  socket.receive({
+    id: snapshot.id,
+    type: "result",
+    success: true,
+    result: [{ entity_id: "sensor.temperature", state: "20", attributes: {} }]
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(elements.status.textContent, /manual refresh/);
+  assert.doesNotMatch(elements.status.textContent, /untrusted/);
+  assert.equal(elements.refresh.disabled, false);
+});
+
+test("Needs attention filters unknown/unavailable entities and resets with accurate counts", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "attention-token");
+  const subscriptionId = await authenticate(socket, [
+    { entity_id: "sensor.good", state: "21", attributes: { friendly_name: "Good sensor" } },
+    { entity_id: "sensor.missing", state: "unknown", attributes: { friendly_name: "Unknown sensor" } },
+    { entity_id: "binary_sensor.gone", state: "unavailable", attributes: { friendly_name: "Unavailable sensor" } },
+    { entity_id: "light.no_response", state: "unavailable", attributes: { friendly_name: "Unavailable light" } }
+  ]);
+  const byId = id => elements.devices.children.find(card =>
+    card.children[1]?.textContent === id
+  );
+
+  assert.match(elements.count.textContent, /4 matching · 4 supported · 3 need attention/);
+  assert.match(byId("binary_sensor.gone").children[2].textContent, /Unavailable in Home Assistant/);
+  assert.doesNotMatch(byId("binary_sensor.gone").children[2].textContent, /physically offline/i);
+  assert.equal(byId("light.no_response").children[3].disabled, true);
+
+  socket.receive({
+    id: subscriptionId,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.good",
+        old_state: { entity_id: "sensor.good", state: "21" },
+        new_state: {
+          entity_id: "sensor.good",
+          state: "unavailable",
+          last_updated: "2026-12-26T04:06:00+00:00",
+          attributes: { friendly_name: "Good sensor" }
+        }
+      }
+    }
+  });
+  assert.match(elements.count.textContent, /4 matching · 4 supported · 4 need attention/);
+  assert.match(byId("sensor.good").children[2].textContent, /Unavailable in Home Assistant/);
+
+  elements["attention-filter"].checked = true;
+  elements["attention-filter"].handlers.change();
+  assert.equal(elements.devices.children.length, 4);
+  assert.match(elements.count.textContent, /4 matching · 4 supported · 4 need attention/);
+
+  elements.domain.value = "sensor";
+  elements.domain.handlers.change();
+  assert.equal(elements.devices.children.length, 2);
+  assert.equal(elements.devices.children[0].children[1].textContent, "sensor.good");
+  elements.search.value = "no matches";
+  elements.search.handlers.input();
+  assert.match(elements.devices.children[0].textContent, /No supported entities match/);
+
+  elements["reset-filters"].handlers.click();
+  assert.equal(elements.search.value, "");
+  assert.equal(elements.domain.value, "all");
+  assert.equal(elements["attention-filter"].checked, false);
+  assert.equal(elements.devices.children.length, 4);
+  assert.equal(elements.search.focused, true);
+});
+
+test("unrelated sensor additions preserve slider focus and apply when focus leaves", async () => {
+  const { elements, document } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "focus-token");
+  const subscriptionId = await authenticate(socket, [
+    {
+      entity_id: "light.desk",
+      state: "on",
+      attributes: {
+        friendly_name: "Desk light",
+        brightness: 140,
+        supported_color_modes: ["brightness"]
+      }
+    }
+  ]);
+  const lightCard = elements.devices.children[0];
+  const slider = lightCard.children.find(child =>
+    child.children?.some(input => input.id?.startsWith("brightness-"))
+  ).children[1];
+  document.activeElement = slider;
+
+  socket.receive({
+    id: subscriptionId,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "sensor.new_temperature",
+        old_state: null,
+        new_state: {
+          entity_id: "sensor.new_temperature",
+          state: "19",
+          last_updated: "2026-12-26T04:05:00+00:00",
+          attributes: { friendly_name: "New temperature" }
+        }
+      }
+    }
+  });
+  assert.equal(elements.devices.children[0], lightCard);
+  assert.equal(elements.devices.children[0].children[4].children[1], slider);
+  assert.match(elements.count.textContent, /2 matching · 2 supported/);
+
+  slider.handlers.blur();
+  assert.equal(elements.devices.children.length, 2);
+  assert.equal(
+    elements.devices.children.some(card =>
+      card.children[1]?.textContent === "sensor.new_temperature"
+    ),
+    true
+  );
+});
+
+test("a failed initial state load is distinct from an empty instance and can be retried", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "failure-token");
+  socket.open();
+  socket.receive({ type: "auth_required" });
+  socket.receive({ type: "auth_ok" });
+  const subscription = socket.sent.find(message => message.type === "subscribe_events");
+  await new Promise(resolve => setImmediate(resolve));
+  socket.receive({
+    id: subscription.id, type: "result", success: true, result: null
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const failedSnapshot = socket.sent.find(message => message.type === "get_states");
+  socket.receive({
+    id: failedSnapshot.id, type: "result", success: false,
+    error: { message: "untrusted token echo" }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(elements.devices.children[0].textContent, /Could not load entity states/);
+  assert.doesNotMatch(elements.devices.children[0].textContent, /No supported entities found/);
+  assert.doesNotMatch(elements.status.textContent, /untrusted token echo/);
+
+  elements.refresh.handlers.click();
+  const retry = socket.sent.at(-1);
+  assert.equal(retry.type, "get_states");
+  socket.receive({ id: retry.id, type: "result", success: true, result: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(elements.devices.children[0].textContent, /No supported entities found/);
+  assert.match(elements.status.textContent, /live updates/);
+});
+
+test("renders sensors read-only and exposes only reported light/fan capabilities", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "feature-token");
+  const states = [
+    {
+      entity_id: "light.dimmable",
+      state: "on",
+      attributes: {
+        friendly_name: "Dimmable light",
+        brightness: 128,
+        supported_color_modes: ["brightness", "color_temp"],
+        min_color_temp_kelvin: 2000,
+        max_color_temp_kelvin: 6500,
+        color_temp_kelvin: 3000
+      }
+    },
+    { entity_id: "fan.office", state: "off", attributes: { friendly_name: "Office fan" } },
+    { entity_id: "sensor.temperature", state: "19", attributes: { friendly_name: "Temperature" } },
+    { entity_id: "binary_sensor.door", state: "off", attributes: { friendly_name: "Door" } },
+    {
+      entity_id: "climate.lounge",
+      state: "heat",
+      attributes: {
+        friendly_name: "Lounge",
+        supported_features: 1,
+        min_temp: 16,
+        max_temp: 30,
+        target_temp_step: 0.5,
+        temperature: 21,
+        temperature_unit: "°C"
+      }
+    }
+  ];
+  await authenticate(socket, states);
+
+  const card = id => elements.devices.children.find(item => item.children[1]?.textContent === id);
+  assert.equal(card("sensor.temperature").children.at(-1).textContent, "Read only");
+  assert.equal(card("binary_sensor.door").children.at(-1).textContent, "Read only");
+  assert.equal(card("fan.office").children[3].textContent, "Turn on");
+  const range = card("light.dimmable").children.find(child =>
+    child.children?.some(input => input.id?.startsWith("brightness-"))
+  ).children[1];
+  assert.equal(range.type, "range");
+  range.value = "65";
+  range.handlers.change();
+  const lightRequest = socket.sent.at(-1);
+  assert.equal(lightRequest.domain, "light");
+  assert.equal(lightRequest.service, "turn_on");
+  assert.equal(lightRequest.service_data.brightness_pct, 65);
+  await completeService(socket, lightRequest, states);
+  const colorRange = card("light.dimmable").children.find(child =>
+    child.children?.some(input => input.id?.startsWith("color-temperature-"))
+  ).children[1];
+  assert.equal(colorRange.type, "range");
+  colorRange.value = "4500";
+  colorRange.handlers.change();
+  const colorRequest = socket.sent.at(-1);
+  assert.equal(colorRequest.service_data.color_temp_kelvin, 4500);
+  await completeService(socket, colorRequest, states);
+
+  let climateCard = card("climate.lounge");
+  const temperatureInput = climateCard.children.at(-1).children[1];
+  const setTemperature = climateCard.children.at(-1).children[2];
+  temperatureInput.value = "31";
+  setTemperature.handlers.click();
+  assert.equal(
+    temperatureInput.validationMessage,
+    "Enter a value from 16 to 30 in steps of 0.5."
+  );
+  temperatureInput.value = "24.1";
+  setTemperature.handlers.click();
+  assert.equal(socket.sent.filter(message => message.type === "call_service").length, 2);
+  const serviceCount = socket.sent.filter(message => message.type === "call_service").length;
+  temperatureInput.value = "24";
+  setTemperature.handlers.click();
+  const climateRequest = socket.sent.at(-1);
+  assert.equal(climateRequest.type, "call_service");
+  assert.equal(climateRequest.domain, "climate");
+  assert.equal(climateRequest.service, "set_temperature");
+  assert.equal(climateRequest.service_data.temperature, 24);
+  assert.equal(serviceCount + 1, socket.sent.filter(message => message.type === "call_service").length);
+  await completeService(socket, climateRequest, states);
 });
 
 test("ignores stale socket events and clears devices across reconnects", async () => {
   const { elements } = createPage();
   const oldSocket = connect(elements, "http://10.0.0.4:8123", "old-token", { allowInsecure: true });
-  await authenticate(oldSocket, [
+  const oldSubscription = await authenticate(oldSocket, [
     { entity_id: "light.old_home", state: "on", attributes: { friendly_name: "Old home" } }
   ]);
   assert.equal(elements.devices.children.length, 1);
@@ -164,6 +669,18 @@ test("ignores stale socket events and clears devices across reconnects", async (
   assert.match(elements.devices.children[0].textContent, /Connecting/);
 
   oldSocket.receive({ type: "auth_required" });
+  oldSocket.receive({
+    id: oldSubscription,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "light.injected",
+        old_state: null,
+        new_state: { entity_id: "light.injected", state: "on", attributes: {} }
+      }
+    }
+  });
   oldSocket.onerror();
   assert.equal(oldSocket.sent.some(message => message.access_token === "new-token"), false);
   assert.equal(newSocket.sent.length, 0);
@@ -172,10 +689,15 @@ test("ignores stale socket events and clears devices across reconnects", async (
   newSocket.receive({ type: "auth_required" });
   assert.deepEqual(newSocket.sent[0], { type: "auth", access_token: "new-token" });
   newSocket.receive({ type: "auth_ok" });
+  const subscription = newSocket.sent.find(message => message.type === "subscribe_events");
+  newSocket.receive({
+    id: subscription.id, type: "result", success: true, result: null
+  });
+  await new Promise(resolve => setImmediate(resolve));
   const request = newSocket.sent.find(message => message.type === "get_states");
   newSocket.receive({ id: request.id, type: "result", success: true, result: [] });
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(elements.devices.children[0].textContent, /No lights or switches/);
+  assert.match(elements.devices.children[0].textContent, /No supported entities/);
 });
 
 test("does not send a new connection's token to an old endpoint", () => {
@@ -245,7 +767,7 @@ test("accepts bare IPv4 and preserves explicit URL ports and paths", () => {
   );
 });
 
-test("shows understandable connection errors and times out unanswered requests", () => {
+test("shows understandable connection errors and times out unanswered requests", async () => {
   const { elements, timers } = createPage();
   const socket = connect(elements, "http://192.168.1.10:8123", "token", { allowInsecure: true });
   socket.onerror();
@@ -254,15 +776,19 @@ test("shows understandable connection errors and times out unanswered requests",
   socket.open();
   socket.receive({ type: "auth_required" });
   socket.receive({ type: "auth_ok" });
+  const subscription = socket.sent.find(message => message.type === "subscribe_events");
+  socket.receive({
+    id: subscription.id, type: "result", success: true, result: null
+  });
+  await new Promise(resolve => setImmediate(resolve));
   const request = socket.sent.find(message => message.type === "get_states");
   const timeout = [...timers.entries()].find(([, timer]) => timer.delay === 15000);
   assert.ok(timeout, "the state request has a timeout");
   timers.delete(timeout[0]);
   timeout[1].callback();
-  return Promise.resolve().then(() => {
-    assert.match(elements.status.textContent, /request timed out/);
-    assert.equal(request.type, "get_states");
-  });
+  await Promise.resolve();
+  assert.match(elements.status.textContent, /request timed out/);
+  assert.equal(request.type, "get_states");
 });
 
 test("a failed state refresh after a service call re-enables the control", async () => {

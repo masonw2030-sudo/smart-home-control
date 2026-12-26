@@ -13,6 +13,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 ENTITY_ID = re.compile(r"(light|switch)\.[a-z0-9_]+\Z")
 DOMAINS = ("light", "switch")
 MAX_RESPONSE_BYTES = 2_000_000
+MAX_TIMEOUT_SECONDS = 120
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -46,10 +47,23 @@ def validate_base_url(value):
 
 
 class HomeAssistantClient:
-    def __init__(self, base_url, token, timeout=10):
+    def __init__(self, base_url, token, timeout=10, allow_insecure_http=False):
         self.base_url = validate_base_url(base_url)
         if not token:
             raise HomeAssistantError("HA_TOKEN must not be empty")
+        if (
+            not math.isfinite(timeout)
+            or timeout <= 0
+            or timeout > MAX_TIMEOUT_SECONDS
+        ):
+            raise HomeAssistantError(
+                f"Timeout must be greater than zero and at most {MAX_TIMEOUT_SECONDS} seconds"
+            )
+        if urlsplit(self.base_url).scheme == "http" and not allow_insecure_http:
+            raise HomeAssistantError(
+                "Refusing to send the token over HTTP; pass --allow-insecure-http "
+                "only on a trusted network"
+            )
         self.token = token
         self.timeout = timeout
 
@@ -77,10 +91,10 @@ class HomeAssistantClient:
                 f"Home Assistant returned HTTP {exc.code}. Check the URL, access token, "
                 "and API permissions."
             ) from None
-        except (URLError, TimeoutError, OSError) as exc:
-            reason = getattr(exc, "reason", None)
-            message = str(reason or exc)
-            raise HomeAssistantError(f"Could not reach Home Assistant: {message}") from None
+        except (URLError, TimeoutError, OSError):
+            raise HomeAssistantError(
+                "Could not reach Home Assistant. Check the URL, network, TLS, and timeout."
+            ) from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise HomeAssistantError("Home Assistant returned invalid JSON") from None
 
@@ -133,8 +147,12 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not math.isfinite(args.timeout) or args.timeout <= 0:
-        parser.error("--timeout must be greater than zero")
+    if (
+        not math.isfinite(args.timeout)
+        or args.timeout <= 0
+        or args.timeout > MAX_TIMEOUT_SECONDS
+    ):
+        parser.error(f"--timeout must be greater than zero and at most {MAX_TIMEOUT_SECONDS}")
     if args.action == "list" and args.entity:
         parser.error("The list action does not take an entity")
     if args.action != "list" and (not args.entity or args.domain):
@@ -146,13 +164,13 @@ def main(argv=None):
         parser.error("Set HA_URL and HA_TOKEN in the environment before running this tool")
 
     try:
-        client = HomeAssistantClient(base_url, token, args.timeout)
+        client = HomeAssistantClient(
+            base_url,
+            token,
+            args.timeout,
+            allow_insecure_http=args.allow_insecure_http,
+        )
         if urlsplit(client.base_url).scheme == "http":
-            if not args.allow_insecure_http:
-                parser.error(
-                    "Refusing to send the token over HTTP; use HTTPS or pass "
-                    "--allow-insecure-http on a trusted network"
-                )
             print("Warning: HTTP sends the access token unencrypted.", file=sys.stderr)
         if args.action == "list":
             states = client.states()

@@ -6,6 +6,7 @@ The access token is never printed or saved. Add devices in Home Assistant first.
 
 import argparse
 import json
+import math
 import os
 import sys
 from urllib.error import HTTPError, URLError
@@ -13,6 +14,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_BYTES = 2_000_000
+MAX_TIMEOUT_SECONDS = 120
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -30,13 +32,28 @@ def validate_url(value):
     return value.rstrip("/")
 
 
-def read_states(url, token):
+def read_states(url, token, allow_insecure_http=False, timeout=10):
+    url = validate_url(url)
+    if not token:
+        raise ValueError("Access token must not be empty.")
+    if (
+        not math.isfinite(timeout)
+        or timeout <= 0
+        or timeout > MAX_TIMEOUT_SECONDS
+    ):
+        raise ValueError(
+            f"Timeout must be greater than zero and at most {MAX_TIMEOUT_SECONDS} seconds."
+        )
+    if urlsplit(url).scheme == "http" and not allow_insecure_http:
+        raise ValueError(
+            "Refusing to send the token over HTTP without explicit opt-in."
+        )
     request = Request(
         url + "/api/states",
         headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
     )
     opener = build_opener(NoRedirect())
-    with opener.open(request, timeout=10) as response:
+    with opener.open(request, timeout=timeout) as response:
         data = response.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError("Response is too large.")
@@ -73,8 +90,11 @@ def main(argv=None):
                 "Warning: HTTP sends the token unencrypted.",
                 file=sys.stderr,
             )
-        states = read_states(url, token)
+        states = read_states(
+            url, token, allow_insecure_http=args.allow_insecure_http
+        )
     except HTTPError as exc:
+        exc.close()
         print(
             f"HTTP {exc.code}. Check URL and token; redirects are not followed.",
             file=sys.stderr,

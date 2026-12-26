@@ -1,55 +1,140 @@
-# Smart Home Control
+# Home Assistant Control
 
-A small MIT-licensed, dependency-free Home Assistant client. The command-line tools use Home Assistant's HTTP API; the single-page dashboard uses its WebSocket API. Both show real entities from your instance—there is no demo mode or simulated device list.
+A small, local-first client for an existing Home Assistant instance. The dependency-free static dashboard connects directly from a modern browser; an optional Python CLI supports simple scripts. There is no backend, account system, demo mode, or simulated device data.
 
-## Before you connect
+This is a focused companion for quick state checks and a few common controls, not a replacement for Home Assistant's full UI. Use the Home Assistant UI for integrations, entity configuration, automations, history, diagnostics, and controls not listed here.
 
-Add and configure your devices in Home Assistant first. This project can only show devices that Home Assistant has discovered and enabled. The dashboard and CLI currently support `light.*` and `switch.*` entities.
+## Capability overview
 
-Create a Home Assistant long-lived access token from your user profile under **Security**. Treat it like a password: anyone with it can act with your Home Assistant account's permissions. Use a trusted computer, do not share or commit the token, and revoke it in Home Assistant when finished.
+| Entity | Dashboard | CLI |
+| --- | --- | --- |
+| `light.*` | Live state, on/off; brightness and color temperature when advertised by the entity | List state; on/off |
+| `fan.*` | Live state, on/off | Not supported |
+| `climate.*` | Live state; target temperature when the entity advertises support and a valid range | Not supported |
+| `sensor.*`, `binary_sensor.*` | Live, read-only state; attention filter for `unknown`/`unavailable` | Not supported |
+| `switch.*` | Live, read-only state | List state; on/off |
+| Locks, alarms, covers and other domains | Not shown or controlled | Not supported |
 
-Set the instance URL and enter the token at a hidden prompt in your shell. The token is held in the shell environment for these commands; neither Python tool saves it:
+The dashboard only offers controls for the listed entity capabilities. Unknown or unavailable entities cannot be controlled. “Unavailable” is Home Assistant's reported entity state; it does not prove that a physical device is offline. Generic switches are read-only in the dashboard because their physical effects cannot be inferred safely.
 
+**Needs attention** filters the supported entities whose state is exactly `unknown` or `unavailable`. Search and domain filters still apply. Counts distinguish entities matching the active filters, total supported entities, and entities needing attention.
+
+## Start the dashboard
+
+1. Use a modern browser and Python 3.9 or newer. No Python packages, Node modules, or build step are needed to run the dashboard.
+2. Check that your entities are already added and enabled in Home Assistant. Create a long-lived access token from your Home Assistant user profile's **Security** page.
+3. In the project directory, run a loopback-only static server:
+
+   **Windows PowerShell**
+   ```powershell
+   py -m http.server 8000 --bind 127.0.0.1
+   ```
+
+   **macOS / Linux**
+   ```sh
+   python3 -m http.server 8000 --bind 127.0.0.1
+   ```
+
+4. Open `http://127.0.0.1:8000` in the browser running on the same computer. Enter the Home Assistant host as a bare IPv4 address (default port `8123`) or a complete `http://` / `https://` URL. Explicit URL ports and paths are retained.
+5. Prefer HTTPS. For local HTTP only, check the per-connection acknowledgment that the token will be sent unencrypted. Paste the token and connect. Editing the destination disconnects and clears the prior authorization; the warning must be acknowledged again.
+
+This repository's automated tests run in the available Python 3.12 and Node.js 26 environments. The instructions above are examples for PowerShell, macOS, and Linux; those operating systems themselves have not been independently tested here.
+
+### Trust and browser-origin notes
+
+The dashboard sends the token from the browser directly to Home Assistant over WebSocket; this project has no server-side token proxy. Use HTTPS for remote access. If using HTTP, use only a trusted private network and explicitly accept that the token and traffic are unencrypted. An HTTPS-hosted page cannot connect to an HTTP Home Assistant endpoint because browsers block mixed content.
+
+Home Assistant may need to allow the exact dashboard origin in its HTTP CORS configuration. For the loopback server above, that origin is `http://127.0.0.1:8000`; do not use wildcard origins. Keep the static server bound to loopback and do not expose it to an untrusted network. The page does not store tokens in browser storage and clears the input after connecting/disconnecting, but cannot control browser memory, extensions, or password-manager behavior. Revoke tokens when no longer needed.
+
+## Troubleshooting
+
+- **Browser cannot connect:** verify the Home Assistant host, port, proxy path, and TLS certificate. Check WebSocket support and allow the exact dashboard origin if Home Assistant CORS requires it.
+- **Authentication fails:** create a new long-lived token in Home Assistant and enter it again. Never paste a token into an issue or log.
+- **Snapshot works, but live updates do not:** the dashboard falls back to a snapshot and manual Refresh if subscription fails. Check WebSocket/proxy support and the browser console.
+- **An entity is missing:** add and enable it in Home Assistant first. Only domains in the capability table are displayed.
+- **An entity needs attention:** `unknown` and `unavailable` are Home Assistant states, not proof that hardware is physically offline.
+- **A control is disabled:** the entity may be unknown/unavailable, the capability may not be advertised, or a request may still be pending. Use Home Assistant's full UI for other controls.
+- **An HTTPS page refuses HTTP Home Assistant:** browsers block mixed content. Use HTTPS for Home Assistant too; do not work around this browser security boundary.
+
+## Optional CLI
+
+The CLI requires Python 3.9+ and no external packages. Use HTTPS where possible. For a token prompt that avoids shell history, choose the snippet for your shell:
+
+**Bash**
 ```bash
-export HA_URL="http://192.168.1.50:8123"
-read -r -s -p "Home Assistant token: " HA_TOKEN
+export HA_URL="https://homeassistant.example:8123"
+read -r -s -p 'Home Assistant token: ' HA_TOKEN
 printf '\n'
 export HA_TOKEN
+```
 
-python3 check_connection.py --allow-insecure-http
-python3 smart_home.py list --allow-insecure-http
-python3 smart_home.py on light.kitchen --allow-insecure-http
-python3 smart_home.py off switch.fan --allow-insecure-http
-python3 smart_home.py list --domain light --json --allow-insecure-http
+**zsh**
+```zsh
+export HA_URL="https://homeassistant.example:8123"
+read -r -s 'HA_TOKEN?Home Assistant token: '
+print
+export HA_TOKEN
+```
 
+Run read-only checks and list operations:
+```sh
+python3 check_connection.py
+python3 smart_home.py list
+python3 smart_home.py list --domain light --json
+```
+
+`check_connection.py` only performs a read-only states request and prints counts of lights and switches. `smart_home.py list` reports light and switch states. Its `on` and `off` actions call the matching service:
+```sh
+python3 smart_home.py on light.kitchen
+python3 smart_home.py off switch.fan
 unset HA_TOKEN
 ```
 
-`check_connection.py` is read-only: it checks the connection and reports counts of lights and switches. `smart_home.py list` displays supported entity IDs and states; `on` and `off` call the corresponding Home Assistant service for one entity. Use `python3 smart_home.py --help` for options, including JSON output and request timeout. The CLI warns when `HA_URL` uses unencrypted HTTP.
+Both Python entry points and their library request paths refuse authenticated HTTP requests unless `--allow-insecure-http` is explicitly supplied for that invocation. Use this only on a trusted private network; the tools print an unencrypted-HTTP warning. See `python3 smart_home.py --help` for other options.
 
-Use an `https://` `HA_URL` when available; HTTPS commands do not need an extra option. Both Python commands refuse to send the token over HTTP unless you explicitly append `--allow-insecure-http` (for example, `python3 check_connection.py --allow-insecure-http` or `python3 smart_home.py list --allow-insecure-http`). That opt-in is per invocation and is intended only for a trusted private network. HTTP sends the bearer token and device data unencrypted.
+## Read-only smoke test with your own instance
 
-## Dashboard
+This checklist uses only reads; do not press dashboard control buttons during the smoke test.
 
-From the project directory, serve the static page on the local computer:
+1. Add and enable at least one real light, fan, climate entity, sensor, and binary sensor in Home Assistant if available. No example entities are generated by this project.
+2. Start the local server and connect with the host and token for your own instance. Confirm that the dashboard shows only supported entities from that instance.
+3. Confirm sensors are read-only; use search and domain filters, then reset filters. Toggle **Needs attention** to find only supported entities reported as `unknown` or `unavailable`.
+4. In Home Assistant's own UI, change a tested entity state. Confirm the dashboard updates from `state_changed`. Remove or disable an entity there and confirm the dashboard removes it. These actions are performed in your Home Assistant, not by this smoke-test checklist.
+5. Optionally run `python3 check_connection.py` and `python3 smart_home.py list` with your token environment set. These commands do not change device state.
+6. Disconnect or reload the page and confirm that entity state is cleared and the token input is empty.
 
-```sh
-python3 -m http.server --bind 127.0.0.1 8000
+Do not include tokens, private URLs, entity identifiers, or household details when sharing test results.
+
+## Architecture
+
+```text
+Modern browser ── WebSocket auth + subscribe_events(state_changed) + get_states ──> Home Assistant
+      │                   └── allow-listed service calls for advertised controls ──> Home Assistant
+      └── static index.html only; no backend, storage, analytics, or telemetry
+
+Optional Python CLI ── authenticated HTTP GET/POST ──> Home Assistant
 ```
 
-Open `http://127.0.0.1:8000` in a browser. Enter either a bare IPv4 address (the dashboard uses port `8123`) or a full Home Assistant `http://` or `https://` URL, then paste the access token and connect. HTTPS is preferred. Before every HTTP connection—including a bare IPv4 address—the dashboard requires checking an explicit warning that the token will be sent unencrypted. Changing the destination or attempting a connection clears that acknowledgment. The dashboard lists actual lights and switches, with search, domain filters, refresh, and on/off controls. State changes made elsewhere require a manual refresh; live push updates are not implemented. Unsupported entities and unavailable/unknown states are not controllable.
-
-The dashboard connects directly from your browser to Home Assistant; it has no backend. A separate browser origin or reverse proxy may require allowing that exact origin in Home Assistant's HTTP CORS configuration. If the page is served from the command above, the origin is `http://127.0.0.1:8000`; avoid wildcard origins. Do not expose the local web server or the dashboard to an untrusted network.
-
-HTTP does not encrypt the access token or traffic. Use HTTPS for remote access and a trusted private network for local HTTP. An HTTPS-hosted dashboard cannot connect to an insecure HTTP Home Assistant URL because browsers block mixed content. The page does not write the token to storage and clears the input on connect/disconnect; browser memory, extensions, and password-manager behavior cannot be guaranteed to be erased or disabled. Reload or disconnect to end the session, and revoke tokens that are no longer needed.
+The dashboard subscribes to `state_changed` before requesting its initial snapshot, buffers events while the snapshot is in flight, and reconciles by Home Assistant update timestamps. Home Assistant uses the outbound subscription request ID for both its success result (which may be `null`) and subsequent event messages. Manual Refresh remains available if the event subscription is rejected. All state, request IDs, pending requests, and event handlers are scoped to the active connection.
 
 ## Tests
 
-No third-party packages are required. The tests use mocked Home Assistant responses and a loopback-only redirect test; they never connect to a real Home Assistant instance or control real devices.
-
+Run tests using runtimes already installed; no downloads or package installs are needed:
 ```sh
 python3 -m unittest discover -v
 node --test tests/dashboard.test.mjs
 ```
 
-The Python suite uses only the standard library. The dashboard behavior tests require an already-installed Node.js runtime (version 18 or newer); no package installation is needed. They exercise the page's WebSocket protocol with a test double, including authentication, listing, service calls, reconnects, and timeouts. A live Home Assistant instance is intentionally not required or contacted.
+Python tests use the standard library, mocked responses, and an isolated loopback redirect check. Dashboard protocol tests use a local WebSocket test double. Neither suite needs credentials or connects to a real Home Assistant instance. Browser rendering can be checked by serving the page as above; automated browser tests are not included.
+
+## Project notes
+
+- [Security](SECURITY.md)
+- [Accessibility scope and limitations](ACCESSIBILITY.md)
+- [Community conduct](CODE_OF_CONDUCT.md)
+- [Unreleased changelog](CHANGELOG.md)
+- [Roadmap](ROADMAP.md)
+- [Contributing and release checklist](CONTRIBUTING.md)
+- [Bug report template](.github/ISSUE_TEMPLATE/bug_report.md) · [Feature request template](.github/ISSUE_TEMPLATE/feature_request.md) · [Pull request template](.github/pull_request_template.md)
+
+This project is MIT-licensed; see [LICENSE](LICENSE).

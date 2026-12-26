@@ -30,7 +30,8 @@ class CheckConnectionTests(unittest.TestCase):
         opener.open.return_value = BytesIO(json.dumps(states).encode())
         with patch("check_connection.build_opener", return_value=opener):
             result = check_connection.read_states(
-                "http://homeassistant.local:8123", "test-token"
+                "http://homeassistant.local:8123", "test-token",
+                allow_insecure_http=True,
             )
 
         request = opener.open.call_args.args[0]
@@ -45,7 +46,29 @@ class CheckConnectionTests(unittest.TestCase):
         opener.open.return_value = BytesIO(oversized)
         with patch("check_connection.build_opener", return_value=opener):
             with self.assertRaisesRegex(ValueError, "too large"):
-                check_connection.read_states("http://homeassistant.local", "test-token")
+                check_connection.read_states(
+                    "http://homeassistant.local", "test-token",
+                    allow_insecure_http=True,
+                )
+
+    def test_library_http_requires_explicit_opt_in(self):
+        with patch("check_connection.build_opener") as build_opener:
+            with self.assertRaisesRegex(ValueError, "explicit opt-in"):
+                check_connection.read_states(
+                    "http://homeassistant.local", "test-token"
+                )
+        build_opener.assert_not_called()
+
+    def test_library_timeout_is_finite_and_bounded(self):
+        for timeout in (0, -1, float("inf"), float("nan"), 121):
+            with self.subTest(timeout=timeout), patch(
+                "check_connection.build_opener"
+            ) as build_opener:
+                with self.assertRaises(ValueError):
+                    check_connection.read_states(
+                        "https://homeassistant.local", "token", timeout=timeout
+                    )
+                build_opener.assert_not_called()
 
     def test_redirect_handler_refuses_redirects(self):
         handler = check_connection.NoRedirect()
