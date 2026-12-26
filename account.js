@@ -136,6 +136,7 @@ function accountMenu() {
   $('method').textContent = (profile.provider === 'local' ? 'Local account' : 'Google sign-in') +
     ' · Data stored on this computer';
   const list = document.querySelector('.accountActions');
+  list.append(button('Security & sign-in', securityDialog, 'outlined'));
   list.append(button('Layout history', showRevisions, 'outlined'));
   if (profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
   const exit = button('Sign out', signOut, 'danger');
@@ -230,7 +231,7 @@ async function start() {
     setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
-  for (const src of ['app.js','model.js','studio.js','controls.js','devices.js']) {
+  for (const src of ['app.js','surfaces.js','model.js','studio.js','controls.js','devices.js']) {
     await new Promise((resolve,reject) => {
       const script = document.createElement('script');
       script.src = src;

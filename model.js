@@ -75,6 +75,7 @@ function draw(){
  let z=0;
  hits=[];
  const labels=[];
+ const litRooms=new Set(entities.filter(d=>d.entity_id.startsWith('light.')&&d.state==='on').map(assigned));
  for(const f of levels){
    const items=f.rooms.filter(r=>!preview?.id||r.id!==preview.id);
    if(preview&&f===floor())items.push(preview);
@@ -83,7 +84,7 @@ function draw(){
      const x=r.x,y=r.y,X=x+r.w,Y=y+r.d;
      const corners=[[x,y],[X,y],[X,Y],[x,Y]];
      const base=corners.map(a=>project(...a,z)),col=r.color||colors[0];
-     const lit=entities.some(d=>d.entity_id.startsWith('light.')&&d.state==='on'&&r.id&&assigned(d)===r.id);
+     const lit=r.id && litRooms.has(r.id);
      const focus=r===preview||r.id===selected;
      const edge=focus?accent:'#8296b6';
      const front=[c>0?2:0,s>0?1:3];
@@ -98,9 +99,10 @@ function draw(){
      path(base,edge,'white');
      ctx.restore();
      for(const i of front)wall(i,z-.16,z,i%2?'#98b0d2':'#b6c8df');
-     path(base,edge,col+(focus?'c9':'9a'),2);
+     const texture=floorTexture(ctx,r.surface,base[0],unit,c,s,p);
+     path(base,edge,texture||col+(focus?'c9':'9a'),2);
      if(lit)path(base,'#efac32','#ffdb79aa');
-     if(r.finish&&r.finish!=='Plain'){
+     if(!texture&&r.finish&&r.finish!=='Plain'){
        const boards=r.finish==='Boards';
        const spacing=Math.max(boards ? .18 : .5,4/unit);
        for(let u=x+spacing;u<X;u+=spacing){

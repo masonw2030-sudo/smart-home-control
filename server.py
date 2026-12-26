@@ -22,7 +22,7 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000
@@ -190,6 +190,15 @@ class Handler(BaseHTTPRequestHandler):
             user, expiry, tag = self.session(sid)
             if self.path == "/api/config":
                 return {"client": CLIENT}
+            if self.path == "/api/materials" or self.path.startswith("/materials/"):
+                if not user:
+                    raise Problem(401, "Sign in again.")
+                if self.path=="/api/materials":
+                    return s.materials
+                filename=self.path[len("/materials/"):]
+                if filename not in s.images:
+                    raise Problem(404,"Unknown material.")
+                return ROOT/"materials"/filename
             if self.path in ("/api/home", "/api/session"):
                 if not user:
                     raise Problem(401, "Sign in again.")
@@ -199,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
                 return dict(name=name, data=json.loads(data), version=version, session=tag,
                             provider=user.split(":")[0], expires=expiry,
-                            idle=s.inactivity.get(sid,(0,0))[0])
+                            idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials))
         filename = self.path[1:]
         if self.path in ("/", "/index.html"):
             filename = "index.html" if user else "login.html"
@@ -338,6 +347,21 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.post(sid, body)
             else:
                 result = self.get(sid)
+            if isinstance(result, Path):
+                # Stream the selected map outside the database lock.
+                if not result.is_file():
+                    raise Problem(404,"Material file missing.")
+                with result.open("rb") as source:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(result.stat().st_size))
+                    self.send_header("Content-Type","image/jpeg")
+                    self.send_header("Cross-Origin-Resource-Policy","same-origin")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Cache-Control","private, max-age=3600")
+                    self.end_headers()
+                    while block := source.read(65536):
+                        self.wfile.write(block)
+                return
             if isinstance(result, bytes):
                 mime = "text/html" if self.path == "/" else mimetypes.guess_type(self.path)[0]
                 self.reply(200, result, mime or "application/octet-stream")
@@ -376,6 +400,20 @@ def create_server(data=DATA, port=8050):
     server.bridges = {}
     server.inactivity = {}
     server.connections = deque()
+    server.materials = []
+    server.images = set()
+    catalog = ROOT/"materials"/"catalog.json"
+    if catalog.is_file():
+        try:
+            for item in json.loads(catalog.read_text(encoding="utf-8")):
+                files=[item[k] for k in ("color","normal","rough")]
+                if (not re.fullmatch(r"[a-zA-Z0-9_-]+",item["id"]) or
+                        not all(re.fullmatch(r"[a-f0-9]{32}\.jpg",f) for f in files)):
+                    continue
+                server.images.update(files+[item["id"]+".jpg"])
+                server.materials.append(item)
+        except (OSError,ValueError,TypeError,KeyError):
+            print("Some local materials could not be loaded.")
     server.attempts = []
     return server
 

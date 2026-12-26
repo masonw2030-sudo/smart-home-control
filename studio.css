@@ -50,3 +50,13 @@ article label{margin:6px 0 10px}
  .providers{grid-template-columns:1fr 1fr;gap:8px}
  #events .event{padding:12px 9px;gap:8px;font-size:12px}
 }
+.library{margin-top:18px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.library summary{color:var(--accent);font-weight:600;cursor:pointer}
+.library .row{display:flex}
+.library .row>*{width:48%;font-size:13px}
+.samples{margin-block:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:220px;overflow:auto}
+.samples button{flex-direction:column;justify-content:flex-start;text-align:left;align-items:flex-start;font-size:11px;padding:4px;gap:4px;line-height:1.25}
+.samples img{width:100%;height:64px;border-radius:6px;object-fit:cover}
+.samples .chosen{border-color:var(--accent);background:var(--wash)}
+.inspection small{display:block;margin-bottom:8px}
+.sample-detail canvas{width:100%;height:auto;border-radius:10px;margin-bottom:8px}

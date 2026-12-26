@@ -106,6 +106,7 @@ function validate(obj){
    if(!Number.isFinite(f.height)||f.height<1||f.height>12||!Array.isArray(f.rooms))throw Error('Check storey height.');
    for(const r of f.rooms){
      identity(r);
+     if(r.surface!==undefined&&(typeof r.surface!=='string'||!(/^[a-z0-9_-]{1,100}$/i.test(r.surface))))throw Error('Invalid surface.');
      if(typeof r.color!=='string'||!/^#[0-9a-f]{6}$/i.test(r.color)||!['Plain','Boards','Tiles'].includes(r.finish??'Plain')||![r.x,r.y,r.w,r.d].every(v=>Number.isFinite(v)&&Number.isInteger(v*10)&&Math.abs(v)<=500)||r.w<.5||r.d<.5)throw Error('Use 0.1 m steps within 500 m.');
      if(f.rooms.some(b=>b!==r&&r.x<metres(b.x+b.w)&&b.x<metres(r.x+r.w)&&r.y<metres(b.y+b.d)&&b.y<metres(r.y+r.d)))throw Error('Rooms overlap. Move or resize the room.');
    }
@@ -260,6 +261,7 @@ function roomForm(r={}){
  modal(r.id?'Edit room':'New room',nameField+'<div class="row">'+number('w','Width',.5)+number('d','Depth',.5)+'</div><div class="row">'+number('x','X')+number('y','Y')+'</div><div class="row"><label>Floor finish<select id="finish"><option>Plain</option><option>Boards</option><option>Tiles</option></select></label><label>Custom colour<input type="color" id="color"></label></div><div class="swatches" id="palette"></div>','Save room',()=>{
    edit(()=>{
      const data={id:r.id||uid(),name:$('name').value.trim(),color:$('color').value,finish:$('finish').value};
+     if($('finish').dataset.surface)data.surface=$('finish').dataset.surface;
      for(const k of ['x','y','w','d'])data[k]=+$(k).value;
      floor().rooms=floor().rooms.filter(a=>a.id!==r.id).concat(data);
      selected=data.id;
@@ -272,9 +274,12 @@ function roomForm(r={}){
  $('x').value=r.x??Math.max(0,...floor().rooms.map(a=>metres(a.x+a.w)));
  $('y').value=r.y??0;
  $('finish').value=r.finish||'Plain';
+ if(r.surface)$('finish').dataset.surface=r.surface;
+ $('finish').onchange=()=>delete $('finish').dataset.surface;
+ surfacePicker(r);
  $('color').value=r.color||colors[floor().rooms.length%colors.length];
- swatches($('palette'),colors.map((c,i)=>[['Sky','Mint','Lilac','Sand','Rose','Lime','Slate'][i],c]),$('color').value,value=>$('color').value=value);
- $('color').oninput=()=>{for(const b of $('palette').children)b.setAttribute('aria-pressed','false')};
+ swatches($('palette'),colors.map((c,i)=>[['Sky','Mint','Lilac','Sand','Rose','Lime','Slate'][i],c]),$('color').value,value=>{$('color').value=value;$('finish').dispatchEvent(new Event('change'))});
+ $('color').oninput=()=>{$('finish').dispatchEvent(new Event('change'));for(const b of $('palette').children)b.setAttribute('aria-pressed','false')};
  if(r.id)removeAction('Delete this room?',()=>{floor().rooms=floor().rooms.filter(a=>a.id!==r.id);selected=''});
 }
 $('addRoom').onclick=()=>roomForm();
