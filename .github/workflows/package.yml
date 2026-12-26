@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, forma-studio]
-    paths: ['home.js', 'home.css', 'updates.py', 'server.py', '.github/workflows/package.yml', 'tools/package.py', 'tools/test_distribution.py']
+    paths: ['tools/app_patch.py', 'tools/build_patch.py', 'devices.js', 'household.css', 'updates.py', 'server.py', '.github/workflows/package.yml', 'tools/package.py', 'tools/test_distribution.py']
 permissions:
   contents: read
   actions: read
@@ -40,6 +40,17 @@ jobs:
       - name: Assemble and verify Core and Full
         timeout-minutes: 5
         run: python -u tools/package.py --assets materials
+      - name: Reconstruct Core from the published portable base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.1 --pattern Forma-Core.zip --dir build/previous
+          expected="$(gh api repos/"$GITHUB_REPOSITORY"/releases/tags/v2.2.1 --jq '.assets[]|select(.name=="Forma-Core.zip")|.digest')"
+          test "sha256:$(sha256sum build/previous/Forma-Core.zip | cut -d' ' -f1)" = "$expected"
+          unzip -q build/previous/Forma-Core.zip -d build/previous
+          unzip -q dist/Forma-Core.zip -d build/current
+          python tools/build_patch.py Portable build/previous/Forma-Core build/current/Forma-Core dist
       - name: Install browser for packaged checks
         timeout-minutes: 5
         run: |

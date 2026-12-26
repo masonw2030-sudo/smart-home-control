@@ -24,7 +24,7 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css", "updates.js", "home.js", "home.css",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css", "updates.js",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000

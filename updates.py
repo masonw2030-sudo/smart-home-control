@@ -13,8 +13,9 @@ from vendor import tls_context
 
 REPO="masonw2030-sudo/smart-home-control"
 BASE="2.3.0"
-# Increment when Python, native dependencies, asset paths or API semantics change.
-ENGINE="2.3.0"
+# Stable 24-file interface contract shared by 2.2 and 2.3. Server-only
+# features must probe their capability at runtime before offering controls.
+ENGINE="2.2.0"
 MAX_FILE=512*1024
 MAX_TOTAL=3*1024*1024
 MARKER="<!-- forma-ui-v1 "
@@ -106,6 +107,9 @@ class Manager:
             row=db.execute("SELECT metadata FROM installed WHERE engine=?",(ENGINE,)).fetchone()
             if not row:return
             meta=json.loads(row[0])
+            # A newer bundled release supersedes earlier UI patches. Leave
+            # those rows intact for users who still open the older app.
+            if version(meta["version"])<=version(BASE):return
             self.validate(meta)
             candidate=self.base.copy()
             for name,raw in db.execute("SELECT name,body FROM assets WHERE engine=?",(ENGINE,)):

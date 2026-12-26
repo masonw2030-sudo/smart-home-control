@@ -24,9 +24,6 @@ with server.create_server(Path(sys.argv[1]),0) as app:
     plan=json.dumps({'floors':[{'rooms':[{'name':'Studio'}]}]})
     send('home',dict(session=auth['session'],version=0,data={'forma.plan.v1':plan}))
     send('people',dict(session=auth['session'],name='Guest room',colour='blue'))
-    app.updates.online=True
-    app.updates.fetch=lambda *args:json.dumps(dict(tag_name='v2.3.0')).encode()
-    assert app.updates.run({'action':'auto'},nullcontext)['manual']
     app.shutdown()
     app.db.close()
 """,tmp],cwd=sys.argv[1],check=True)
@@ -44,4 +41,4 @@ with server.create_server(Path(sys.argv[1]),0) as app:
         assert app.updates.current==updates.BASE
         app.shutdown()
         app.db.close()
-print('Verified previous engine offers manual upgrade and the new engine retains credentials, rooms and members.')
+print('Verified optional native upgrade retains credentials, rooms and members.')

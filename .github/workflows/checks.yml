@@ -46,6 +46,15 @@ jobs:
           ref: v2.2.12
           path: build/previous
           persist-credentials: false
+      - name: Apply the dashboard patch using the unmodified 2.2.12 updater
+        run: python tools/test_upgrade.py build/previous
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.2.1
+          path: build/base
+          persist-credentials: false
+      - name: Verify the original 2.2 desktop and portable engine
+        run: FORMA_ENGINE= python tools/test_upgrade.py build/base
       - name: Verify the 2.2 to 2.3 profile migration
         run: python tools/test_migration.py build/previous
       - uses: actions/upload-artifact@v6

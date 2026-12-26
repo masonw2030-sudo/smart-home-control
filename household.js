@@ -1,8 +1,8 @@
 // The household shares a single sign-in. Workspaces keep separate plans and preferences.
 function householdPicker(){
-  modal('Who’s home?', '<p>Choose a profile to open its rooms and devices.</p><div id="household"></div><small>Everyone signed in to this household can switch profiles. Switching disconnects live devices.</small>');
+  modal('Who’s home?', '<p>Choose a profile to open its rooms and devices.</p><div id="household"></div><small>Switching profiles disconnects live devices. Restricted profiles need a new sign-in to switch.</small>');
   const grid=$('household');
-  if(profile.access!=='control'){
+  if(restricted()){
     grid.replaceChildren(node('p','Sign out and sign in with the main account to switch profiles.'));
     $('actions').append(button('Sign out',()=>signOut(),'danger'));return;
   }
@@ -36,7 +36,7 @@ function householdPicker(){
   }
   $('actions').append(button('Sign out',()=>signOut(),'danger'));
   if(profile.main&&profile.people.length>1)$('actions').append(button('Edit profiles',()=>{
-    modal('Edit profiles','<p>Select a household profile to update its name and colour.</p>');
+    modal('Edit profiles','<p>Select a household profile to review its settings.</p>');
     for(const p of profile.people.slice(1))$('fields').append(button(p.name,()=>editPerson(p),'outlined edit-person'));
     backTo(householdPicker);
   },'outlined'));
@@ -44,7 +44,7 @@ function householdPicker(){
 function editPerson(person=null){
   modal(person?'Edit profile':'New profile','<label>Profile name<input id="personName" maxlength="32" required placeholder="Name"></label><p>Choose a colour</p><div id="peopleColours"></div><small>Profiles have their own plans, favourites and saved keys. They share the main sign-in.</small>',
     person?'Save profile':'Create profile',async()=>{
-      const result=await api('people',{id:person?.id,name:$('personName').value,colour:colour,access:$('personAccess').value});
+      const result=await api('people',{id:person?.id,name:$('personName').value,colour:colour,access:$('personAccess')?.value});
       profile.people=result.people;
       if($('personName')&&dialog.open)householdPicker();
       return false;
@@ -54,7 +54,7 @@ function editPerson(person=null){
   access.id='personAccess';
   options(access,[['control','Full control'],['monitor','Monitor only'],['none','No device connections']],person?.access||'monitor');
   label.append(access);
-  $('fields').append(label,node('small','Restricted profiles must sign out to switch. Saving changes signs this profile out of active sessions.'));
+  if(profile.access)$('fields').append(label,node('small','Restricted profiles must sign out to switch. Saving changes signs this profile out of active sessions.'));
   let colour=person?.colour||'mint';
   for(const tint of ['blue','rose','mint','gold','violet','sky']){
     const opt=button('',()=>{

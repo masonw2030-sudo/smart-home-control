@@ -10,7 +10,9 @@ Pick from **84 device types**, control a TV, check a wash cycle or play your own
 
 ## Home in 2.3
 
-**Moving from 2.2?** The updated server enforces device access rules and needs a one-time package download. Quit the previous app, back up `~/.forma`, then open the new edition under the same OS user. Existing accounts, plans, keys and settings stay in that folder. An older engine will offer the release as a manual upgrade. Reconnect live sources after changing versions.
+**Already using 2.2?** Sign in to the main profile and open **Updates → Check for updates**. The 2.3 interface installs over the original 2.2 engine. Only changed interface files download. Reconnect your devices after the verified reload. Versions with automatic installation enabled can skip 2.2.13 and still receive this update.
+
+**Household enforcement** needs the local 2.3 engine. The older engine still shares full access across profiles. After the interface update, open **Updates** for the optional Mac, Windows or Portable patch for the original 2.2.1 packages. Download it from this project, verify the ZIP checksum, quit Forma, back up `~/.forma`, extract it and follow its README. Patches use Python 3.11+, verify staged files and keep the old installation beside the updated app. Full copies its existing material library locally and needs about 1 GB free. Restart Forma from the usual location. If you use another base, have modified files or cannot run the helper, use the matching new package. Respect platform security warnings.
 
 - **Home → Overview** shows live availability, rooms, favourites and activity. Edit dashboard to resize, reorder or hide widgets. Select Home dashboard in Personalise to start there. Press ⌘K or Ctrl+K to find devices, scenes and actions.
 - **Routines** combines controllable lights and compatible playback actions into scenes. Add a time or state crossing and an optional exact-state condition. Enable each automation after connecting devices. They run only in this open, awake tab. Use a single tab. Missed times are skipped, automatic runs are limited to one per minute per rule, and a failed step stops later actions. Accepted commands do not guarantee physical completion.
@@ -92,13 +94,13 @@ The catalogue has 84 choices across entertainment, lighting, climate, window cov
 | --- | --- |
 | ![Household profile picker with individual colours](docs/household.webp) | ![Test update showing a single changed file](docs/updates.webp) |
 
-Each new installation has one main sign-in per operating-system user and data folder. Choose **Profile → Household profiles → Add profile** to create up to 11 additional profiles. Choose a name and colour. When several profiles exist, signing in opens the picker. Switch at any time from your profile menu. Each profile has separate plans, history, preferences, device assignments and saved keys. Switching disconnects live equipment. These profiles share trust. Anyone signed in can switch to another profile and use its saved connections. Older installations keep their existing separate accounts.
+Each new installation has one main sign-in per operating-system user and data folder. Choose **Profile → Household profiles → Add profile** to create up to 11 additional profiles. Choose a name and colour. When several profiles exist, signing in opens the picker. Full-control profiles can switch from the profile menu. Each profile has separate plans, history, preferences, device assignments and saved keys. Switching disconnects live equipment. Full-control profiles share trust and can switch to another profile. Monitor-only and disconnected roles on the new engine require signing in again to switch. Older installations keep their existing separate accounts.
 
 **Remember my username** fills the account name on this computer. **Resume here** optionally reopens your last profile on the same browser and localhost port while the session remains valid. Both the browser cookie and this computer’s database are required. Forma does not read a hardware serial number. Sign-out, quitting from the app, a password change or auto-lock ends the session. Never enable resume on a shared computer.
 
 Local password accounts can choose **Save encrypted key** while connecting SmartThings, Home Connect, Sonos, Govee, LIFX, SwitchBot, HTTPS Home Assistant or HTTPS openHAB. A saved connection is a shortcut. Review it before connecting. Saved keys use AES-GCM and a separate password-derived scrypt key. Changing the password re-encrypts saved keys in one transaction. Remove a saved key in **Profile → Saved device keys → Forget**, and disconnect the active link if necessary. Google and guest sessions keep credentials in memory only. Expired vendor tokens must be replaced.
 
-Deleting the app or extracted folder leaves the local data under `~/.forma`. Reinstall and open Forma under the same computer user. Keep a backup of this folder with Forma stopped. Losing the local password or deleting the data folder can make the data unrecoverable. Live streams, browser Bluetooth approvals, playback queues and activity events are session-specific.
+Deleting the app or extracted folder leaves the local data under `~/.forma`. Reinstall and open Forma under the same computer user. Keep a backup of this folder with Forma stopped. Losing the local password or deleting the data folder can make the data unrecoverable. Live streams, browser Bluetooth approvals, playback queues and the live Activity list are session-specific. Optional saved history is separate.
 
 ## Update Forma
 
@@ -199,8 +201,8 @@ Wi-Fi speakers can offer local UPnP controls even without an account. The transp
 | --- | --- |
 | ![Bluetooth picker with optional name search](docs/bluetooth.webp) | ![Main reading choices from a Bluetooth sensor](docs/ble-setup.webp) |
 
-1. Open **Devices → Bluetooth → Choose sensor**. If the option is unavailable, open the same local Forma address in Chrome on this computer. For speakers, pair in system settings and choose **Speakers & headphones**.
-2. If a sensor is missing, open **Sensor missing from the list?** and enter the first letters of its Bluetooth name, including capitals. The browser still asks you to select a device.
+1. Open **Devices → Bluetooth → Search for devices**. If the option is unavailable, open the same local Forma address in Chrome on this computer. For speakers, pair in system settings and choose **Speakers & headphones**.
+2. Select a previously authorised device by name or allow the browser to find a new device. Review the connection and choose its type.
 3. Choose the main reading once. The panel groups its other readings. Reconnect by selecting the same sensor again. A saved profile remembers the choice for the same device identifier. A guest tab forgets it on reload.
 
 Forma can read standard Bluetooth LE battery level, temperature, humidity, pressure and illuminance. It polls readable values every 30 seconds while visible and listens to supported sensors that send readings as notifications. It never sends equipment commands over this link. A battery reading alone cannot control music. Products with proprietary services may need a compatible hub.
@@ -284,7 +286,7 @@ Select **Floor plan** to start your own layout.
 | --- | --- |
 | ![Name, opening screen, accent colours, walls and snapping](docs/preferences.webp) | ![Restoring a saved plan from layout history](docs/history.webp) |
 
-Use the sliders icon in the header to open **Personalise**. Choose whether the app starts on Devices or Floor plan. This preference and card or list view are saved separately from the plan. Rename your home, pick one of six accent colours and customise how your plan appears. Changes are saved with the layout and included in JSON backups.
+Use the sliders icon in the header to open **Personalise**. Choose whether the app starts on Home, Devices or Floor plan. This preference and card or list view are saved separately from the plan. Rename your home, pick one of six accent colours and customise how your plan appears. Changes are saved with the layout and included in JSON backups.
 
 | Setting | Choices |
 | --- | --- |

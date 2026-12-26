@@ -28,7 +28,7 @@ FILES = (
     "docs/mobile-identify.webp", "docs/bluetooth.webp", "docs/ble-setup.webp",
     "docs/washer.webp", "docs/household.webp", "docs/updates.webp",
     "catalogue.js", "panels.js", "panels.css", "television.py", "requirements-tv.txt",
-    "household.js", "household.css", "household.py", "requirements-local.txt", "updates.py", "updates.js", "home.js", "home.css",
+    "household.js", "household.css", "household.py", "requirements-local.txt", "updates.py", "updates.js",
 )
 
 

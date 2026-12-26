@@ -297,7 +297,7 @@ async function start() {
     setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
-  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','household.js','devices.js','home.js'];
+  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','household.js','devices.js'];
   await Promise.all(scripts.map(src => {
     return new Promise((resolve,reject) => {
       const script = document.createElement('script');

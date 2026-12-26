@@ -27,7 +27,7 @@ window.finishLaunch = (() => {
   const start=document.querySelector('#signin');
   const guestPage=location.pathname==='/guest';
   const signed=!start&&!guestPage;
-  let status=null,running=false,box,ready=false,retryTimer;
+  let status=null,running=false,box,ready=false,retryTimer,recheck;
   const ref=id=>document.getElementById(id);
   const initial=ref('checkUpdates');
   async function request(action,options={}){
@@ -38,6 +38,40 @@ window.finishLaunch = (() => {
     if(!response.ok)throw Error(value.error||'Check failed.');
     return value;
   }
+  // The installed 2.2 engine can verify and swap only the original UI files.
+  // Native changes require an explicit OS hand-off, never an executable in a UI patch.
+  const releases='https://github.com/masonw2030-sudo/smart-home-control/releases/';
+  function engineOptions(canManage){
+    const area=ref('engineOptions');
+    area.replaceChildren();
+    area.hidden=true;
+    if(!canManage||running||!status?.current)return;
+    const needed=status.manual&&status.latest;
+    const optional=!profile.access&&/^2\.(?:[3-9]|[1-9]\d+)\./.test(status.current);
+    if(!needed&&!optional)return;
+    const platform=navigator.userAgentData?.platform||navigator.platform||'';
+    const kind=!profile.desktop?'Portable':/Mac/i.test(platform)?'Mac':/Win/i.test(platform)?'Windows':'';
+    area.hidden=false;
+    const heading=document.createElement('b');
+    heading.textContent=needed?'App update':'Optional app update';
+    const info=document.createElement('p');
+    info.textContent=needed?'This release also changes the local app. Check the available patches for your edition.':
+      'Your interface is updated. To enforce household permissions, update the local app once. Existing rooms and profiles stay on this computer.';
+    area.append(heading,info);
+    const open=document.createElement('a');
+    open.target='_blank';open.rel='noopener noreferrer';
+    if(optional&&!needed&&kind){
+      open.href=releases+'download/v2.3.0/Forma-'+kind+'-Patch.zip';
+      open.textContent='Get '+kind+' patch ↗';
+      const help=document.createElement('p');
+      help.textContent='Quit Forma, extract the patch and follow its instructions. Requires Python 3.11 or later. The original stays available as a backup.';
+      area.append(help);
+    }else{
+      open.href=releases+'latest';
+      open.textContent='View app updates ↗';
+    }
+    area.append(open);
+  }
   function paint(){
     const available=!!status?.latest;
     if(initial)initial.textContent=available?'Update available':'Updates';
@@ -45,10 +79,11 @@ window.finishLaunch = (() => {
     if(!box?.open)return;
     ref('installed').textContent=status?.current?'Forma '+status.current:'Forma';
     const canManage=signed&&!!profile?.main;
+    engineOptions(canManage);
     ref('updateHeadline').textContent=running?'Checking for updates…':status?.error?'Couldn’t check for updates':available?
       'Forma '+status.latest+' is available':status?.checked?'Forma is up to date':'Check for updates';
     ref('updateDescription').textContent=running?'Contacting GitHub for the latest stable release.':status?.error||
-      (available?(status.manual?'This version needs a new engine. Download the matching app package. Your saved data stays here.':
+      (available?(status.manual?'Open the app update options below. Local profiles stay in place.':
         status.count+' changed '+(status.count===1?'file':'files')+' · '+(status.size/1024).toFixed(1)+' KB. '+
         (canManage?(status.automatic?'Forma will install automatically when it is safe.':'The page will reload after verification.')+' Reconnect your devices afterwards.':'Sign in to the main profile to install.')):
         status?.checked?'Last checked '+new Date(status.checked*1000).toLocaleString():'Find the latest version on GitHub.');
@@ -62,7 +97,12 @@ window.finishLaunch = (() => {
     if(running)return;
     running=true;paint();
     try{status=await request(action)}catch(err){status={error:err.message}}
-    finally{running=false;paint();maybeInstall()}
+    finally{
+      running=false;paint();maybeInstall();
+      clearTimeout(recheck);
+      if(signed&&ready&&status?.automatic!==false&&status?.error)
+        recheck=setTimeout(()=>{if(!ended&&!document.hidden)scan('check')},60000);
+    }
   }
   function maybeInstall(){
     clearTimeout(retryTimer);
@@ -117,6 +157,7 @@ window.finishLaunch = (() => {
       '<div class="version-heading"><img src="mark.svg" width="54" alt=""><div><b id="installed"></b><small>Home control</small></div></div>'+
       '<section><h1 id="updateHeadline"></h1><p role="status" id="updateDescription"></p><button id="updateApply" class="primary" hidden>Install and reload</button>'+
       '<button id="updateScan" class="outlined">Check for updates</button></section>'+
+      '<section id="engineOptions" hidden></section>'+
       '<label id="updateSettings" hidden><input type="checkbox" id="updateAutomatic">Automatically check and install compatible updates</label>'+
       '<p class="update-foot">Checks use GitHub. No account, home or device details are sent. Forma keeps your original installation.</p>'+
       '<a href="https://github.com/masonw2030-sudo/smart-home-control/releases/latest" target="_blank" rel="noopener noreferrer">View releases ↗</a>'+
@@ -145,7 +186,11 @@ window.finishLaunch = (() => {
       if(ready)return;
       ready=true;
       scan('auto');
-      setInterval(()=>scan('auto'),600000);
+      setInterval(()=>{if(!ended&&!document.hidden)scan('auto')},600000);
+      window.addEventListener('online',()=>{if(!ended&&status?.automatic&&status.error)scan('check')});
+      document.addEventListener('visibilitychange',()=>{
+        if(!document.hidden&&!ended&&Date.now()/1000-(status?.checked||0)>=600)scan('auto');
+      });
     };
   }else scan('auto');
 })();

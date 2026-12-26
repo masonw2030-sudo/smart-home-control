@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, forma-studio]
-    paths: ['home.js', 'home.css', 'updates.py', 'server.py', '.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
+    paths: ['tools/app_patch.py', 'tools/build_patch.py', 'devices.js', 'household.css', 'updates.py', 'server.py', '.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,25 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pyinstaller pillow -r requirements-google.txt -r requirements-tv.txt -r requirements-local.txt
       - run: python tools/desktop_build.py
+      - name: Rebuild and launch from the published desktop base
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          edition=Windows
+          if [[ "$RUNNER_OS" == macOS ]]; then edition=Mac; fi
+          file="Forma-$edition.zip"
+          gh release download v2.2.1 --pattern "$file" --dir build/previous
+          expected="$(gh api repos/"$GITHUB_REPOSITORY"/releases/tags/v2.2.1 --jq ".assets[]|select(.name==\"$file\")|.digest")"
+          python -c 'import sys,hashlib; assert "sha256:"+hashlib.file_digest(open(sys.argv[1],"rb"),"sha256").hexdigest()==sys.argv[2]' "build/previous/$file" "$expected"
+          if [[ "$edition" == Mac ]]; then
+            ditto -x -k "build/previous/$file" build/previous
+            python tools/build_patch.py Mac build/previous/Forma.app build/launch-test/Forma.app desktop-build
+          else
+            python -m zipfile -e "build/previous/$file" build/previous
+            python tools/build_patch.py Windows build/previous/Forma build/launch-test/Forma desktop-build
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: Forma-${{ matrix.os }}
