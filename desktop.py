@@ -15,6 +15,10 @@ import server
 
 def check_build():
     # Run from the actual packaged executable without touching a real profile.
+    import television
+    import household
+    assert callable(television.client())
+    assert household.AESGCM is not None
     import mac_audio
     import vendor
     import google.oauth2.id_token
@@ -45,7 +49,8 @@ def check_build():
             cookie = response.getheader("Set-Cookie").split(";")[0]
             conn.request("GET", "/api/home", headers={"Cookie": cookie})
             profile = json.loads(conn.getresponse().read())
-            assert profile["desktop"] and profile["owner"]=="local:app-check"
+            assert profile["desktop"] and profile["owner"]=="local:app-check" and profile["vault"]
+            assert set(app.updates.files)==server.STATIC|{"login.html","index.html"}
             conn.request("POST", "/api/quit", json.dumps({"session":profile["session"]}),
                          {"Origin":f"http://localhost:{port}","Cookie":cookie,"Content-Type":"application/json"})
             assert conn.getresponse().status == 200 and app.quitting
@@ -63,10 +68,10 @@ def start():
         if re.fullmatch(r"[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com",value):
             server.CLIENT = value
     try:
-        app = server.create_server(port=8050)
+        app = server.create_server(port=8050,online=True)
     except OSError:
         # Do not open whatever process happens to be listening on the default port.
-        app = server.create_server(port=0)
+        app = server.create_server(port=0,online=True)
         server.CLIENT = ""
     with app:
         app.desktop = True

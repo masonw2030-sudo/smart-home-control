@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         if edition=='Forma-Full':
             page.click('details.library summary')
             page.wait_for_selector('.samples button')
-            page.wait_for_function('document.querySelector(".samples img").naturalWidth>0')
+            page.wait_for_function('() => document.querySelector(".samples img").naturalWidth>0')
             page.click('.samples button:first-child')
             page.click('text=Inspect surface')
             page.wait_for_selector('.sample-detail canvas',timeout=30000)
@@ -68,7 +68,10 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         page.click('#signin .primary')
         page.wait_for_selector('.providers button')
         assert page.locator('.providers button').count()==4
-        page.click('.guide-grid button:text-is("TVs")')
+        page.click('.catalogue-start')
+        assert page.locator('#typeResults [data-type]').count()==84
+        page.click('#close')
+        page.click('.short-type[data-type=tv]')
         page.click('dialog button:has-text("Samsung SmartThings")')
         assert page.locator('.tv-setup').count()==1 and page.is_checked('#monitor')
         page.click('#close')
@@ -86,7 +89,7 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
             page.wait_for_selector('.samples button')
             assert page.locator('.samples button').count()==38
             page.click('.samples button:first-child')
-            page.wait_for_function('Array.from(document.querySelectorAll(".samples img")).slice(0,6).every(el=>el.complete && el.naturalWidth>0)')
+            page.wait_for_function('() => Array.from(document.querySelectorAll(".samples img")).slice(0,6).every(el=>el.complete && el.naturalWidth>0)')
             page.locator(".samples").scroll_into_view_if_needed()
             page.screenshot(path=str(Path(sys.argv[2])/'materials.png'))
             page.click('text=Inspect surface')
@@ -102,7 +105,7 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         page.click('[data-tab=plan]')
         page.wait_for_selector('#rooms .entry')
         if edition=='Forma-Full':
-            page.wait_for_function('performance.getEntriesByType("resource").some(r => r.name.includes("/materials/plywood.jpg"))')
+            page.wait_for_function('() => performance.getEntriesByType("resource").some(r => r.name.includes("/materials/plywood.jpg"))')
             scans=set(url for url in requests if '/materials/' in url and len(url.split('/')[-1])==36)
             assert len(scans)==3,scans
             print('Three maps opened and inspected. Saved floor restored from preview.')

@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +23,10 @@ FILES = (
     "docs/list.webp", "docs/login.webp", "docs/materials.webp",
     "docs/mobile-connections.webp", "docs/mobile-login.webp", "docs/pair.webp",
     "docs/plan.webp", "docs/preferences.webp", "docs/security.webp",
-    "docs/sources.webp",
+    "docs/sources.webp", "docs/catalogue.webp", "docs/remote.webp", "docs/mobile-remote.webp",
+    "docs/washer.webp", "docs/household.webp", "docs/updates.webp",
+    "catalogue.js", "panels.js", "panels.css", "television.py", "requirements-tv.txt",
+    "household.js", "household.css", "household.py", "requirements-local.txt", "updates.py", "updates.js",
 )
 
 
@@ -102,6 +106,13 @@ if __name__=='__main__':
     parser.add_argument('--assets',type=Path,help='Folder downloaded by tools/materials.py')
     parser.add_argument('--out',type=Path,default=ROOT/'dist')
     args=parser.parse_args()
+    sys.path.insert(0,str(ROOT))
+    import server
+    import updates
+    paths=server.STATIC|{"index.html","login.html"}
+    assert paths=={name for name in FILES if name.endswith((".css",".js",".html",".svg"))}
     assemble(args.out,None)
+    metadata=updates.manifest(ROOT,paths)
+    (args.out/"Forma-UI.json").write_text(json.dumps(metadata,sort_keys=True),encoding="utf-8")
     if args.assets:
         assemble(args.out,args.assets)

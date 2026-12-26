@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install pyinstaller pillow -r requirements-google.txt
+      - run: python -m pip install pyinstaller pillow -r requirements-google.txt -r requirements-tv.txt -r requirements-local.txt
       - run: python tools/desktop_build.py
       - uses: actions/upload-artifact@v6
         with:

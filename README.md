@@ -1,12 +1,12 @@
-# Forma
+# Forma 2.2
 
 [Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) · [All editions and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
-Find lights on Wi-Fi, check a wash cycle, control a TV or play audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
+Pick from **84 device types**, control a TV, check a wash cycle or play your own audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
 
-![Forma's Devices screen showing a light, a relay, energy readings and Bluetooth sensors](docs/devices.webp)
+![A TV, speakers, appliances and lighting in the Forma dashboard](docs/appliances.webp)
 
-*Screenshots come from the running app. The automated tests supplied the example devices, readings and floor plans. Your home starts empty.*
+*Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
 
 ## Get started
 
@@ -20,9 +20,9 @@ Find lights on Wi-Fi, check a wash cycle, control a TV or play audio on connecte
 The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
 1. Choose **Continue as guest** to start without an account. For saving, choose **Create account** with a username or email and a unique password of at least 12 characters. An email here is a local account name. Google sign-in is separate.
-2. In **Devices**, choose **Wi-Fi**, **Bluetooth**, **Speakers** or **Accounts**. You can also start with a category such as **Kitchen** or **Laundry**. Start in **Monitor only** to check the readings. To send commands, reconnect and clear that checkbox after checking which equipment you are controlling.
-3. Star frequently used devices. Press **⌘K** or **Ctrl+K** to search connected devices. Use the list button for a denser view. Use the sliders icon on a card to change its name, colour and icon. Open **Details** to see its identifier.
-4. Select the coloured connection indicator to review or disconnect sources. Click your profile initial to change the inactivity setting, change a local password, sign out or quit the desktop app.
+2. In **Devices**, choose **Wi-Fi**, **Bluetooth**, **Speakers** or **Accounts**. Or start with **Choose device type** and search for an appliance by name. Start in **Monitor only** to check the readings. To send commands, reconnect and clear that checkbox after checking which equipment you are controlling.
+3. Open the control strip on a device card to see its full panel. Use **Change type** to choose another compatible layout or return to automatic detection. Star frequently used devices. Press **⌘K** or **Ctrl+K** to search connected devices. Use the list button for a denser view. Use the sliders icon on a card to change its name, colour and icon. Open **Details** to see its identifier.
+4. Select the coloured connection indicator to review or disconnect sources. Click your profile initial for **Household profiles**, **Saved device keys**, **Updates**, inactivity settings, password changes or sign-out.
 
 Both desktop builds use a private loopback address. Closing all app tabs lets the companion exit after about five minutes. **Quit Forma** ends all sessions in that running copy immediately. The browser must run on the same computer. Do not forward the port.
 
@@ -31,6 +31,43 @@ Both desktop builds use a private loopback address. Closing all app tabs lets th
 Each guest tab starts empty. You can connect devices and edit rooms, including using the Full surface library. The app keeps changes in memory without writing a profile, browser storage or cookies. Reloading, leaving or closing the tab discards the session. Guest sessions also expire after 15 minutes without input or 12 hours total. Real device commands still take effect. Select **Guest → Leave guest mode** to return.
 
 To go straight to a guest tab from the extracted Full or Core folder, use `python3 server.py --guest --port 0`. This selects a free local port even if an older copy is still running.
+
+## Choose the controls
+
+| Find the right type | Open the controls |
+| --- | --- |
+| ![Search the device catalogue](docs/catalogue.webp) | ![Samsung Wi-Fi remote with a number pad switch, volume, channel and navigation keys](docs/remote.webp) |
+| ![Wash cycle stage, finish time and controls](docs/washer.webp) | ![Lights, relays and connected sensors](docs/devices.webp) |
+
+The catalogue has 84 choices across entertainment, lighting, climate, window coverings, laundry and cleaning, kitchen, power, utilities, measurements and safety. Related products share control layouts with different presets, labels and important readings. Choosing a type never invents a device or adds permissions. Select a live, compatible device or connect one first. The appearance editor also lets you choose an icon, colour and display name.
+
+- **TV over Wi-Fi** — Go to **Devices → TV → Samsung TV over Wi-Fi**. Turn on the TV. Enter its private IPv4 address, check the target and certificate details, choose **Pair remote** and approve Forma on the TV if prompted. Select the paired device to open the remote. Use the direction pad, **123**, volume, channels, source, transport and menu keys. Check the screen for the actual result. This path requires a compatible Tizen remote service over secure WebSocket on port 8002. The service must present a certificate the local TLS stack can verify against the approved certificate. Pairing is session-only. Powering the TV off can close the link. There is no network wake function.
+- **SmartThings TVs** — Use supported volume, mute, playback, channel up/down, channel number and reported input choices. The Samsung account API and a paired remote can expose different buttons.
+- **Home Assistant** — Open a TV panel and choose **Link a remote for navigation**. Select an actual remote entity and its Samsung, Android TV or Apple TV layout. Check your integration's supported keys. Some media players expose only playback controls.
+- **Laundry and kitchen** — The panel prioritises the reported programme, stage, finish time and other appliance readings. Commands depend on the device state and provider. Home Connect is read-only here.
+- **Sensors** — Review recent samples collected while connected. Choose additional readings from the same source. Local alerts run in the open dashboard when new readings arrive. They do not replace a smoke alarm or other safety equipment.
+
+## Household profiles and keys
+
+| After sign-in | Software updates |
+| --- | --- |
+| ![Household profile picker with individual colours](docs/household.webp) | ![Test update showing a single changed file](docs/updates.webp) |
+
+Each new installation has one main sign-in per operating-system user and data folder. Choose **Profile → Household profiles → Add profile** to create up to 11 additional profiles. Choose a name and colour. When several profiles exist, signing in opens the picker. Switch at any time from your profile menu. Each profile has separate plans, history, preferences, device assignments and saved keys. Switching disconnects live equipment. These profiles share trust. Anyone signed in can switch to another profile and use its saved connections. Older installations keep their existing separate accounts.
+
+**Remember my username** fills the account name on this computer. **Resume here** optionally reopens your last profile on the same browser and localhost port while the session remains valid. Both the browser cookie and this computer’s database are required. Forma does not read a hardware serial number. Sign-out, quitting from the app, a password change or auto-lock ends the session. Never enable resume on a shared computer.
+
+Local password accounts can choose **Save encrypted key** while connecting SmartThings, Home Connect, Sonos, Govee, LIFX, SwitchBot, HTTPS Home Assistant or HTTPS openHAB. A saved connection is a shortcut. Review it before connecting. Saved keys use AES-GCM and a separate password-derived scrypt key. Changing the password re-encrypts saved keys in one transaction. Remove a saved key in **Profile → Saved device keys → Forget**, and disconnect the active link if necessary. Google and guest sessions keep credentials in memory only. Expired vendor tokens must be replaced.
+
+Deleting the app or extracted folder leaves the local data under `~/.forma`. Reinstall and open Forma under the same computer user. Keep a backup of this folder with Forma stopped. Losing the local password or deleting the data folder can make the data unrecoverable. Live streams, browser Bluetooth approvals, playback queues and activity events are session-specific.
+
+## Update Forma
+
+Open **Updates** from sign-in or the profile menu. At startup Forma checks the latest stable release on GitHub in the background. Automatic checks reuse a result for ten minutes. Manual checks are rate limited to one per ten seconds. Switch off automatic checks from the main profile. GitHub sees ordinary network information including your IP address. No home data, API keys or account identity go into update requests.
+
+For a compatible interface update, sign in to the main profile and choose **Install and reload**. Forma checks each interface file against the release manifest, downloads only changed files from the specified repository commit and verifies size and SHA-256. It stores verified overrides in a separate local SQLite transaction and confirms the installed version before reloading. **Restore bundled interface** returns to the original files. A failed download leaves the current interface available. Close other tabs before installing. Live connections must be reopened.
+
+The updater trusts this project's stable GitHub release and GitHub HTTPS. It does not run downloaded Python, replace signed executables or patch new native dependencies. A release that changes the engine or lacks compatible update metadata requires the matching package. Versions before 2.2 need a one-time download of a new edition. The portable Full material library stays untouched during interface updates.
 
 ## Take a look
 
@@ -50,8 +87,9 @@ To go straight to a guest tab from the extracted Full or Core folder, use `pytho
 The interface adapts to narrow browser windows. These are phone-size browser tests. The desktop companion stays private to the computer running it.
 
 <p>
-  <img src="docs/mobile-login.webp" width="310" alt="Narrow local sign-in screen">
-  <img src="docs/mobile-connections.webp" width="310" alt="Narrow integration picker">
+  <img src="docs/mobile-remote.webp" width="255" alt="Narrow TV remote">
+  <img src="docs/mobile-login.webp" width="255" alt="Narrow local sign-in screen">
+  <img src="docs/mobile-connections.webp" width="255" alt="Narrow integration picker">
 </p>
 </details>
 
@@ -62,8 +100,6 @@ The interface adapts to narrow browser windows. These are phone-size browser tes
 **Bluetooth** opens your browser's permission picker for compatible sensors. **Speakers** lets you choose an audio output, play your own files or find a compatible network player. **Accounts** works with existing tokens for devices linked to a manufacturer.
 
 ### Appliances and TV hubs
-
-![Appliance readings, a TV and its linked lamp in the automated test](docs/appliances.webp)
 
 1. On a [compatible Samsung TV](https://www.samsung.com/au/support/tv-audio-video/using-smartthings-on-your-samsung-tv/) sign in with the Samsung account on your phone. Open **SmartThings → Settings → SmartThings Hub → Use SmartThings Hub**. Complete setup and pair supported accessories in the SmartThings mobile app. Some TVs and protocols need additional hardware.
 2. In Forma choose **Devices → Accounts → Samsung SmartThings**. Use an [access token](https://account.smartthings.com/tokens) with permission to list and read your devices. Add execute permission only if you need controls. New [personal access tokens](https://developer.smartthings.com/docs/getting-started/authorization-and-permissions) normally expire after 24 hours.
@@ -125,7 +161,7 @@ If the option is unavailable, try Chrome on a supported computer. Many products 
 
 ### Home Assistant
 
-Use your trusted server URL and a long-lived access token from your Home Assistant profile. Prefer HTTPS. HTTP exposes your token on the network. The browser connects directly over WebSocket, subscribes to live state changes and clears the token field. Forma never writes it to the profile. Reloading requires reconnecting. Pair [Bluetooth devices](https://www.home-assistant.io/integrations/bluetooth/) and other [integrations](https://www.home-assistant.io/integrations/) in Home Assistant first. This is also useful for devices without standard Web Bluetooth readings.
+Use your trusted server URL and a long-lived access token from your Home Assistant profile. Prefer HTTPS. HTTP exposes your token on the network. The browser connects directly over WebSocket, subscribes to live state changes and clears the token field. Home Assistant tokens stay in memory by default. Optional saved keys require HTTPS and are bound to the exact server URL. Reloading requires reconnecting. Pair [Bluetooth devices](https://www.home-assistant.io/integrations/bluetooth/) and other [integrations](https://www.home-assistant.io/integrations/) in Home Assistant first. This is also useful for devices without standard Web Bluetooth readings.
 
 Use the device filters to search by source, room, type, name, entity ID or favourites. Assign several entities at once with **Assign devices** in the selected room. Devices retain their existing configuration on the hub. Assigned lighting turns the room gold when any of its lights reports on. Up to four controls appear in the planner, prioritising favourites. The **Activity** tab holds the last 150 events in memory. A command acknowledgement is not physical verification. Check device feedback before retrying. The app never resends commands automatically.
 
@@ -137,9 +173,19 @@ Install [Python 3.11 or newer](https://www.python.org/downloads/) with scrypt su
 python3 server.py --open
 ```
 
+The Mac and Windows apps bundle local key storage, browser resume and the Samsung Wi-Fi remote. To include those options in a portable installation, run the following in its folder instead.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-local.txt -r requirements-tv.txt
+.venv/bin/python server.py --open
+```
+
+On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`. Use that environment when launching later.
+
 Open [localhost:8050](http://localhost:8050) on that computer. Choose **Continue as guest** or create a local account. A local password must be at least 12 characters. Keep Terminal running. Press Ctrl+C to stop the server. If port 8050 is busy, add `--port 8051` to the command and use the displayed address.
 
-Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions sign out after 15 minutes of inactivity by default and always expire within 12 hours or on restart. Open your profile initial to change a local password, choose **Security & sign-in** for a 5, 15, 30 or 60 minute inactivity limit, or sign out before sharing your computer. Password changes end the other sessions. Automatic sign-out applies on the server, and an open dashboard checks the session every 15 seconds. There is no email password reset.
+Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions sign out after 15 minutes of inactivity by default and always expire within 12 hours or on restart unless you enabled resume for that session. Open your profile initial to change a local password, choose **Security & sign-in** for a 5, 15, 30 or 60 minute inactivity limit, or sign out before sharing your computer. Password changes end the other sessions. Automatic sign-out applies on the server, and an open dashboard checks the session every 15 seconds. There is no email password reset.
 
 **Layout history** holds up to 15 previous versions on this computer. Changes to device preferences alone do not consume a version. Restoring a plan is undoable. Importing a backup changes the layout only. Stale saves from other tabs are rejected. If you see a save conflict, download your current layout before reloading.
 
@@ -160,7 +206,7 @@ export GOOGLE_CLIENT_ID='replace-with-your-client-id.apps.googleusercontent.com'
 python3 server.py --open
 ```
 
-Visit [localhost:8050](http://localhost:8050) and sign out if needed. The Google button only loads when configured. Google authentication needs internet access. The server verifies the signed ID token using Google's library and keys the profile by Google's subject identifier. Google profiles remain separate from password profiles. Signing in on another computer does not sync the home.
+Visit [localhost:8050](http://localhost:8050) and sign out if needed. Configure Google before setting up a new household if Google will be its main sign-in. The Google button only loads when configured. Google authentication needs internet access. The server verifies the signed ID token using Google's library and keys the profile by Google's subject identifier. Google profiles remain separate from password profiles. Signing in on another computer does not sync the home.
 
 ## Build your home
 
@@ -195,9 +241,9 @@ The separation setting helps you inspect stacked rooms without changing ceiling 
 
 ## Storage and privacy
 
-- Forma listens on 127.0.0.1 and validates the localhost host and POST origin. The account server is for one trusted computer. Anyone using this computer can register a local profile. It is not a shared internet service or a network firewall.
+- Forma listens on 127.0.0.1 and validates the localhost host and POST origin. The account server is for one trusted computer. The first account sets up the household. Protect access to your computer and its browser. It is not a shared internet service or a network firewall.
 - Stop the server before backing up `~/.forma/profiles.sqlite3`. Passwords are salted and hashed with scrypt. Layouts, prior versions and preferences are local and **not encrypted at rest**. Hostnames, device identifiers and IP addresses can be part of saved preferences. Protect your computer and backups.
-- Do not commit credentials to the repository. Google login, when configured, uses Google services. Provider tokens and openHAB credentials stay in the local companion's connection memory until the connection ends or expires. Manufacturer requests use fixed HTTPS hosts. Disconnect an account before leaving a shared computer. No tokens are exported in layout backups.
+- Do not commit credentials to the repository. Google login, when configured, uses Google services. Credentials stay in memory by default. Optional saved keys and short-lived resume records are stored separately from profile JSON in the same device database. Manufacturer requests use fixed HTTPS hosts. Disconnect an account before leaving a shared computer. No tokens are exported in layout backups.
 - JSON saves a re-editable layout. PNG saves the current view. Both can reveal private room names and structure. Share them carefully.
 
 ## Full library
@@ -225,10 +271,12 @@ The scans remain CC0. See `materials/CREDITS.txt` in Full for the artists and so
 
 The loopback API accepts JSON from the same origin. POST `/api/register` or `/api/login` with name and password, or POST `/api/google` with a Google credential. Requests use an HTTP-only session cookie. GET `/api/home` returns name, data, session tag and version. POST the updated object to the same endpoint to save. A stale version returns 409. POST `/api/logout` with the session tag to end the session. Home Assistant credentials are handled independently by the browser. The local device endpoint accepts typed actions for supported integrations. It does not proxy arbitrary URLs. See `bridges.py` and `test_bridges.py` for the request schema.
 
-Run `python3 -m unittest test_server test_bridges test_connections` to check account isolation, session expiry by logout, stale writes, origin restrictions and the Google verification boundary with a mock verifier. Protocol tests use local test doubles for network discovery, speaker control and vendor requests.
+Run `python3 -m unittest test_server test_bridges test_connections test_local` to check account isolation, session expiry by logout, stale writes, origin restrictions and the Google verification boundary with a mock verifier. Protocol tests use local test doubles for network discovery, speaker control and vendor requests.
 
 ## Development
 
+- `catalogue.js` and `panels.js` pair manual device types with capability-aware controls. `television.py` holds the local Samsung remote session.
+- `household.py` manages profiles and optional key storage. `updates.py` checks release metadata. Bump ENGINE whenever the native runtime, server contract or file allowlist changes. The package build emits the interface manifest for the release workflow.
 - `app.js` handles editing, validation, history and layout storage.
 - `model.js` projects 3D wall and floor geometry onto Canvas and maps pointer positions back to the active floor.
 - `devices.js` uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) for authentication, snapshots, state events and service calls.
@@ -239,7 +287,7 @@ The [browser and account checks](https://github.com/masonw2030-sudo/smart-home-c
 Run the browser smoke test in a virtual environment with Python 3.11 or later. It uses a temporary Chromium or WebKit profile and a loopback WebSocket fixture. No home credentials are required.
 
 ```sh
-python3 -m pip install playwright 'websockets>=14'
+python3 -m pip install playwright -r requirements-tv.txt -r requirements-local.txt
 python3 -m playwright install chromium webkit
 python3 test_app.py
 FORMA_ENGINE=webkit python3 test_app.py
