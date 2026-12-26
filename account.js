@@ -181,8 +181,8 @@ function passwordDialog() {
     await flush();
     if (dirty) throw Error('Resolve unsaved edits before changing your password.');
     const result = await api('password', {password:$('current').value,newPassword});
-    profile.session = result.session;
-    notify('Password changed. Other sessions signed out.');
+    Object.assign(profile,result);
+    disconnect('Password changed. Other sessions signed out. Reconnect your devices.');
   });
 }
 
@@ -231,15 +231,17 @@ async function start() {
     setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
-  for (const src of ['app.js','surfaces.js','model.js','studio.js','controls.js','devices.js']) {
-    await new Promise((resolve,reject) => {
+  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','devices.js'];
+  await Promise.all(scripts.map(src => {
+    return new Promise((resolve,reject) => {
       const script = document.createElement('script');
+      script.async = false;
       script.src = src;
       script.onload = resolve;
       script.onerror = () => reject(Error('Unable to load ' + src));
       document.body.append(script);
     });
-  }
+  }));
   document.body.classList.remove('booting');
 }
 

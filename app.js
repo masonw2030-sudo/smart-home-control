@@ -339,6 +339,7 @@ $('custom').onclick=()=>{
  let accent=view.accent;
  modal('Personalise',`
   <label>Home name<input id="houseName" maxlength="32" required></label>
+  <label>Open Forma on<select id="startView"><option value="devices">Devices</option><option value="plan">Floor plan</option></select></label>
   <h2>Accent colour</h2><div class="swatches" id="accents"></div>
   <h2>Floor plan</h2>
   <div class="row">
@@ -353,9 +354,11 @@ $('custom').onclick=()=>{
  `,'Apply',()=>{
    edit(()=>{home.view={name:$('houseName').value.trim(),accent,grid:$('showGrid').checked,
      labels:$('labels').value,walls:$('walls').value,gap:+$('gap').value,snap:+$('spacing').value}});
+   saveLocal('forma.start',$('startView').value);
    fit();
  });
  function populate(v){
+   $('startView').value=v===defaults?(offline?'plan':'devices'):startView();
    accent=v.accent;
    $('houseName').value=v.name;
    $('accents').replaceChildren();

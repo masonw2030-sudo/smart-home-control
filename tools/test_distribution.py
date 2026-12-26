@@ -1,5 +1,5 @@
 """Smoke-test both release archives against private, ephemeral accounts."""
-import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +13,9 @@ def test_archive(archive):
         with zipfile.ZipFile(archive) as z:
             z.extractall(tmp)
         root = Path(tmp)/archive.stem
-        subprocess.run([sys.executable, "-c", CHECK, archive.stem],cwd=root,check=True)
+        previews = (Path.cwd()/"previews").resolve()
+        previews.mkdir(exist_ok=True)
+        subprocess.run([sys.executable, "-c", CHECK, archive.stem, str(previews)],cwd=root,check=True)
 
 
 CHECK=textwrap.dedent("""
@@ -40,6 +42,8 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         page.fill('#username','archive-check')
         page.fill('#password','test-profile-only')
         page.click('#signin .primary')
+        page.wait_for_selector('.providers button')
+        page.click('[data-tab=plan]')
         page.wait_for_selector('#floors .entry')
         assert all(url.startswith(base+'/') for url in requests),requests
         assert not any('materials' in url for url in requests),requests
@@ -53,15 +57,19 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
             page.wait_for_selector('.samples button')
             assert page.locator('.samples button').count()==38
             page.click('.samples button:first-child')
+            page.wait_for_function('Array.from(document.querySelectorAll(".samples img")).slice(0,6).every(el=>el.complete && el.naturalWidth>0)')
+            page.screenshot(path=str(Path(sys.argv[2])/'materials.png'))
             page.click('text=Inspect surface')
             page.wait_for_selector('.sample-detail canvas',timeout=30000)
             page.select_option('.sample-detail select','10')
+            page.screenshot(path=str(Path(sys.argv[2])/'inspect.png'))
             page.click('.sample-detail button')
         else:
             assert page.locator('details.library').count()==0
         page.click('#actions .primary')
         page.wait_for_selector('text=Saved on device')
         page.reload()
+        page.click('[data-tab=plan]')
         page.wait_for_selector('#rooms .entry')
         if edition=='Forma-Full':
             page.wait_for_function('performance.getEntriesByType("resource").some(r => r.name.includes("/materials/plywood.jpg"))')

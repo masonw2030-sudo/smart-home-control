@@ -60,3 +60,24 @@ article label{margin:6px 0 10px}
 .samples .chosen{border-color:var(--accent);background:var(--wash)}
 .inspection small{display:block;margin-bottom:8px}
 .sample-detail canvas{width:100%;height:auto;border-radius:10px;margin-bottom:8px}
+#cards .setup{padding:36px 24px 28px;background:linear-gradient(180deg,var(--wash) 0%,white 48%);border-radius:22px}
+#cards .setup>svg{margin-bottom:10px}
+#cards .setup h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.045em}
+.setup p{max-width:540px;margin:10px auto;font-size:15px}
+.setup .providers{grid-template-columns:repeat(4,minmax(0,1fr));max-width:860px;gap:14px}
+.setup .providers button{padding:22px 8px 19px;font-weight:650;min-width:0;background:white;transition:border-color .15s,transform .15s}
+#cards .setup .providers svg{width:42px;height:42px;padding:9px;border-radius:12px;background:var(--wash);margin:0 0 4px}
+.setup .providers small{font-size:12px;font-weight:450;color:var(--muted)}
+.setup .providers button:hover{transform:translateY(-2px);border-color:var(--accent)}
+.setup-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:12px}
+.setup-foot button{color:var(--accent);font-size:13px}
+@media(max-width:760px){
+ .setup .providers{grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+ #cards .setup{padding:20px 10px 12px}
+ #cards .setup>svg{display:none}
+ #cards .setup .providers svg{width:32px;height:32px;padding:5px}
+ .setup .providers button{padding:10px 4px;gap:4px;font-size:13px}
+ .setup .providers small{font-size:11px}
+ .setup-foot{gap:0}
+ .setup-foot button{font-size:12px;padding:7px}
+}

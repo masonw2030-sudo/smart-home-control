@@ -11,6 +11,40 @@ from bridges import Source
 from unittest.mock import patch
 
 
+BLUETOOTH = """() => {
+  const sensor = window.testSensor = new EventTarget();
+  let charge = 85;
+  sensor.id = "bluetooth-test-only";
+  sensor.name = "Outdoor sensor";
+  sensor.gatt = {
+    connected:false,
+    async connect(){this.connected=true;return this},
+    disconnect(){this.connected=false;sensor.dispatchEvent(new Event('gattserverdisconnected'))},
+    async getPrimaryService(service){
+      if(![0x181a,0x180f].includes(service))throw Error('Unpermitted service');
+      return {
+        async getCharacteristic(uuid){
+          return {properties:{read:true}, async readValue(){
+            const data=new DataView(new ArrayBuffer(uuid===0x2a19?1:2));
+            if(uuid===0x2a19)data.setUint8(0,--charge);
+            else if(uuid===0x2a6e)data.setInt16(0,-125,true);
+            else if(uuid===0x2a6f)data.setUint16(0,4515,true);
+            else throw Error('Unexpected characteristic');
+            return data;
+          }};
+        }
+      };
+    }
+  };
+  Object.defineProperty(navigator,'bluetooth',{configurable:true,value:{
+    async requestDevice(options){
+      if(options.acceptAllDevices || options.filters.length!==2)throw Error('Missing filters');
+      return sensor;
+    }
+  }});
+}"""
+
+
 def exercise():
     commands = []
     errors = []
@@ -140,6 +174,8 @@ def exercise():
         click("#connect")
         page.fill("#url", "http://127.0.0.1:"+str(server.socket.getsockname()[1]))
         page.fill("#token", "test-only")
+        assert page.is_checked("#monitor")
+        page.uncheck("#monitor")
         click("#actions .primary")
         page.wait_for_selector("#cards article")
         assert len(commands) == 0
@@ -192,6 +228,14 @@ def exercise():
                 page.fill("#username", "tester")
                 page.fill("#password", "for-testing-only")
                 click("#signin .primary")
+                page.wait_for_selector(".providers button")
+                assert page.locator(".providers button").count()==8
+                capture("connections")
+                page.set_viewport_size({"width":375,"height":850})
+                assert page.evaluate("document.body.scrollWidth<=innerWidth")
+                capture("mobile-connections")
+                page.set_viewport_size({"width":1340,"height":820})
+                click('[data-tab="plan"]')
                 click("#addRoom")
                 page.fill("#name", "Saved studio")
                 click("#actions .primary")
@@ -202,13 +246,17 @@ def exercise():
                 page.wait_for_selector("text=Saved on device")
                 click("#profile")
                 click("text=Layout history")
+                page.wait_for_selector("#versions button")
+                capture("history")
                 click("#versions button")
                 page.wait_for_selector("dialog", state="hidden")
                 page.wait_for_selector("text=Saved on device")
                 assert page.locator("#rooms .entry").count() == 1
                 click("#profile")
                 click("text=Security & sign-in")
-                page.select_option("#idle","15")
+                assert page.input_value("#idle")=="15"
+                page.select_option("#idle","5")
+                capture("security")
                 click("#actions .primary")
                 page.wait_for_selector("dialog",state="hidden")
                 click("#profile")
@@ -223,10 +271,14 @@ def exercise():
                 page.fill("#username", "tester")
                 page.fill("#password", "a-new-password-for-tests")
                 click("#signin .primary")
+                page.wait_for_selector(".providers button")
+                click('[data-tab="plan"]')
                 page.wait_for_selector("text=Saved studio")
                 # Send browser requests through Forma and stub only the physical device transport.
-                status={"on": True,"bri": 128}
+                status={"on": True,"bri": 128,"seg":[{"id":0,"col":[[85,137,249]]}]}
                 def device(path, body=None, **kwargs):
+                    if path=="/rpc/Shelly.GetStatus":
+                        return {"switch:0":{"output":False,"apower":0},"temperature:0":{"tC":21.7}}
                     assert path=="/json/state"
                     if body:
                         status.update(body)
@@ -235,7 +287,8 @@ def exercise():
                     click("#connect")
                     page.select_option("#provider", "wled")
                     page.fill("#ip", "192.168.1.42")
-                    page.check("#monitor")
+                    assert page.is_checked("#monitor")
+                    capture("pair")
                     click("#actions .primary")
                     page.wait_for_selector("#cards article")
                     assert "Monitor only" in page.inner_text("#cards")
@@ -245,6 +298,8 @@ def exercise():
                     click("#connect")
                     page.select_option("#provider", "wled")
                     page.fill("#ip", "192.168.1.42")
+                    page.uncheck("#monitor")
+                    page.fill("#alias","Studio lights")
                     click("#actions .primary")
                     page.wait_for_selector("#cards article")
                     assert traffic.call_count==2
@@ -258,8 +313,39 @@ def exercise():
                     click("#actions .primary")
                     page.wait_for_selector("#selection article")
                     page.wait_for_selector("text=Saved on device")
+                    click('[data-tab="devices"]')
+                    click("#addSource")
+                    page.select_option("#provider","shelly")
+                    page.fill("#ip","192.168.1.43")
+                    page.fill("#alias","Desk")
+                    click("#actions .primary")
+                    page.wait_for_selector("#cards article:has-text('Temperature')")
+                    click("#cards .card-state button")
+                    page.wait_for_selector('#cards button:text-is("Turn off")')
+                    # Exercise the real picker and card code with an isolated GATT double.
+                    page.evaluate(BLUETOOTH)
+                    click("#addSource")
+                    page.select_option("#provider","ble")
+                    click("#actions .primary")
+                    page.wait_for_selector("#cards article:has-text('84 %')")
+                    assert page.locator("#cards article").count()==7
+                    assert page.locator("#cards article:has-text('-1.25 °C')").count()==1
+                    assert page.locator("#cards article:has-text('45.15 %')").count()==1
+                    capture("devices")
+                    click("#refresh")
+                    page.wait_for_selector("#cards article:has-text('83 %')")
                     click("#connect")
-                    click("#links .danger")
+                    assert page.locator("#links .version").count()==3
+                    capture("sources")
+                    click("#close")
+                    page.evaluate("window.testSensor.gatt.disconnect()")
+                    page.wait_for_selector("#cards article:has-text('83 %')",state="detached")
+                    assert page.locator("#cards article").count()==4
+                    click('[data-tab="activity"]')
+                    capture("activity")
+                    click("#connect")
+                    click("#actions .danger")
+                    page.wait_for_selector("dialog",state="hidden")
                 assert not errors, errors
             finally:
                 app.shutdown()

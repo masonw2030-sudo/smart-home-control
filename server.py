@@ -22,13 +22,14 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000
 MAX_PLAN = 500_000
 HISTORY = 15
 SESSION_SECONDS = 12 * 3600
+DEFAULT_IDLE_MINUTES = 15
 
 
 def password_hash(password, salt):
@@ -116,9 +117,16 @@ def sweep_sessions(s):
     s.sessions = {sid: value for sid, value in s.sessions.items()
                   if value[1] > now and s.inactivity.get(sid, (0, now+1))[1] > now}
     s.inactivity = {k:v for k,v in s.inactivity.items() if k in s.sessions}
-    s.bridges = {k:{link:source for link,source in links.items()
-                    if time.monotonic()-source.last_used < bridges.IDLE_LIMIT}
-                 for k,links in s.bridges.items() if k in s.sessions}
+    # Keep the per-session registry live for requests waiting on device I/O.
+    # Replacing the inner dict could detach a pending disconnect or rollback.
+    cutoff = time.monotonic() - bridges.IDLE_LIMIT
+    for sid, links in list(s.bridges.items()):
+        if sid not in s.sessions:
+            del s.bridges[sid]
+            continue
+        for key, source in list(links.items()):
+            if source.last_used <= cutoff:
+                del links[key]
     while s.connections and now - s.connections[0] > 60:
         s.connections.popleft()
 
@@ -275,9 +283,10 @@ class Handler(BaseHTTPRequestHandler):
         tag = secrets.token_urlsafe(24)
         s.sessions[self.cookie] = (uid, time.time() + SESSION_SECONDS, tag)
         row=s.db.execute("SELECT minutes FROM security WHERE owner=?", (uid,)).fetchone()
-        if row and row[0]:
-            s.inactivity[self.cookie]=(row[0],time.time()+60*row[0])
-        return {"session": tag}
+        idle = row[0] if row else DEFAULT_IDLE_MINUTES
+        if idle:
+            s.inactivity[self.cookie]=(idle,time.time()+60*idle)
+        return {"session": tag, "expires": s.sessions[self.cookie][1], "idle": idle}
 
     def post(self, sid, body):
         s = self.server

@@ -14,7 +14,7 @@ FILES = (
     "README.md", "LICENSE", "Start.command", "Start.cmd", "requirements-google.txt",
     "index.html", "login.html", "mark.svg", "layers.svg", "style.css", "studio.css",
     "account.js", "login.js", "app.js", "model.js", "studio.js", "controls.js",
-    "devices.js", "surfaces.js", "server.py", "bridges.py", "check_connection.py",
+    "devices.js", "bluetooth.js", "surfaces.js", "server.py", "bridges.py", "check_connection.py",
     "smart_home.py", "docs/login.webp", "docs/levels.webp", "docs/plan.webp",
 )
 

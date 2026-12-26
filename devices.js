@@ -4,8 +4,12 @@ let timeout, heartbeat, connecting=false, scheduled, roomVersion='', onlyStars=f
 const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
 const readOnly = d => !!sources.get(d.source)?.monitor;
 const localKey='forma.devices.direct.v1';
-const names={ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
+const names={ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
+const captions={ha:'Home hub',wled:'LED lighting',shelly:'Lights & sensors',shelly1:'Relays & meters',ble:'Nearby sensors',
+  tasmota:'Relay outputs',esp:'DIY electronics',openhab:'Home hub'};
 const info={
+ ble:'Select a nearby Bluetooth sensor with a standard battery or environmental service. Read battery level, temperature and humidity.',
+ shelly1:'Connect a first-generation Shelly device for relay control, metering and available sensor readings.',
  ha:'Lights, switches, sensors, fans, scenes, media players and thermostats from your existing server.',
  wled:'Connect an LED controller running WLED. Controls global power, brightness and main segment colour.',
  shelly:'Power and brightness for supported Shelly Gen 2+ devices. Available power, voltage and sensor readings appear separately.',
@@ -29,7 +33,8 @@ function record(text,type='connection'){
   line.append(node('time',new Date().toLocaleTimeString()),node('span',text));
   $('events').prepend(line);
   if($('events').childElementCount>150)$('events').lastChild.remove();
-  filterEvents();
+  if($('eventSearch').value || $('eventType').value)filterEvents();
+  else $('noEvents').hidden=true;
 }
 
 function filterEvents(){
@@ -98,7 +103,10 @@ function stopHA(reason){
 
 function disconnect(reason){
   // Session expiry is also enforced on the server.
-  for(const [key,source] of sources)if(key!=='ha')clearInterval(source.timer);
+  for(const [key,source] of sources){
+    if(source.device)closeBluetooth(source);
+    else if(key!=='ha')clearInterval(source.timer);
+  }
   sources.clear();busy.clear();
   stopHA(reason);
 }
@@ -245,6 +253,7 @@ async function pollDirect(source,cmd){
     }catch(err){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
+      if(err.status===410)clearInterval(source.timer);
       if(!source.error)record(source.name+' · '+err.message,'warning');
       source.error=err.message;
       source.items=source.items.map(d=>({...d,state:'unavailable'}));
@@ -261,7 +270,8 @@ async function removeSource(key){
   if(key==='ha'){stopHA('Home Assistant disconnected.');return}
   const source=sources.get(key);
   if(!source)return;
-  await api('device',{action:'disconnect',id:key});
+  if(source.device)closeBluetooth(source);
+  else await api('device',{action:'disconnect',id:key});
   clearInterval(source.timer);
   sources.delete(key);
   record(source.name+' disconnected.');
@@ -276,7 +286,7 @@ function connectionPanel(){
   for(const [key,source] of links){
     const line=node('div','','row version');
     const info=node('div',source.name);
-    info.append(node('small',source.error||source.items.length+' entities · '+(source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on')));
+    info.append(node('small',source.error||source.items.length+' entities · '+(source.device?'Bluetooth LE':source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on')));
     const b=button('Disconnect',async()=>{
       b.disabled=true;
       try{await removeSource(key);dialog.close()}catch(err){$('error').textContent=err.message;b.disabled=false}
@@ -288,7 +298,7 @@ function connectionPanel(){
     if(results.some(r=>r.status==='rejected')){connectionPanel();$('error').textContent='Some connections could not be closed.'}
     else dialog.close();
   },'danger'));
-  if(!offline || !socket)$('actions').append(button('Add connection',()=>connectDialog(socket?'wled':'ha'),'primary'));
+  $('actions').append(button('Add connection',()=>connectDialog(socket?(offline?'ble':'wled'):'ha'),'primary'));
 }
 $('connect').onclick=connectionPanel;
 
@@ -296,9 +306,10 @@ function connectDialog(initial='ha'){
   modal('Connect a source',`
     <label>Integration<select id="provider"></select></label>
     <p id="guide"></p><div id="inputs"></div>
-    <label class="check"><input type="checkbox" id="monitor">Monitor only · disable controls</label>
+    <label class="check" id="monitorLabel"><input type="checkbox" id="monitor" checked>Monitor only · disable controls</label>
     <small id="privacy"></small>`,'Connect',async()=>{
     const kind=$('provider').value,monitor=$('monitor').checked;
+    if(kind==='ble')return chooseBluetooth($('guide'));
     if(kind==='ha'){
       const target=new URL($('url').value);
       if(!['http:','https:'].includes(target.protocol)||target.username||target.password||target.search||target.hash)
@@ -317,10 +328,23 @@ function connectDialog(initial='ha'){
       await addDirect(data);
     }
   });
-  options($('provider'),Object.entries(names).filter(([kind])=>kind==='ha'?!socket:!offline),initial);
+  options($('provider'),Object.entries(names).filter(([kind])=>kind==='ha'?!socket:kind==='ble'||!offline),initial);
   function inputs(){
     const kind=$('provider').value;
     $('guide').textContent=info[kind];
+    $('monitorLabel').hidden=kind==='ble';
+    $('monitor').checked=true;
+    const submit=$('actions').querySelector('.primary');
+    submit.disabled=false;
+    submit.textContent=kind==='ble'?'Choose sensor':'Connect';
+    if(kind==='ble'){
+      $('inputs').replaceChildren();
+      submit.disabled=!navigator.bluetooth?.requestDevice || !window.isSecureContext;
+      $('privacy').textContent=submit.disabled?
+        'This browser does not provide Web Bluetooth. Try Chrome on a compatible device or use Home Assistant.':
+        'Read-only. You choose one sensor in your browser. Forma reads it every 30 seconds while visible.';
+      return;
+    }
     if(kind==='ha'){
       $('inputs').innerHTML=`
         <label>Server URL<input id="url" type="url" placeholder="https://your-home-server" required></label>
@@ -350,7 +374,7 @@ function connectDialog(initial='ha'){
 
 $('refresh').onclick=async()=>{
   $('refresh').disabled=true;
-  const result=await Promise.allSettled([...sources].map(([key,s])=>key==='ha'?syncHA():pollDirect(s)));
+  const result=await Promise.allSettled([...sources].map(([key,s])=>key==='ha'?syncHA():s.device?readBluetooth(s):pollDirect(s)));
   $('refresh').disabled=!ready;
   notify(result.some(r=>r.status==='rejected')?'Some sources could not refresh. Check Connections.':'Device states refreshed.');
 };
@@ -415,7 +439,7 @@ function renderDevices(){
   quickControls();
   document.querySelector('.filters').hidden=!ready;
   $('refresh').hidden=!ready;
-  $('addSource').hidden=!ready || (offline && !!socket);
+  $('addSource').hidden=!ready;
   const active=entities.filter(activeDevice).length, away=entities.filter(offlineDevice).length;
   $('count').textContent=ready?entities.length+' entities   ·   '+active+' active   ·   '+away+' unavailable':'';
   options($('filter'),[['','All rooms'],['none','Unassigned'],...rooms],$('filter').value);
@@ -437,16 +461,23 @@ function renderDevices(){
     empty.innerHTML=icon('connection');
     empty.append(node('h1',ready?'No matching entities':socket?'Connecting…':'Connect your home'));
     if(!socket && !ready){
-      empty.append(node('p',offline?'Link Home Assistant or run the local server for direct LAN connections.':
-        'Choose your hub or a local device. The first connection only reads its current state.'));
+      empty.append(node('p',offline?'Choose Home Assistant or Bluetooth. Open the desktop app for more local connections.':
+        'Choose a hub or device. Monitor only is on by default. You can enable controls when connecting.'));
+      empty.classList.add('setup');
       const tiles=node('div','','providers');
       for(const [key,label] of Object.entries(names)){
-        if(offline && key!=='ha')continue;
+        if(offline && !['ha','ble'].includes(key))continue;
         const tile=button(label,()=>connectDialog(key),'outlined');
-        tile.insertAdjacentHTML('afterbegin',icon(({ha:'cube',wled:'light',shelly:'switch',esp:'sensor',tasmota:'pulse',openhab:'grid'})[key]));
+        tile.insertAdjacentHTML('afterbegin',icon(({ha:'cube',wled:'light',shelly:'switch',shelly1:'pulse',ble:'bluetooth',esp:'sensor',tasmota:'switch',openhab:'grid'})[key]));
+        tile.append(node('small',captions[key]));
         tiles.append(tile);
       }
       empty.append(tiles);
+      if(!offline){
+        const foot=node('div','','setup-foot');
+        foot.append(button('Security & sign-in',securityDialog),button('Open floor plan',()=>tab('plan')));
+        empty.append(foot);
+      }
     }else if(ready)empty.append(button('Clear filters',()=>filterRoom(''),'outlined'));
     cards.replaceChildren(empty);return;
   }
@@ -454,9 +485,16 @@ function renderDevices(){
 }
 $('stars').onclick=()=>{onlyStars=!onlyStars;shown=60;renderDevices()};
 $('more').onclick=()=>{shown+=60;renderDevices()};
-$('addSource').onclick=()=>connectDialog(socket?'wled':'ha');
+$('addSource').onclick=()=>connectDialog(socket?(offline?'ble':'wled'):'ha');
 for(const id of ['search','filter','type','origin'])$(id).oninput=()=>{shown=60;renderDevices()};
 $('quiet').insertAdjacentHTML('afterbegin',icon('pulse'));
 prefs={...directPrefs};
 new ResizeObserver(draw).observe(canvas);
-render();tab('plan');fit();combine();
+function startView(){
+  try{
+    const choice=readLocal('forma.start');
+    if(['plan','devices'].includes(choice))return choice;
+  }catch{ /* Use defaults if the browser blocks file storage. */ }
+  return offline?'plan':'devices';
+}
+render();tab(startView());fit();combine();

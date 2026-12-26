@@ -4,10 +4,12 @@ import unittest
 from unittest.mock import patch
 
 from bridges import DeviceError, Source
+from server import sweep_sessions
 import test_server
 
 
 def connect(kind, **kw):
+    kw.setdefault("monitor",False)
     return Source.from_form(dict(address='192.168.1.42',provider=kind,**kw))
 
 
@@ -44,6 +46,15 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(DeviceError):
             connect('esp',component='switch',entity='../something')
 
+    def test_gen1_relay_and_meter(self):
+        payload = {"relays":[{"ison":False}], "meters":[{"power":12.4}], "hum":{"value":71}}
+        rows=self.exercise(connect('shelly1'),payload,'turn_on',('/relay/0?turn=on',))
+        self.assertEqual([r['state'] for r in rows],['off','12.4','71'])
+        src=connect('shelly1')
+        with patch.object(Source,'request',return_value=dict(payload,rollers=[{"state":"stop"}])):
+            self.assertEqual(len(src.snapshot()['items']),2)
+            self.assertEqual(src.controls,{})
+
     def test_openhab(self):
         src=connect('openhab',tls=True,access='test-token')
         self.assertNotIn('test-token',repr(src))
@@ -54,7 +65,8 @@ class DeviceTests(unittest.TestCase):
             connect('openhab',access='test-token')
 
     def test_monitor_only(self):
-        src=connect('wled',monitor=True)
+        src=Source.from_form(dict(provider="wled",address="192.168.1.42"))
+        self.assertTrue(src.monitor)
         with patch.object(Source,'request',return_value={"on":True,"bri":34}) as call:
             item=src.snapshot()['items'][0]
             with self.assertRaises(DeviceError):
@@ -98,8 +110,31 @@ class DeviceSessions(unittest.TestCase):
             self.call('/api/logout',dict(session=tag))
             self.assertEqual(self.server.bridges,{})
             self.call('/api/login',self.user)
-            self.call('/api/device',dict(action='read',id=response['id'],session=self.call('/api/session')['session']),400)
+            self.call('/api/device',dict(action='read',id=response['id'],session=self.call('/api/session')['session']),410)
             self.assertEqual(call.call_count,1)
+
+    def test_pending_failure_drops_credentials_after_sweep(self):
+        tag=self.call('/api/register',self.user)['session']
+        def timeout(*args,**kwargs):
+            with self.server.lock:
+                sweep_sessions(self.server)
+            raise DeviceError("Device timed out.")
+        with patch.object(Source,'request',side_effect=timeout):
+            self.call('/api/device', dict(action='connect',provider='openhab',address='192.168.1.42',
+                                        tls=True,access='temporary',session=tag),400)
+        self.assertFalse(any(self.server.bridges.values()))
+
+    def test_session_monitor_and_disconnect(self):
+        tag=self.call('/api/register',self.user)['session']
+        with patch.object(Source,'request',return_value={'on':False,'bri':42}) as call:
+            state=self.call('/api/device',dict(action='connect',provider='wled',address='192.168.1.42',session=tag))
+            link=dict(id=state['id'],session=tag)
+            self.call('/api/device', dict(link,action='send',service='turn_on',
+                       entity=state['items'][0]['entity_id'],monitor=False),400)
+            self.assertEqual(call.call_count,1)
+            for _ in range(2):
+                self.call('/api/device',dict(link,action='disconnect'))
+            self.assertFalse(any(self.server.bridges.values()))
 
 
 if __name__=='__main__':

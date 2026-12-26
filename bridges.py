@@ -15,7 +15,7 @@ from urllib.parse import quote, urlencode
 NETWORKS = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 PROVIDERS = {
     "wled": "WLED", "shelly": "Shelly", "esp": "ESPHome",
-    "tasmota": "Tasmota", "openhab": "openHAB",
+    "tasmota": "Tasmota", "openhab": "openHAB", "shelly1": "Shelly Gen 1",
 }
 MAX_LINKS = 16
 IDLE_LIMIT = 1800
@@ -62,7 +62,7 @@ class Source:
     tls: bool
     name: str
     port: int
-    monitor: bool = False
+    monitor: bool = True
     esp_kind: str = ""
     esp_name: str = ""
     token: str = field(default="", repr=False)
@@ -79,7 +79,7 @@ class Source:
         name = form.get("name") or PROVIDERS[kind]
         if not isinstance(name, str) or len(name) > 48:
             raise DeviceError("Give the device a name up to 48 characters.")
-        source = cls(kind, address, tls, name, port, monitor=form.get("monitor", False) is not False)
+        source = cls(kind, address, tls, name, port, monitor=form.get("monitor") is not False)
         if kind == "esp":
             source.esp_kind = form.get("component")
             if source.esp_kind not in ("switch","light","sensor","binary_sensor"):
@@ -181,6 +181,28 @@ class Source:
                 ):
                     if isinstance(props.get(prop),(int,float)):
                         add("sensor",key+":"+prop,label+" · "+text,props[prop],unit_of_measurement=unit)
+        elif self.provider == "shelly1":
+            data = self.request("/status")
+            # Never treat two linked shutter channels as independent switches.
+            if not data.get("rollers") and data.get("mode", "relay") == "relay":
+                for number, relay in enumerate(data.get("relays", [])[:16]):
+                    if isinstance(relay.get("ison"), bool):
+                        add("switch", number, f"{self.name} · Relay {number+1}",
+                            power(relay["ison"]), channel=number)
+            for group in ("meters", "emeters"):
+                for number, meter in enumerate(data.get(group, [])[:16]):
+                    if meter.get("is_valid") is False:
+                        continue
+                    for field, unit in (("power", "W"), ("voltage", "V"), ("current", "A")):
+                        if type(meter.get(field)) in (int,float):
+                            add("sensor", f"{group}:{number}:{field}",
+                                f"{self.name} · {field.title()} {number+1}", meter[field],
+                                unit_of_measurement=unit)
+            for key,field,title,unit in (("tmp","tC","Temperature","°C"),("hum","value","Humidity","%"),
+                                         ("bat","value","Battery","%")):
+                sensor = data.get(key)
+                if isinstance(sensor,dict) and sensor.get("is_valid") is not False and type(sensor.get(field)) in (int,float):
+                    add("sensor", key, f"{self.name} · {title}", sensor[field], unit_of_measurement=unit)
         elif self.provider == "tasmota":
             data = self.request("/cm?cmnd=Status%2011")
             for key, val in data.get("StatusSTS",{}).items():
@@ -251,6 +273,8 @@ class Source:
             if pct:
                 data["brightness"]=pct
             self.request("/rpc/"+kind.title()+".Set",data,write=True)
+        elif self.provider=="shelly1":
+            self.request(f"/relay/{channel}?turn=" + ("on" if on else "off"), write=True)
         elif self.provider=="esp":
             path="/"+kind+"/"+quote(self.esp_name,safe="")+"/"+service
             if pct:
@@ -262,14 +286,19 @@ class Source:
             self.request("/rest/items/"+channel,str(pct) if pct else ("ON" if on else "OFF"),write=True)
 
 
+def authorised(server, sid, body):
+    session = server.sessions.get(sid)
+    now = time.time()
+    return (session and session[1] > now and session[2] == body.get("session")
+            and server.inactivity.get(sid, (0, now + 1))[1] > now)
+
+
 def dispatch(server, sid, body):
     """Short lock for the registry. A slow device cannot block account saves."""
     action = body.get("action")
     with server.lock:
-        session = server.sessions.get(sid)
-        if not session or session[1]<=time.time() or body.get("session")!=session[2]:
+        if not authorised(server, sid, body):
             return 401, {"error":"Sign in again."}
-        server.bridges = {k:v for k,v in server.bridges.items() if k in server.sessions}
         links = server.bridges.setdefault(sid,{})
         for key in list(links):
             if time.monotonic()-links[key].last_used>IDLE_LIMIT:
@@ -282,24 +311,29 @@ def dispatch(server, sid, body):
         else:
             key=body.get("id")
             if not isinstance(key,str) or key not in links:
-                raise DeviceError("Connection expired. Connect the device again.")
+                if action=="disconnect":
+                    return 200, {}
+                return 410, {"error":"Connection expired. Connect the device again."}
             source=links[key]
         if action=="disconnect":
             del links[source.key]
             return 200, {}
+    def check_connection():
+        with server.lock:
+            if (not authorised(server, sid, body) or server.bridges.get(sid) is not links
+                    or links.get(source.key) is not source):
+                raise DeviceError("Connection ended.")
+
     try:
         with source.lock:
-            if links.get(source.key) is not source or sid not in server.sessions:
-                raise DeviceError("Connection ended.")
+            check_connection()
             if action=="send":
-                if session[1]<=time.time():
-                    raise DeviceError("Session expired.")
                 source.send(body)
+                check_connection()
             elif action not in ("connect","read"):
                 raise DeviceError("Unsupported action.")
             result=source.snapshot()
-            if links.get(source.key) is not source or sid not in server.sessions:
-                raise DeviceError("Connection ended.")
+            check_connection()
             return 200,result
     except (DeviceError,ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError) as exc:
         if action=="connect":

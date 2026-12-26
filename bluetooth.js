@@ -1,0 +1,106 @@
+// Standard read-only Bluetooth LE services. No device discovery outside the
+// browser's permission picker, manufacturer commands or background pairing.
+const bleReadings = [
+  {service:0x180f, uuid:0x2a19, label:'Battery', unit:'%', size:1,
+    decode:v=>v.getUint8(0), min:0, max:100},
+  {service:0x181a, uuid:0x2a6e, label:'Temperature', unit:'°C', size:2,
+    decode:v=>v.getInt16(0,true)/100, min:-273.15, max:327.67},
+  {service:0x181a, uuid:0x2a6f, label:'Humidity', unit:'%', size:2,
+    decode:v=>v.getUint16(0,true)/100, min:0, max:100}
+];
+
+async function readBluetooth(source) {
+  if(source.reading)return source.reading;
+  source.reading=(async()=>{
+    const items=[];
+    // A GATT connection handles one operation at a time on some platforms.
+    for(const {characteristic, spec} of source.channels){
+      if(!source.device.gatt.connected || ended)break;
+      let state='unavailable';
+      try{
+        const data=await characteristic.readValue();
+        if(data.byteLength===spec.size){
+          const value=spec.decode(data);
+          if(value>=spec.min && value<=spec.max)state=String(value);
+        }
+      }catch{ /* Keep other readable channels usable. */ }
+      items.push({entity_id:'sensor.'+source.id+':'+spec.uuid,state,
+        attributes:{friendly_name:source.name+' · '+spec.label,unit_of_measurement:spec.unit}});
+    }
+    if(ended||!source.device.gatt.connected)throw Error('Bluetooth disconnected.');
+    const live=sources.get(source.id)===source;
+    if(live){
+      for(const d of items){
+        const previous=byId.get(d.entity_id);
+        if(previous && previous.state!==d.state)record(friendly(d)+' → '+stateLabel(d),'pulse');
+      }
+    }
+    source.items=items;
+    source.error=items.every(offlineDevice)?'Unable to read this sensor. Check its permissions and range.':'';
+    if(live)combine();
+    if(source.error)throw Error(source.error);
+  })();
+  try{await source.reading}finally{source.reading=null}
+}
+
+function closeBluetooth(source) {
+  clearInterval(source.timer);
+  source.device.removeEventListener('gattserverdisconnected',source.lost);
+  if(source.device.gatt.connected)source.device.gatt.disconnect();
+}
+
+async function chooseBluetooth(picker) {
+  if(!navigator.bluetooth?.requestDevice || !window.isSecureContext)
+    throw Error('Use a browser with Web Bluetooth on localhost, or pair through Home Assistant.');
+  let device;
+  try{
+    device=await navigator.bluetooth.requestDevice({
+      filters:[{services:[0x180f]},{services:[0x181a]}],
+      optionalServices:[0x180f,0x181a]
+    });
+  }catch(err){
+    throw Error(err.name==='NotFoundError'?'Selection cancelled.':'Bluetooth is unavailable. Check browser and system permissions.');
+  }
+  if(ended||!picker.isConnected||!dialog.open)return;
+  // Keep the device ID in the browser. Only a digest can be part of a saved preference.
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device.id));
+  const id='ble:'+Array.from(new Uint8Array(bytes,0,10),n=>n.toString(16).padStart(2,'0')).join('');
+  if(sources.has(id))throw Error('This sensor is already connected.');
+  const source={id,device,name:(device.name||'Bluetooth sensor').slice(0,70),
+    provider:'Bluetooth LE',monitor:true,channels:[],items:[]};
+  const lost=()=>{
+    if(!sources.delete(id))return;
+    closeBluetooth(source);
+    record(source.name+' disconnected. Select the sensor again to reconnect.','warning');
+    combine();
+  };
+  source.lost=lost;
+  device.addEventListener('gattserverdisconnected',lost);
+  try{
+    const server=await device.gatt.connect();
+    for(const spec of bleReadings){
+      if(ended||!picker.isConnected||!dialog.open)break;
+      try{
+        const service=await server.getPrimaryService(spec.service);
+        const characteristic=await service.getCharacteristic(spec.uuid);
+        if(characteristic.properties.read)source.channels.push({spec,characteristic});
+      }catch{ /* An optional service or characteristic may be absent. */ }
+    }
+    if(!source.channels.length)throw Error('No readable battery, temperature or humidity service found.');
+    await readBluetooth(source);
+    if(!offline && (await api('session')).session!==profile.session){endSession();return}
+    if(ended||!picker.isConnected||!dialog.open||!device.gatt.connected)return;
+    sources.set(id,source);
+    source.timer=setInterval(()=>{
+      if(!document.hidden&&!source.reading)readBluetooth(source).catch(()=>{});
+    },30000);
+    record('Connected · '+source.name+' (Bluetooth LE)');
+    combine();tab('devices');
+  }finally{
+    if(!sources.has(id))closeBluetooth(source);
+  }
+}
+
+window.addEventListener('pagehide',()=>{
+  for(const source of sources.values())if(source.device)closeBluetooth(source);
+});

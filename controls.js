@@ -1,6 +1,7 @@
 /* UI controls use the entity capabilities advertised by the connected HA server.
    Only explicit interactions issue commands. No service runs during refresh. */
 Object.assign(paths, {
+  bluetooth:'M5 5l14 14-7 4V1l7 5L5 19',
   light:'M9 18v-1c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9v1zm1 4h4',
   switch:'M12 2v10M6 5a9 9 0 1 0 12 0',
   climate:'M14 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0M11 16v2m7-12h3m-3 4h2',
