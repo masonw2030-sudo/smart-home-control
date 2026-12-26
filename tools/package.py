@@ -15,7 +15,13 @@ FILES = (
     "index.html", "login.html", "mark.svg", "layers.svg", "style.css", "studio.css",
     "account.js", "login.js", "app.js", "model.js", "studio.js", "controls.js",
     "devices.js", "bluetooth.js", "surfaces.js", "server.py", "bridges.py", "check_connection.py",
-    "smart_home.py", "docs/login.webp", "docs/levels.webp", "docs/plan.webp",
+    "smart_home.py",
+    "docs/activity.webp", "docs/connections.webp", "docs/devices.webp",
+    "docs/history.webp", "docs/inspect.webp", "docs/levels.webp",
+    "docs/list.webp", "docs/login.webp", "docs/materials.webp",
+    "docs/mobile-connections.webp", "docs/mobile-login.webp", "docs/pair.webp",
+    "docs/plan.webp", "docs/preferences.webp", "docs/security.webp",
+    "docs/sources.webp",
 )
 
 
@@ -59,6 +65,10 @@ def populate(folder, assets):
 
 
 def assemble(out,assets):
+    guide=(ROOT/"README.md").read_text(encoding="utf-8")
+    linked=set(re.findall(r"docs/[a-z0-9-]+\.webp",guide))
+    if not linked or linked!={f for f in FILES if f.endswith('.webp')}:
+        raise ValueError("The offline screenshot list and guide do not match.")
     out.mkdir(parents=True,exist_ok=True)
     name='Forma-Full' if assets else 'Forma-Core'
     with tempfile.TemporaryDirectory() as tmp:

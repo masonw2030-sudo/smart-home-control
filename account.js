@@ -96,11 +96,28 @@ function endSession() {
   document.querySelector('dialog[open]')?.close();
   document.querySelectorAll('body > :not(dialog)').forEach(el => el.hidden = true);
   const locked = document.createElement('dialog');
-  locked.innerHTML = '<h1>Session ended</h1><p>Your latest edits may not have been saved. Export the layout before returning to sign-in.</p>';
+  locked.innerHTML = '<h1>Session ended</h1><p>This tab has unsaved edits. Sign in to the original profile in a new tab, then return here to download your layout.</p>';
+  const message=node('p','');
+  message.setAttribute('role','alert');
+  const recover=button('Download layout',async()=>{
+    recover.disabled=true;
+    try{
+      const current=await api('home');
+      if(current.owner!==profile.owner||!current.owner){
+        message.textContent='Sign in to the original profile first.';
+        return;
+      }
+      exportLayout();
+      message.textContent='Layout downloaded. You can close this tab.';
+    }catch{message.textContent='Sign in to the original profile and try again.'}
+    finally{recover.disabled=false}
+  },'outlined');
   locked.oncancel = e => e.preventDefault();
-  locked.append(button('Download layout', exportLayout, 'outlined'), button('Return to sign-in', () => {
-    dirty = false; saving = null; location.replace('/');
-  },'primary'));
+  locked.append(button('Open sign-in',()=>window.open('/','_blank','noopener'),'primary'),recover,message,
+    button('Discard unsaved changes',()=>{
+      if(!confirm('Discard the unsaved changes in this tab?'))return;
+      dirty=false;saving=null;location.replace('/');
+    },'danger'));
   document.body.append(locked);
   locked.showModal();
 }
@@ -112,7 +129,9 @@ async function checkSession() {
     const remote = await api('session');
     if (current === profile.session && remote.session !== current) endSession();
   } catch (err) {
-    if (err.status === 401 && current === profile.session) endSession();
+    const expired=Date.now()>=profile.expires*1000 ||
+      (profile.idle && Date.now()-lastInteraction>=profile.idle*60000);
+    if ((err.status === 401 || expired) && current === profile.session) endSession();
   }
 }
 
@@ -171,9 +190,11 @@ function securityDialog() {
     new Date(profile.expires*1000).toLocaleString();
   $('idle').value=profile.idle;
 }
-let lastActive=0;
+let lastActive=0, lastInteraction=Date.now();
 function markActive(e) {
-  if(ended || !e.isTrusted || Date.now()-lastActive<15000)return;
+  if(ended || !e.isTrusted)return;
+  lastInteraction=Date.now();
+  if(Date.now()-lastActive<15000)return;
   lastActive=Date.now();
   api('active',{}).catch(err=>{if(err.status===401)checkSession()});
 }

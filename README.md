@@ -1,19 +1,90 @@
-# Forma · Smart home control
+# Forma
 
-Connect a smart home hub or individual LAN devices, find the controls you use most and organise them by room. Forma starts empty. It runs on your computer, opens in your browser and never scans your network.
+[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) · [All editions and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
-| Edition | What's included |
+Connect a light, a sensor or a whole home hub. Check the readings, switch on the lights and organise devices by room. Forma runs on your computer and opens in your browser. Local accounts work offline. There is no Forma subscription, cloud account or separate server to run.
+
+![Forma's Devices screen showing a light, a relay, energy readings and Bluetooth sensors](docs/devices.webp)
+
+*Screenshots come from the running app. The automated tests supplied the example devices, readings and floor plans. Your home starts empty.*
+
+## Get started
+
+| Download | Launch |
 | --- | --- |
-| **Core** | All connections, local accounts, recovery history, security settings, live activity, 3D planner and built-in finishes |
-| **Full** | Core plus 38 offline surface materials with colour, normal and roughness maps, approximately 1 GB extracted |
+| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on macOS 26 ARM64. |
+| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
+| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
+| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
 
-[Download builds](https://github.com/masonw2030-sudo/smart-home-control/releases) · [Source code](https://github.com/masonw2030-sudo/smart-home-control) · [Test results](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/checks.yml)
+The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
-Choose Core for device control alone. Both editions use the same local database. Download the ZIP for one edition and extract it before launching. If you are working from a checkout, it already contains the Core application.
+1. Choose **Create account** and a unique password of at least 12 characters. The app stores this profile on your computer.
+2. In **Devices**, choose an integration. Start in **Monitor only** to check the readings. To send commands, reconnect and clear that checkbox after checking which equipment you are controlling.
+3. Star frequently used devices. Press **⌘K** or **Ctrl+K** to search connected devices. Use the list button for a denser view. Open **Details** to see a device identifier.
+4. Select the coloured connection indicator to review or disconnect sources. Click your profile initial to change the inactivity setting, change a local password, sign out or quit the desktop app.
 
-![Forma sign-in screen with the architectural illustration](docs/login.webp)
+Both desktop builds use a private loopback address. Closing all app tabs lets the companion exit after about five minutes. **Quit Forma** ends all sessions in that running copy immediately. The browser must run on the same computer. Do not forward the port.
 
-## Start on your Mac, Raspberry Pi or PC
+## Take a look
+
+![Choose from eight connection options with monitoring enabled by default](docs/connections.webp)
+
+| Find a device | Check changes |
+| --- | --- |
+| ![Compact list view with power and brightness controls](docs/list.webp) | ![Activity timeline showing test readings and connection changes](docs/activity.webp) |
+| **Choose access** | **Manage connections** |
+| ![Read-only WLED connection with an optional saved address](docs/pair.webp) | ![Connected sources showing transport and permissions](docs/sources.webp) |
+| **Local account** | **Automatic sign-out** |
+| ![Sign in to a profile on this computer](docs/login.webp) | ![Security settings with a five-minute inactivity policy](docs/security.webp) |
+
+<details>
+<summary>Small-screen layouts</summary>
+
+The interface adapts to narrow browser windows. These are phone-size browser tests. The desktop companion stays private to the computer running it.
+
+<p>
+  <img src="docs/mobile-login.webp" width="310" alt="Narrow local sign-in screen">
+  <img src="docs/mobile-connections.webp" width="310" alt="Narrow integration picker">
+</p>
+</details>
+
+## Connect a home
+
+Start with **Devices** or **Connect home**. Choose an integration. The initial connection reads states only. **Monitor only** is selected by default. Leave it selected to disable commands for this source. For direct LAN integrations the server also rejects commands in this mode. For Home Assistant the restriction applies in Forma's interface. Use the least-privileged Home Assistant account available.
+
+| Local integration | What Forma can read and control |
+| --- | --- |
+| [Home Assistant](https://developers.home-assistant.io/docs/api/websocket/) | All visible entities. Controls for compatible lights, switches, fans, input booleans, humidifiers, scenes, thermostat targets, media playback and volume. Other entities are read-only. |
+| [WLED](https://kno.wled.ge/interfaces/json-api/) | Global power and brightness, main segment colour when supported |
+| [Shelly Gen 2+](https://shelly-api-docs.shelly.cloud/gen2/) | Switches, light outputs, dimming, selected power, voltage, current, temperature, humidity and illuminance readings |
+| [ESPHome web API](https://esphome.io/web-api/) | Choose one switch, light, sensor or binary sensor per connection by exact component name. Supports basic light brightness. |
+| [Tasmota](https://tasmota.github.io/docs/Commands/) | Individual relay outputs reported as POWER or POWER1, POWER2 and so on in Status 11 |
+| [openHAB](https://www.openhab.org/docs/configuration/restdocs.html) | Switch and dimmer commands plus selected number, colour, contact, player, date/time and shutter readings |
+
+These clients use local APIs and require no paid Forma subscription. Hardware, hubs and manufacturer services are separate. Some firmware, access policies or device classes are unsupported. Do not switch a relay until you know what equipment it operates.
+
+### Bluetooth LE
+
+Use **Devices → Bluetooth LE → Choose sensor** in a browser with Web Bluetooth. The browser asks which device you want to share. Forma requests only the Battery and Environmental Sensing services, reads supported values every 30 seconds while visible and never writes to the sensor. The Bluetooth identifier stays in the browser. A digest can be saved with favourites or room assignments. Browser permissions may persist until revoked in site settings.
+
+If the option is unavailable, try Chrome on a supported computer. Many products use proprietary services. Those may be available via a supported hub.
+
+### Direct LAN connections
+
+- Enter a **single private IPv4 address** such as the address shown for your device in your router. Only 10.x, 172.16–31.x and 192.168.x addresses ending in 1–254 are accepted. No DNS names, port overrides, redirects, automatic discovery or arbitrary device paths.
+- Direct devices use HTTP port 80 or HTTPS port 443. openHAB uses 8080 or 8443. HTTPS verifies the certificate against the IP. An optional openHAB API token is accepted only over verified HTTPS. Direct connections to other devices require an already accessible API. Keep authentication enabled and use an authenticated hub integration if necessary.
+- **Remember address on this profile** stores the name, address, protocol and component selection locally, only after a successful connection. Saved shortcuts require review. They never contain tokens or control permissions. Use **Forget** to remove one.
+- Up to 16 direct connections per local session. Visible tabs refresh these every 15 seconds. Inactive direct links expire on the server after 30 minutes. The connections panel lists each source, transport and control mode. Disconnect when finished.
+- HTTP traffic is unencrypted. Prefer HTTPS. Never forward a device or Forma port to the internet. Do not use an untrusted network.
+
+### Home Assistant
+
+Use your trusted server URL and a long-lived access token from your Home Assistant profile. Prefer HTTPS. HTTP exposes your token on the network. The browser connects directly over WebSocket, subscribes to live state changes and clears the token field. Forma never writes it to the profile. Reloading requires reconnecting. Pair [Bluetooth devices](https://www.home-assistant.io/integrations/bluetooth/) and other [integrations](https://www.home-assistant.io/integrations/) in Home Assistant first. This is also useful for devices without standard Web Bluetooth readings.
+
+Use the device filters to search by source, room, type, name, entity ID or favourites. Assign several entities at once with **Assign devices** in the selected room. Devices retain their existing configuration on the hub. Assigned lighting turns the room gold when any of its lights reports on. Up to four controls appear in the planner, prioritising favourites. The **Activity** tab holds the last 150 events in memory. A command acknowledgement is not physical verification. Check device feedback before retrying. The app never resends commands automatically.
+
+## Portable setup and account details
 
 Install [Python 3.11 or newer](https://www.python.org/downloads/) with scrypt support. On macOS run **Start.command**. On Windows with the Python launcher use **Start.cmd**. Alternatively, open a terminal in the extracted folder and run
 
@@ -23,17 +94,18 @@ python3 server.py --open
 
 Open [localhost:8050](http://localhost:8050) on that computer. Choose **Create account** and use a unique username and password of at least 12 characters. Keep Terminal running. Press Ctrl+C to stop the server. If port 8050 is busy, add `--port 8051` to the command and use the displayed address.
 
-Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions last up to 12 hours and expire when the server restarts. Open your profile initial to change a local password, choose **Security & sign-in** for a 5, 15, 30 or 60 minute inactivity limit, or sign out before sharing your computer. Password changes end the other sessions. Automatic sign-out applies on the server, and an open dashboard checks the session every 15 seconds. There is no email password reset.
+Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions sign out after 15 minutes of inactivity by default and always expire within 12 hours or on restart. Open your profile initial to change a local password, choose **Security & sign-in** for a 5, 15, 30 or 60 minute inactivity limit, or sign out before sharing your computer. Password changes end the other sessions. Automatic sign-out applies on the server, and an open dashboard checks the session every 15 seconds. There is no email password reset.
 
 **Layout history** holds up to 15 previous versions on this computer. Changes to device preferences alone do not consume a version. Restoring a plan is undoable. Importing a backup changes the layout only. Stale saves from other tabs are rejected. If you see a save conflict, download your current layout before reloading.
 
-**Planner without accounts** — open index.html directly with the other files beside it. This separate file mode uses browser storage. It supports Home Assistant, built-in finishes and JSON layout transfer. Direct LAN connections, account security and the offline scan library need the local server.
+**Planner without accounts** — open index.html directly with the other files beside it. This separate file mode uses browser storage. It supports Home Assistant, Web Bluetooth where available, built-in finishes and JSON layout transfer. Direct LAN connections, account security and the offline scan library need the local server.
 
 ### Optional Google sign-in
 
 1. Follow [Google's setup guide](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Configure the audience and branding, add any required test users and create a Web application OAuth client.
 2. Add both `http://localhost` and `http://localhost:8050` as authorised JavaScript origins. No client secret is used.
-3. Stop Forma and restart from the project folder using the public client ID from Google.
+3. For the desktop app, quit Forma and save the client ID as plain text in `~/.forma/google-client-id.txt` in your home directory. Open Forma again. If the default port is busy the desktop app uses another port and disables Google for that launch.
+4. For the portable edition, stop Forma and restart from the project folder using the public client ID from Google.
 
 ```sh
 python3 -m venv .venv
@@ -49,7 +121,7 @@ Visit [localhost:8050](http://localhost:8050) and sign out if needed. The Google
 
 ![Example of the 3D planner with two storeys drawn during the automated test](docs/levels.webp)
 
-The screenshot shows a test layout. Your first plan opens empty.
+Select **Floor plan** to start your own layout.
 
 1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles default to a 50 cm snap and may share edges. Manual dimensions accept 10 cm steps with a minimum room width and depth of 50 cm.
 2. Use **Move** to drag a room. The pencil edits its size, position, name, custom colour and finish. Choose plain flooring, boards or tiles. Undo and redo cover the last 60 layout edits in this session. Use ⌘Z or Ctrl+Z to undo, add Shift to redo, or press Escape to cancel a drag.
@@ -61,7 +133,11 @@ The screenshot shows a test layout. Your first plan opens empty.
 
 ![Room finishes and custom colours in the planner](docs/plan.webp)
 
-Use the sliders icon in the header to open **Personalise**. Rename your home, pick one of six accent colours and customise how your plan appears. Changes are saved with the layout and included in JSON backups.
+| Workspace options | Restore a previous version |
+| --- | --- |
+| ![Name, opening screen, accent colours, walls and snapping](docs/preferences.webp) | ![Restoring a saved plan from layout history](docs/history.webp) |
+
+Use the sliders icon in the header to open **Personalise**. Choose whether the app starts on Devices or Floor plan. This preference and card or list view are saved separately from the plan. Rename your home, pick one of six accent colours and customise how your plan appears. Changes are saved with the layout and included in JSON backups.
 
 | Setting | Choices |
 | --- | --- |
@@ -72,34 +148,6 @@ Use the sliders icon in the header to open **Personalise**. Rename your home, pi
 
 The separation setting helps you inspect stacked rooms without changing ceiling measurements. Grid visibility and snapping are independent.
 
-## Connect a home
-
-Start with **Devices** or **Connect home**. Choose an integration. The initial connection reads states only. Enable **Monitor only** before connecting to hide and disable commands for this source. For direct LAN integrations the server also rejects commands in this mode. For Home Assistant the restriction applies in Forma's interface. Use the least-privileged Home Assistant account available.
-
-| Local integration | What Forma can read and control |
-| --- | --- |
-| [Home Assistant](https://developers.home-assistant.io/docs/api/websocket/) | All visible entities. Controls for compatible lights, switches, fans, input booleans, humidifiers, scenes, thermostat targets, media playback and volume. Other entities are read-only. |
-| [WLED](https://kno.wled.ge/interfaces/json-api/) | Global power and brightness, main segment colour when supported |
-| [Shelly Gen 2+](https://shelly-api-docs.shelly.cloud/gen2/) | Switches, light outputs, dimming, selected power, voltage, current, temperature, humidity and illuminance readings |
-| [ESPHome web API](https://esphome.io/web-api/) | Choose one switch, light, sensor or binary sensor per connection by exact component name. Supports basic light brightness. |
-| [Tasmota](https://tasmota.github.io/docs/Commands/) | Individual relay outputs reported as POWER or POWER1, POWER2 and so on in Status 11 |
-| [openHAB](https://www.openhab.org/docs/configuration/restdocs.html) | Switch and dimmer commands plus selected number, colour, contact, player, date/time and shutter readings |
-
-These clients use local APIs and require no paid Forma subscription. Hardware, hubs and manufacturer services are separate. Some firmware, access policies or device classes are unsupported. Do not switch a relay until you know what equipment it operates.
-
-### Direct connections
-
-- Enter a **single private IPv4 address** such as the address shown for your device in your router. Only 10.x, 172.16–31.x and 192.168.x addresses ending in 1–254 are accepted. No DNS names, port overrides, redirects, automatic discovery or arbitrary device paths.
-- Direct devices use HTTP port 80 or HTTPS port 443. openHAB uses 8080 or 8443. HTTPS verifies the certificate against the IP. An optional openHAB API token is accepted only over verified HTTPS. Direct connections to other devices require an already accessible API. Keep authentication enabled and use an authenticated hub integration if necessary.
-- Up to 16 direct connections per local session. Visible tabs refresh these every 15 seconds. Inactive direct links expire on the server after 30 minutes. The connections panel lists each source, transport and control mode. Disconnect when finished.
-- HTTP traffic is unencrypted. Prefer HTTPS. Never forward a device or Forma port to the internet. Do not use an untrusted network.
-
-### Home Assistant
-
-Use your trusted server URL and a long-lived access token from your Home Assistant profile. Prefer HTTPS. HTTP exposes your token on the network. The browser connects directly over WebSocket, subscribes to live state changes and clears the token field. Forma never writes it to the profile. Reloading requires reconnecting. Pair [Bluetooth devices](https://www.home-assistant.io/integrations/bluetooth/) and other [integrations](https://www.home-assistant.io/integrations/) in Home Assistant first. Forma does not pair radios directly.
-
-Use the device filters to search by source, room, type, name, entity ID or favourites. Assign several entities at once with **Assign devices** in the selected room. Devices retain their existing configuration on the hub. Assigned lighting turns the room gold when any of its lights reports on. Up to four controls appear in the planner, prioritising favourites. The **Activity** tab holds the last 150 events in memory. A command acknowledgement is not physical verification. Check device feedback before retrying. The app never resends commands automatically.
-
 ## Storage and privacy
 
 - Forma listens on 127.0.0.1 and validates the localhost host and POST origin. The account server is for one trusted computer. Anyone using this computer can register a local profile. It is not a shared internet service or a network firewall.
@@ -109,6 +157,12 @@ Use the device filters to search by source, room, type, name, entity ID or favou
 
 ## Full library
 
+To use the library with an installed desktop build, extract **Forma-Full.zip**, quit the app and move the included `materials` folder into the `.forma` folder in your home directory. On a Mac use Finder **Go → Go to Folder** and enter `~/.forma`. On Windows enter `%USERPROFILE%\.forma` in Explorer. Reopen Forma. The portable Full build can read its own materials in place.
+
+| Browse the library | Inspect a material |
+| --- | --- |
+| ![Choosing a surface for a room](docs/materials.webp) | ![Adjusting light and zoom for a plywood surface](docs/inspect.webp) |
+
 In **Add room** or **Edit room**, choose **Browse surface library**. Filter or search the 38 CC0 materials from [Poly Haven](https://polyhaven.com/license). Tap a tile to assign it. **Inspect surface** loads that material’s three full maps. Adjust light direction and magnification to inspect the surface. The planner uses small previews. Your layout stores material IDs, so Core can still open a Full plan with plain fallback colours.
 
 The scans remain CC0. See `materials/CREDITS.txt` in Full for the artists and sources. From a source checkout, use `python3 tools/materials.py` to download the locked library once, then `python3 tools/package.py --assets materials` to build both ZIPs under `dist/`. Building thumbnails requires ImageMagick. Core alone builds with `python3 tools/package.py`. No image tools are required to run a packaged edition.
@@ -116,7 +170,7 @@ The scans remain CC0. See `materials/CREDITS.txt` in Full for the artists and so
 ## Troubleshooting
 
 - **Cannot open the page** — keep the server running, use localhost on the same computer and make sure no other app is using port 8050.
-- **Unsaved changes** — retry after restarting the connection. If another tab saved a newer version or the session expired, export your layout before reloading. Reimport it only if you want to replace the newer layout.
+- **Unsaved changes** — retry after restarting the connection. If another tab saved a newer version, export your layout before reloading. An expired session requires signing back in to the original account before recovering an unsaved layout. Reimport it only if you want to replace the newer layout.
 - **Google button missing** — check that you started the server in the shell where you set GOOGLE_CLIENT_ID. The local password form works independently.
 - **No devices** — check the selected API, device address and any credentials. Clear search and room filters. The activity tab shows connection errors.
 
@@ -132,6 +186,8 @@ Run `python3 -m unittest test_server test_bridges` to check account isolation, s
 - `model.js` projects 3D wall and floor geometry onto Canvas and maps pointer positions back to the active floor.
 - `devices.js` uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) for authentication, snapshots, state events and service calls.
 - The original Python utilities use the HA_URL and HA_TOKEN environment variables. Run `python3 check_connection.py` for a read-only check or `python3 smart_home.py list` to list lights and switches.
+
+The [browser and account checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/checks.yml) include a 2,002-entity Home Assistant fixture, LAN and Bluetooth test doubles, session expiry and an isolated temporary database. [Desktop checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/desktop.yml) extract each application, run its executable, create an isolated account and verify its UI files. The [package tests](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/package.yml) load each edition, open a material and verify image requests and archives. Physical devices and live Google authentication require testing with the relevant equipment and credentials.
 
 Run the browser smoke test in a virtual environment with Python 3.11 or later. It uses a temporary Chromium or WebKit profile and a loopback WebSocket fixture. No home credentials are required.
 

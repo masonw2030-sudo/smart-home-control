@@ -18,6 +18,7 @@ def check_build():
     import google.oauth2.id_token
     import google.auth.transport.requests
     with tempfile.TemporaryDirectory() as directory, server.create_server(Path(directory), 0) as app:
+        app.desktop = True
         Thread(target=app.serve_forever, daemon=True).start()
         try:
             port = app.server_port
@@ -33,6 +34,13 @@ def check_build():
                          {"Origin":f"http://localhost:{port}","Content-Type":"application/json"})
             response = conn.getresponse()
             assert response.status == 200 and json.loads(response.read())["session"]
+            cookie = response.getheader("Set-Cookie").split(";")[0]
+            conn.request("GET", "/api/home", headers={"Cookie": cookie})
+            profile = json.loads(conn.getresponse().read())
+            assert profile["desktop"] and profile["owner"]=="local:app-check"
+            conn.request("POST", "/api/quit", json.dumps({"session":profile["session"]}),
+                         {"Origin":f"http://localhost:{port}","Cookie":cookie,"Content-Type":"application/json"})
+            assert conn.getresponse().status == 200 and app.quitting
             conn.close()
         finally:
             app.shutdown()

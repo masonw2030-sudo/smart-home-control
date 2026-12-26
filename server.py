@@ -214,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
                     return {"session": tag, "expires": expiry}
                 name, data, version = s.db.execute(
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
-                return dict(name=name, data=json.loads(data), version=version, session=tag,
+                return dict(owner=user, name=name, data=json.loads(data), version=version, session=tag,
                             provider=user.split(":")[0], expires=expiry,
                             idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials),desktop=s.desktop)
         filename = self.path[1:]

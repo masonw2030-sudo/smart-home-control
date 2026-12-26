@@ -115,6 +115,33 @@ class ProfileTests(unittest.TestCase):
         with patch.object(server.time, "time", return_value=10**10):
             self.call("/api/home", expected=401)
 
+    def test_desktop_exit_and_initial_policy(self):
+        self.call("/api/register", self.user)
+        state = self.call("/api/home")
+        self.assertFalse(state["desktop"])
+        self.assertEqual(state["idle"], 15)
+        self.assertEqual(state["owner"], "local:alex")
+        self.call("/api/quit", state, 404)
+        self.server.desktop = True
+        self.call("/api/quit", {}, 401)
+        self.assertFalse(self.server.quitting)
+        self.call("/api/quit", state)
+        self.assertTrue(self.server.quitting)
+        self.assertFalse(self.server.sessions)
+        self.call("/api/home", expected=401)
+
+    def test_offline_library_in_profile_folder(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(server, "ROOT", Path(tmp)/"bundle"):
+            folder = Path(tmp)/"materials"
+            folder.mkdir()
+            sample = dict(id="oak", color="a"*32+".jpg", normal="b"*32+".jpg", rough="c"*32+".jpg")
+            (folder/"catalog.json").write_text(json.dumps([sample]))
+            with server.create_server(Path(tmp),0) as app:
+                self.assertEqual(app.materials,[sample])
+                self.assertIn("oak.jpg",app.images)
+                self.assertEqual(app.material_root,folder)
+                app.db.close()
+
     @patch.object(server, "CLIENT", "test")
     @patch.object(server, "google_identity")
     def test_google_boundary(self, verify):
