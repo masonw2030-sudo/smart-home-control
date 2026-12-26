@@ -1,76 +1,413 @@
 <!doctype html>
-  <html lang="en">
-  <head>
+<html lang="en">
+<head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:,">
   <title>Smart Home Control</title>
-<style>
-* { box-sizing: border-box; }
-body { margin: 0; background: #eee9e1; color: #171717; font-family: system-ui, sans-serif; }
-main { max-width: 1050px; margin: auto; padding: 24px; }
-header { background: #e52b24; color: white; border: 4px solid #171717; border-radius: 28px; padding: clamp(24px, 5vw, 56px); box-shadow: 8px 8px 0 #171717; }
-  h1 { font-size: clamp(3rem, 9vw, 6rem); line-height: .88; letter-spacing: -.06em; margin: 24px 0; text-transform: uppercase; }
-.eyebrow { font-weight: 800; letter-spacing: .15em; font-size: .8rem; }
-.panel { background: white; border: 3px solid #171717; border-radius: 24px; padding: 24px; margin-top: 28px; }
-.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
-label { flex: 1 1 230px; display: grid; gap: 8px; font-weight: 700; }
-input { width: 100%; border: 2px solid #171717; border-radius: 12px; padding: 13px; font: inherit; }
-button { border: 2px solid #171717; border-radius: 12px; background: #171717; color: white; padding: 13px 18px; font: inherit; font-weight: 800; cursor: pointer; }
-button:hover { background: #e52b24; } button:disabled { opacity: .45; cursor: not-allowed; }
-  button:focus-visible, input:focus-visible { outline: 3px solid #e52b24; outline-offset: 3px; }
-.heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-.card { background: #f3f0e9; border: 2px solid #171717; border-radius: 18px; padding: 18px; }
-.card h3 { overflow-wrap: anywhere; margin: 0 0 8px; } .card button { width: 100%; margin-top: 12px; }
-#status { font-weight: 700; } .hint { color: #555; font-size: .9rem; }
-</style>
-  </head>
-  <body>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #eee9e1; color: #171717; font-family: system-ui, sans-serif; }
+    main { max-width: 1050px; margin: auto; padding: 24px; }
+    header { background: #e52b24; color: white; border: 4px solid #171717; border-radius: 28px; padding: clamp(24px, 5vw, 56px); box-shadow: 8px 8px 0 #171717; }
+    h1 { font-size: clamp(3rem, 9vw, 6rem); line-height: .88; letter-spacing: -.06em; margin: 24px 0; text-transform: uppercase; }
+    .eyebrow { font-weight: 800; letter-spacing: .15em; font-size: .8rem; }
+    .panel { background: white; border: 3px solid #171717; border-radius: 24px; padding: 24px; margin-top: 28px; }
+    .row, .heading { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+    .heading { justify-content: space-between; align-items: center; }
+    label { flex: 1 1 230px; display: grid; gap: 8px; font-weight: 700; }
+    input, select { width: 100%; border: 2px solid #171717; border-radius: 12px; padding: 13px; font: inherit; }
+    button { border: 2px solid #171717; border-radius: 12px; background: #171717; color: white; padding: 13px 18px; font: inherit; font-weight: 800; cursor: pointer; }
+    button:hover:not(:disabled) { background: #e52b24; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #e52b24; outline-offset: 3px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 18px; }
+    .card { background: #f3f0e9; border: 2px solid #171717; border-radius: 18px; padding: 18px; }
+    .card h3 { overflow-wrap: anywhere; margin: 0 0 8px; }
+    .card button { width: 100%; margin-top: 12px; }
+    .device-id, .hint { color: #555; font-size: .9rem; overflow-wrap: anywhere; }
+    #status { font-weight: 700; }
+    #count { font-weight: 700; }
+    .connect-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .consent { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; }
+    .consent input { width: auto; margin-top: 5px; }
+    .filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; }
+    @media (max-width: 560px) { main { padding: 14px; } .panel { padding: 18px; } }
+  </style>
+</head>
+<body>
   <main>
-  <header><div class="eyebrow">SMART HOME / 01</div><h1>Your home.<br>Your rules.</h1><p>A little control, right where you need it.</p></header>
-  <section class="panel"><h2>Connect to Home Assistant</h2>
-  <div class="row"><label>Home Assistant URL<input id="url" placeholder="http://homeassistant.local:8123" type="url"></label><label>Long-lived access token<input id="token" type="password" autocomplete="off"></label><button id="connect">Connect</button></div>
-  <p id="status" role="status">Not connected</p><p class="hint">Your token stays in this page's memory and is not saved. Use a trusted connection.</p></section>
-  <section class="panel"><div class="heading"><h2>Lights &amp; switches</h2><button id="refresh" disabled>Refresh</button></div><div id="devices" class="grid"><p>Connect to see your devices.</p></div></section>
+    <header>
+      <div class="eyebrow">SMART HOME / 01</div>
+      <h1>Your home.<br>Your rules.</h1>
+      <p>Control the lights and switches configured in your Home Assistant.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="connect-title">
+      <h2 id="connect-title">Connect to Home Assistant</h2>
+      <form id="connection-form">
+        <div class="row">
+          <label for="url">Home Assistant IP address or URL
+            <input id="url" type="text" inputmode="url" autocomplete="url" placeholder="192.168.1.50 or http://homeassistant.local:8123" required>
+          </label>
+          <label for="token">Long-lived access token
+            <input id="token" type="password" autocomplete="off" required>
+          </label>
+          <div class="connect-actions">
+            <button id="connect" type="submit">Connect</button>
+            <button id="disconnect" type="button" disabled>Disconnect</button>
+          </div>
+        </div>
+        <label class="consent" for="insecure-ack">
+          <input id="insecure-ack" type="checkbox">
+          <span>I understand HTTP sends my access token unencrypted. I will only use it on a trusted private network; HTTPS is preferred.</span>
+        </label>
+      </form>
+      <p id="status" role="status" aria-live="polite">Not connected</p>
+      <p class="hint">The token is used only in this page's memory and is not saved. HTTP does not encrypt it; use HTTPS or a trusted private network. Revoke the token in Home Assistant when it is no longer needed.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="devices-title">
+      <div class="heading">
+        <h2 id="devices-title">Lights &amp; switches</h2>
+        <span id="count" aria-live="polite">0 devices</span>
+      </div>
+      <div class="filter-row">
+        <label for="search">Search devices
+          <input id="search" type="search" placeholder="Name or entity ID" disabled>
+        </label>
+        <label for="domain">Show
+          <select id="domain" disabled>
+            <option value="all">Lights and switches</option>
+            <option value="light">Lights</option>
+            <option value="switch">Switches</option>
+          </select>
+        </label>
+        <button id="refresh" type="button" disabled>Refresh</button>
+      </div>
+      <div id="devices" class="grid" aria-live="polite"><p>Connect to Home Assistant to load your devices.</p></div>
+    </section>
   </main>
   <script>
-
     const el = id => document.getElementById(id);
-    const urlInput = el("url"), tokenInput = el("token"), status = el("status"), devices = el("devices"), refresh = el("refresh");
-    let socket = null, nextId = 0;
+    const form = el("connection-form");
+    const urlInput = el("url");
+    const tokenInput = el("token");
+    const insecureAck = el("insecure-ack");
+    const status = el("status");
+    const devices = el("devices");
+    const count = el("count");
+    const refresh = el("refresh");
+    const search = el("search");
+    const domainFilter = el("domain");
+    const disconnectButton = el("disconnect");
+    let connection = null;
+    let nextId = 0;
+    let states = [];
     const pending = new Map();
-    function message(text) { status.textContent = text; }
-    function send(type, extra = {}) { return new Promise((resolve, reject) => { if (!socket || socket.readyState !== WebSocket.OPEN) { reject(new Error("Not connected")); return; } const id = ++nextId; pending.set(id, {resolve, reject}); socket.send(JSON.stringify({id, type, ...extra})); }); }
-    async function load() { try { render(await send("get_states")); } catch (err) { message(err.message); } }
-    function render(states) {
+    const pendingServices = new Map();
+    const REQUEST_TIMEOUT_MS = 15000;
+
+    function message(text) {
+      status.textContent = text;
+    }
+
+    function settlePending(error) {
+      for (const job of pending.values()) {
+        window.clearTimeout(job.timer);
+        job.reject(error);
+      }
+      pending.clear();
+    }
+
+    function setConnected(connected) {
+      refresh.disabled = !connected;
+      search.disabled = !connected;
+      domainFilter.disabled = !connected;
+      disconnectButton.disabled = !connected;
+    }
+
+    function send(type, extra = {}) {
+      return new Promise((resolve, reject) => {
+        const activeSocket = connection?.socket;
+        if (!activeSocket || activeSocket.readyState !== WebSocket.OPEN) {
+          reject(new Error("Not connected"));
+          return;
+        }
+        const id = ++nextId;
+        const timer = window.setTimeout(() => {
+          pending.delete(id);
+          reject(new Error("Home Assistant request timed out. Check the connection and try again."));
+        }, REQUEST_TIMEOUT_MS);
+        pending.set(id, { resolve, reject, timer });
+        try {
+          activeSocket.send(JSON.stringify({ id, type, ...extra }));
+        } catch {
+          window.clearTimeout(timer);
+          pending.delete(id);
+          reject(new Error("Could not send a request to Home Assistant."));
+        }
+      });
+    }
+
+    function render() {
       devices.replaceChildren();
-      const list = states.filter(item => /^(light|switch)\./.test(item.entity_id));
-      if (!list.length) { devices.textContent = "No lights or switches found."; return; }
-      for (const item of list) {
-        const card = document.createElement("article"), title = document.createElement("h3"), state = document.createElement("p"), button = document.createElement("button");
-        card.className = "card"; title.textContent = item.attributes.friendly_name || item.entity_id; state.textContent = `${item.entity_id} · ${item.state}`;
-        const isOn = item.state === "on"; button.textContent = isOn ? "Turn off" : "Turn on"; button.disabled = !["on", "off"].includes(item.state);
-        button.onclick = async () => { button.disabled = true; try { await send("call_service", {domain: item.entity_id.split(".")[0], service: isOn ? "turn_off" : "turn_on", service_data: {entity_id: item.entity_id}}); await load(); } catch (err) { message(err.message); button.disabled = false; } };
-        card.append(title, state, button); devices.append(card);
+      const query = search.value.trim().toLocaleLowerCase();
+      const selectedDomain = domainFilter.value;
+      const visible = states
+        .filter(item => selectedDomain === "all" || item.entity_id.startsWith(selectedDomain + "."))
+        .filter(item => `${item.entity_id} ${item.attributes?.friendly_name || ""}`.toLocaleLowerCase().includes(query))
+        .sort((a, b) => (a.attributes?.friendly_name || a.entity_id).localeCompare(b.attributes?.friendly_name || b.entity_id));
+      count.textContent = `${visible.length} ${visible.length === 1 ? "device" : "devices"}`;
+
+      if (!visible.length) {
+        const empty = document.createElement("p");
+        empty.textContent = states.length ? "No devices match these filters." : "No lights or switches found in Home Assistant.";
+        devices.append(empty);
+        return;
+      }
+
+      for (const item of visible) {
+        const card = document.createElement("article");
+        const title = document.createElement("h3");
+        const entityId = document.createElement("p");
+        const state = document.createElement("p");
+        const button = document.createElement("button");
+        const isOn = item.state === "on";
+        card.className = "card";
+        title.textContent = item.attributes?.friendly_name || item.entity_id;
+        entityId.className = "device-id";
+        entityId.textContent = item.entity_id;
+        state.textContent = `State: ${item.state}`;
+        button.type = "button";
+        button.textContent = isOn ? "Turn off" : "Turn on";
+        button.disabled = !["on", "off"].includes(item.state) ||
+          !connection || connection.socket.readyState !== WebSocket.OPEN ||
+          pendingServices.get(connection)?.has(item.entity_id) === true;
+        button.addEventListener("click", async () => {
+          const requestConnection = connection;
+          let connectionPending = pendingServices.get(requestConnection);
+          if (!connectionPending) {
+            connectionPending = new Set();
+            pendingServices.set(requestConnection, connectionPending);
+          }
+          connectionPending.add(item.entity_id);
+          button.disabled = true;
+          try {
+            await send("call_service", {
+              domain: item.entity_id.split(".", 1)[0],
+              service: isOn ? "turn_off" : "turn_on",
+              service_data: { entity_id: item.entity_id }
+            });
+            if (connection === requestConnection) await loadStates(requestConnection);
+          } catch (error) {
+            if (connection === requestConnection) message(error.message);
+          } finally {
+            connectionPending.delete(item.entity_id);
+            if (!connectionPending.size &&
+                pendingServices.get(requestConnection) === connectionPending) {
+              pendingServices.delete(requestConnection);
+            }
+            if (connection === requestConnection) render();
+          }
+        });
+        card.append(title, entityId, state, button);
+        devices.append(card);
       }
     }
-    el("connect").onclick = () => {
-      const token = tokenInput.value.trim(); let target;
-      try { target = new URL(urlInput.value.trim()); if (!["http:", "https:"].includes(target.protocol)) throw new Error(); target.protocol = target.protocol === "https:" ? "wss:" : "ws:"; target.pathname = target.pathname.replace(/\/$/, "") + "/api/websocket"; target.search = ""; target.hash = ""; } catch { message("Enter a valid Home Assistant URL."); return; }
-      if (!token) { message("Enter an access token."); return; }
-      if (socket) socket.close(); pending.forEach(job => job.reject(new Error("Disconnected"))); pending.clear();
-      const ws = new WebSocket(target.toString()); socket = ws; let invalid = false; message("Connecting…");
-      ws.onmessage = event => {
-        let data; try { data = JSON.parse(event.data); } catch { return; }
-        if (data.type === "auth_required") ws.send(JSON.stringify({type: "auth", access_token: token}));
-        else if (data.type === "auth_ok") { tokenInput.value = ""; refresh.disabled = false; message("Connected"); load(); }
-        else if (data.type === "auth_invalid") { invalid = true; message("Authentication failed."); ws.close(); }
-        else if (data.type === "result") { const job = pending.get(data.id); if (!job) return; pending.delete(data.id); if (data.success) job.resolve(data.result); else job.reject(new Error(data.error?.message || "Request failed")); }
+
+    async function loadStates(requestConnection = connection) {
+      if (!requestConnection || connection !== requestConnection) return;
+      try {
+        const result = await send("get_states");
+        if (connection !== requestConnection) return;
+        if (!Array.isArray(result)) throw new Error("Home Assistant returned an unexpected device list.");
+        states = result.filter(item =>
+          item && typeof item.entity_id === "string" &&
+          /^(light|switch)\.[a-z0-9_]+$/.test(item.entity_id) &&
+          typeof item.state === "string"
+        );
+        render();
+        const connectionLabel = requestConnection.insecure
+          ? "Connected over unencrypted HTTP."
+          : "Connected.";
+        message(`${connectionLabel} Loaded ${states.length} lights and switches.`);
+      } catch (error) {
+        if (connection === requestConnection) message(error.message);
+      }
+    }
+
+    function clearDevices(text) {
+      states = [];
+      devices.replaceChildren();
+      const empty = document.createElement("p");
+      empty.textContent = text;
+      devices.append(empty);
+      count.textContent = "0 devices";
+    }
+
+    function disconnect() {
+      const previous = connection;
+      connection = null;
+      if (previous) {
+        previous.token = null;
+        previous.socket.close();
+      }
+      tokenInput.value = "";
+      setConnected(false);
+      settlePending(new Error("Disconnected"));
+      pendingServices.clear();
+      clearDevices("Connect to Home Assistant to load your devices.");
+      message("Disconnected");
+    }
+
+    function parseHomeAssistantUrl(value) {
+      const trimmed = value.trim();
+      if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(trimmed)) {
+        const parts = trimmed.split(".");
+        const octets = parts.map(Number);
+        if (octets.some((octet, index) => octet > 255 || String(octet) !== parts[index])) {
+          throw new Error("Invalid IPv4 address");
+        }
+        return new URL(`http://${trimmed}:8123`);
+      }
+      return new URL(trimmed);
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const enteredToken = tokenInput.value.trim();
+      let target;
+      try {
+        target = parseHomeAssistantUrl(urlInput.value);
+        if (!["http:", "https:"].includes(target.protocol) ||
+            !target.hostname || target.username || target.password ||
+            target.search || target.hash) {
+          throw new Error();
+        }
+      } catch {
+        message("Enter a bare IPv4 address or a valid HTTP(S) Home Assistant URL.");
+        return;
+      }
+      if (!enteredToken) {
+        message("Enter a Home Assistant access token.");
+        return;
+      }
+      if (window.location.protocol === "https:" && target.protocol === "http:") {
+        message("This page uses HTTPS, so the browser blocks insecure Home Assistant URLs. Use an HTTPS URL.");
+        return;
+      }
+      const insecure = target.protocol === "http:";
+      if (insecure && !insecureAck.checked) {
+        message("HTTP sends the access token unencrypted. Prefer HTTPS; to continue on a trusted private network, confirm the warning above.");
+        return;
+      }
+
+      disconnect();
+      clearDevices("Connecting to Home Assistant…");
+      tokenInput.value = "";
+      insecureAck.checked = false;
+      target.protocol = target.protocol === "https:" ? "wss:" : "ws:";
+      target.pathname = `${target.pathname.replace(/\/+$/, "")}/api/websocket`;
+      let nextSocket;
+      try {
+        nextSocket = new WebSocket(target.toString());
+      } catch {
+        message("Could not open the Home Assistant WebSocket. Check the URL and browser security settings.");
+        return;
+      }
+      const current = { socket: nextSocket, token: enteredToken, timeout: null, insecure };
+      connection = current;
+      let authenticationFailed = false;
+      message(insecure
+        ? "Warning: HTTP sends the access token unencrypted. Connecting…"
+        : "Connecting to Home Assistant…");
+      current.timeout = window.setTimeout(() => {
+        if (connection !== current) return;
+        current.token = null;
+        message("Home Assistant connection timed out. Check the URL, network, TLS, and allowed browser origin.");
+        nextSocket.close();
+      }, REQUEST_TIMEOUT_MS);
+
+      nextSocket.onmessage = event => {
+        if (connection !== current) return;
+        let data;
+        try {
+          data = JSON.parse(event.data);
+        } catch {
+          message("Home Assistant sent an unreadable WebSocket message.");
+          return;
+        }
+        if (data.type === "auth_required") {
+          if (!current.token) {
+            authenticationFailed = true;
+            message("Home Assistant requested authentication again. Reconnect and enter your token.");
+            nextSocket.close();
+            return;
+          }
+          try {
+            nextSocket.send(JSON.stringify({ type: "auth", access_token: current.token }));
+            current.token = null;
+          } catch {
+            current.token = null;
+            authenticationFailed = true;
+            message("Could not send authentication to Home Assistant.");
+            nextSocket.close();
+          }
+        } else if (data.type === "auth_ok") {
+          window.clearTimeout(current.timeout);
+          current.timeout = null;
+          setConnected(true);
+          message(insecure
+            ? "Connected over unencrypted HTTP. Loading your devices…"
+            : "Connected. Loading your devices…");
+          loadStates(current);
+        } else if (data.type === "auth_invalid") {
+          window.clearTimeout(current.timeout);
+          current.timeout = null;
+          current.token = null;
+          authenticationFailed = true;
+          message("Authentication failed. Check the URL and token, then reconnect.");
+          nextSocket.close();
+        } else if (data.type === "result") {
+          const job = pending.get(data.id);
+          if (!job) return;
+          pending.delete(data.id);
+          window.clearTimeout(job.timer);
+          if (data.success) job.resolve(data.result);
+          else job.reject(new Error("Home Assistant rejected the request. Check permissions and try again."));
+        }
       };
-      ws.onerror = () => { if (socket === ws) message("Connection failed."); };
-      ws.onclose = () => { if (socket !== ws) return; refresh.disabled = true; pending.forEach(job => job.reject(new Error("Disconnected"))); pending.clear(); if (!invalid) message("Disconnected"); };
-    };
-    refresh.onclick = load;
-</script>
-  </body>body>
-  </html>html>
+      nextSocket.onerror = () => {
+        if (connection === current) {
+          message("Connection failed. Check the Home Assistant URL, network, TLS, and allowed browser origin (CORS).");
+        }
+      };
+      nextSocket.onclose = () => {
+        window.clearTimeout(current.timeout);
+        current.timeout = null;
+        current.token = null;
+        if (connection !== current) return;
+        connection = null;
+        tokenInput.value = "";
+        setConnected(false);
+        settlePending(new Error("Disconnected"));
+        clearDevices("Connect to Home Assistant to load your devices.");
+        if (!authenticationFailed) {
+          message("Connection closed. Check the URL, network, TLS, and whether Home Assistant allows this page's browser origin.");
+        }
+      };
+    });
+
+    refresh.addEventListener("click", () => loadStates());
+    urlInput.addEventListener("input", () => {
+      insecureAck.checked = false;
+      if (connection) disconnect();
+    });
+    disconnectButton.addEventListener("click", disconnect);
+    search.addEventListener("input", render);
+    domainFilter.addEventListener("change", render);
+  </script>
+</body>
+</html>
