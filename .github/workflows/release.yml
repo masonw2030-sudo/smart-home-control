@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'acde10fc88b873329dc95971475e6823e8c0c263'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '5e12d94cce285a0d843ef25cb340cecda1a0c155'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -18,10 +18,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE: 5db39b1eb72cbe9139e1b38a26ffdab4c59d34e6
-      CHECKS: 51916242364
-      PORTABLE: 51916242371
-      DESKTOP: 51916242361
+      SOURCE: 2dffd0c90297a345a2c4e7338c566df9f086e4fc
+      CHECKS: 51921807144
+      PORTABLE: 51921807147
+      DESKTOP: 51921807154
     steps:
       - name: Verify the source commit and all three completed workflows
         run: |
@@ -50,6 +50,23 @@ jobs:
             sha256sum --check --strict "$file.sha256"
             unzip -tqq "$file"
           done
+          python3 -I - <<'VERIFY'
+          import hashlib, json, re, zipfile
+          from pathlib import Path
+          metadata=json.loads(Path('Forma-UI.json').read_text())
+          assert set(metadata)=={'version','engine','files'}
+          assert metadata['version']==metadata['engine']=='2.2.0'
+          assert len(metadata['files'])==24
+          for edition in ['Core','Full']:
+              with zipfile.ZipFile('Forma-'+edition+'.zip') as archive:
+                  for name,entry in metadata['files'].items():
+                      assert re.fullmatch(r'[a-z]+[.](js|html|svg|css)',name)
+                      filename='Forma-'+edition+'/'+name
+                      assert 0<archive.getinfo(filename).file_size<=524288
+                      raw=archive.read(filename)
+                      assert entry==[len(raw),hashlib.sha256(raw).hexdigest()]
+          print("Verified all 24 UI files in Core and Full")
+          VERIFY
           sha256sum Forma-*.zip
           ls -lh
       - name: Attach both desktop applications and both portable editions
@@ -57,23 +74,27 @@ jobs:
           set -euo pipefail
           cd dist
           cat > notes.md <<'NOTES'
-          **Add a device** over Wi-Fi, Bluetooth, Speakers or Accounts. You can also start with a category, from TVs and kitchen appliances to lights, laundry, sensors and blinds.
+          **Choose your device** from 84 types. Select a connected accessory or choose a compatible source. The TV remote, washing machine panel, lighting presets, appliances and sensor histories adapt to the available controls.
 
-          - Discover supported Wi-Fi services on request. Try direct WiZ lighting, local speaker controls and Bluetooth sensor readings.
-          - Play your own files through a connected speaker. On Mac, changing the system output requires confirmation.
-          - Connect Samsung SmartThings, Home Connect, Sonos, LIFX, Govee or SwitchBot with your own credentials. See supported appliance readings and devices linked to a TV hub when SmartThings reports the relationship. Set up the hub on a compatible TV first.
-          - Use expanded Home Assistant controls, personalise cards, filter Activity and align existing rooms to the selected grid.
+          - Open **Devices → TV → Samsung TV over Wi-Fi** to pair a compatible Tizen TV. Confirm the address and approve Forma on the television. SmartThings supports channel entry and input selection where reported. Home Assistant can link supported remote entities.
+          - Sign in to the main account, then use **Household profiles** to add up to 11 more people. Keep separate plans and device preferences. Shared profiles are for trusted household members.
+          - Save supported provider keys with encryption on this computer by choice. Browser resume is optional and respects auto-lock. Guest work disappears when the tab reloads or closes.
+          - Check **Updates** for compatible future interface patches. Only changed UI files are downloaded. Installation is verified before reloading. Engine changes require a new package.
 
-          **Getting started** — Extract the Mac (Apple silicon) or Windows (x64) ZIP and open Forma. The community builds have no Apple notarisation or Windows publisher certificate. Core and Full use Python 3.11+ and include the local companion. Full includes 38 surface materials. Run `python3 server.py --guest --port 0` in the extracted portable folder for an empty session without saving.
+          **First upgrade from 2.1 and earlier** — Download one ZIP below. Extract the Mac (Apple silicon) or Windows (x64) archive and open Forma. The desktop builds include the new remote and local key storage. These community builds have no Apple notarisation or Windows publisher certificate. Your existing data stays under `~/.forma` for the same computer user.
 
-          Devices start in monitor mode. Support varies by model, permissions, software and browser. Vendor accounts require the internet. New SmartThings personal tokens normally last 24 hours. The automated checks use test devices. No sample homes or credentials ship with Forma.
+          Core and Full require Python 3.11+ with scrypt. Full adds 38 offline surface materials. For the Samsung Wi-Fi remote, encrypted keys and resume in a portable edition, install `requirements-tv.txt` and `requirements-local.txt` in your Python environment before launching.
+
+          Device support varies by model and permissions. The automated tests use simulated equipment. No sample credentials or products ship with Forma.
 
           [Setup, screenshots and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
           NOTES
-          gh release create v2.1.0 --target "$GITHUB_SHA" --title "Forma 2.1 · Connect your home" \
+          printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c --arg source "$SOURCE" '. + {source:$source}' Forma-UI.json)" >> notes.md
+          gh release create v2.2.0 --target "$GITHUB_SHA" --title "Forma 2.2 · TV remotes and household profiles" \
             --notes-file notes.md Forma-{Mac,Windows,Core,Full}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/tags/v2.1.0" > release.json
+          gh api "repos/$GH_REPO/releases/tags/v2.2.0" > release.json
           jq -e '.draft == false and (.assets|length) == 8 and all(.assets[]; .state == "uploaded")' release.json
+          jq -e --arg source "$SOURCE" '(.body | contains("<!-- forma-ui-v1 ")) and (.body | contains($source))' release.json
           jq -r '.assets[] | [.name,.size,.browser_download_url] | @tsv' release.json
           for file in Forma-{Mac,Windows,Core,Full}.zip; do
             expected="$(sha256sum "$file" | cut -d" " -f1)"
