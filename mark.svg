@@ -1,5 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
-<path fill="#2454dc" d="M2 10 18 1l16 9-16 9z"/>
-<path fill="#719afa" d="m2 15 16 9 16-9v6l-16 9L2 21z"/>
-<path fill="#1838a9" d="m2 15 16 9v6L2 21z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="glaze" x1="0%" y1="0%" x2="25%" y2="100%">
+      <stop offset="0" stop-color="#69c3ff"/><stop offset=".46" stop-color="#1278fb"/><stop offset="1" stop-color="#0941c9"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#glaze)"/>
+  <path fill="#91beff" d="M10 35l22 12 22-12v7L32 54 10 42z"/>
+  <path fill="#d3e9ff" d="M10 24l22 12 22-12v7L32 43 10 31z"/>
+  <path fill="white" d="M10 20 32 8l22 12-22 12z"/>
 </svg>

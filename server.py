@@ -197,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         with s.lock:
             user, expiry, tag = self.session(sid)
             if self.path == "/api/config":
-                return {"client": CLIENT}
+                return {"client": CLIENT, "desktop": s.desktop}
             if self.path == "/api/materials" or self.path.startswith("/materials/"):
                 if not user:
                     raise Problem(401, "Sign in again.")
@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
                 filename=self.path[len("/materials/"):]
                 if filename not in s.images:
                     raise Problem(404,"Unknown material.")
-                return ROOT/"materials"/filename
+                return s.material_root/filename
             if self.path in ("/api/home", "/api/session"):
                 if not user:
                     raise Problem(401, "Sign in again.")
@@ -216,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
                 return dict(name=name, data=json.loads(data), version=version, session=tag,
                             provider=user.split(":")[0], expires=expiry,
-                            idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials))
+                            idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials),desktop=s.desktop)
         filename = self.path[1:]
         if self.path in ("/", "/index.html"):
             filename = "index.html" if user else "login.html"
@@ -314,6 +314,13 @@ class Handler(BaseHTTPRequestHandler):
                 minutes=s.inactivity[sid][0]
                 s.inactivity[sid]=(minutes,time.time()+60*minutes)
             return {}
+        if self.path == "/api/quit" and s.desktop:
+            s.sessions.clear()
+            s.bridges.clear()
+            s.inactivity.clear()
+            self.cookie = ""
+            s.quitting = True
+            return {}
         if self.path == "/api/logout":
             del s.sessions[sid]
             s.bridges.pop(sid,None)
@@ -336,6 +343,8 @@ class Handler(BaseHTTPRequestHandler):
             host = self.headers.get("Host")
             if host != f"localhost:{self.server.server_port}":
                 raise Problem(403, "Open Forma at localhost.")
+            if self.path in ("/","/api/config","/api/session","/api/active","/api/home","/api/login"):
+                self.server.last_page = time.monotonic()
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
             sid = cookies["forma"].value if "forma" in cookies else ""
             if self.command == "POST":
@@ -358,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.get(sid)
             if isinstance(result, Path):
                 # Stream the selected map outside the database lock.
-                if not result.is_file():
+                if result.is_symlink() or not result.is_file():
                     raise Problem(404,"Material file missing.")
                 with result.open("rb") as source:
                     self.send_response(200)
@@ -409,9 +418,14 @@ def create_server(data=DATA, port=8050):
     server.bridges = {}
     server.inactivity = {}
     server.connections = deque()
+    server.desktop = False
+    server.quitting = False
     server.materials = []
     server.images = set()
-    catalog = ROOT/"materials"/"catalog.json"
+    server.material_root = ROOT/"materials"
+    if not server.material_root.is_dir() and (data/"materials").is_dir():
+        server.material_root = data/"materials"
+    catalog = server.material_root/"catalog.json"
     if catalog.is_file():
         try:
             for item in json.loads(catalog.read_text(encoding="utf-8")):

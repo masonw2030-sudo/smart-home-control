@@ -33,7 +33,8 @@ $('signin').onsubmit=e=>{
  login(signup?'register':'login',{name:$('username').value.trim(),password:$('password').value});
 };
 async function googleButton(){
- const {client}=await (await fetch('/api/config')).json();
+ const {client,desktop}=await (await fetch('/api/config')).json();
+ if(desktop)setInterval(()=>fetch("/api/config").catch(()=>{}),45000);
  if(!client)return;
  const script=document.createElement('script');
  script.src='https://accounts.google.com/gsi/client';

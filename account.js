@@ -116,13 +116,20 @@ async function checkSession() {
   }
 }
 
-async function signOut() {
+async function signOut(quit=false) {
+  if(quit===true&&!confirm('Quit Forma and end all sessions in this app?'))return;
   await flush();
   if (dirty && !confirm('Sign out and discard unsaved edits?')) return;
   try {
-    await api('logout', {});
+    await api(quit===true?'quit':'logout', {});
     dirty = false;
     ended = true;
+    if(quit===true){
+      disconnect('Forma closed.');
+      dialog.close();
+      document.body.replaceChildren(node('p','Forma has quit. You can close this tab.','page'));
+      return;
+    }
     location.replace('/');
   } catch (err) {
     if (err.status === 401) endSession();
@@ -139,9 +146,10 @@ function accountMenu() {
   list.append(button('Security & sign-in', securityDialog, 'outlined'));
   list.append(button('Layout history', showRevisions, 'outlined'));
   if (profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
-  const exit = button('Sign out', signOut, 'danger');
+  const exit = button('Sign out', () => signOut(), 'danger');
   exit.id = 'signOut';
   list.append(exit);
+  if(profile.desktop)list.append(button('Quit Forma',()=>signOut(true),'danger'));
 }
 
 function securityDialog() {

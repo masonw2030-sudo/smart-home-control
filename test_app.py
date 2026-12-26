@@ -253,7 +253,7 @@ def exercise():
                 page.wait_for_selector("text=Saved on device")
                 assert page.locator("#rooms .entry").count() == 1
                 click("#profile")
-                click("text=Security & sign-in")
+                click(".accountActions button:has-text('Security & sign-in')")
                 assert page.input_value("#idle")=="15"
                 page.select_option("#idle","5")
                 capture("security")

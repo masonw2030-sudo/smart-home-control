@@ -1,0 +1,31 @@
+name: Verify desktop apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [forma-studio]
+    paths: ['.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller pillow -r requirements-google.txt
+      - run: python tools/desktop_build.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Forma-${{ matrix.os }}
+          path: desktop-build/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,75 @@
+"""Desktop launcher. The UI and every account endpoint run on this computer."""
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+from threading import Thread
+import time
+import webbrowser
+
+import server
+
+
+def check_build():
+    # Run from the actual packaged executable without touching a real profile.
+    import google.oauth2.id_token
+    import google.auth.transport.requests
+    with tempfile.TemporaryDirectory() as directory, server.create_server(Path(directory), 0) as app:
+        Thread(target=app.serve_forever, daemon=True).start()
+        try:
+            port = app.server_port
+            conn = http.client.HTTPConnection("localhost", port, timeout=8)
+            conn.request("GET", "/")
+            assert b"login.js" in conn.getresponse().read()
+            for path in server.STATIC:
+                conn.request("GET", "/" + path)
+                response = conn.getresponse()
+                assert response.status == 200 and response.read(), path
+            conn.request("POST", "/api/register",
+                         json.dumps({"name":"app-check","password":"temporary-build-check"}),
+                         {"Origin":f"http://localhost:{port}","Content-Type":"application/json"})
+            response = conn.getresponse()
+            assert response.status == 200 and json.loads(response.read())["session"]
+            conn.close()
+        finally:
+            app.shutdown()
+            app.db.close()
+
+
+def start():
+    os.umask(0o077)
+    config = server.DATA/"google-client-id.txt"
+    if not server.CLIENT and config.is_file():
+        value = config.read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com",value):
+            server.CLIENT = value
+    try:
+        app = server.create_server(port=8050)
+    except OSError:
+        # Do not open whatever process happens to be listening on the default port.
+        app = server.create_server(port=0)
+        server.CLIENT = ""
+    with app:
+        app.desktop = True
+        app.last_page = time.monotonic()
+        app.timeout = 1
+        address = f"http://localhost:{app.server_port}"
+        # The OS may wait on the browser launcher, so service requests immediately.
+        Thread(target=webbrowser.open, args=(address,), daemon=True).start()
+        try:
+            while not app.quitting and time.monotonic()-app.last_page < 300:
+                app.handle_request()
+                app.service_actions()
+        finally:
+            with app.lock:
+                app.db.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--check-build"]:
+        check_build()
+    else:
+        start()
