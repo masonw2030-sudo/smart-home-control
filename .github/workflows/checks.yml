@@ -1,0 +1,22 @@
+name: Forma checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright 'websockets>=14' -r requirements-google.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python test_server.py
+      - run: python test_app.py

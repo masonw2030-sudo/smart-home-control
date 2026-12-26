@@ -37,8 +37,9 @@ def exercise():
         page = browser.new_page(viewport={"width": 1340, "height": 820})
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("dialog", lambda dialog: dialog.accept())
-        page.set_default_timeout(3000)
+        page.set_default_timeout(9000)
         page.goto(Path("index.html").resolve().as_uri())
+        page.wait_for_selector("#floors .entry")
         click = page.click
         assert page.locator("#rooms .entry").count() == 0
         click("#top")
@@ -64,6 +65,7 @@ def exercise():
         assert page.locator("#rooms .entry").count() == 0
         click("#redo")
         page.reload()
+        page.wait_for_selector("#floors .entry")
         assert page.locator("#floors .entry").count() == 2
         click("#stack")
         click("#connect")
