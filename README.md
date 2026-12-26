@@ -10,9 +10,9 @@ Draw a home in metres, stack its storeys, and see which rooms have lights on. Fo
 python3 server.py
 ```
 
-Open [localhost:8050](http://localhost:8050) on that computer. Choose **Create account** and use a unique username and password of at least 12 characters. Keep Terminal running. Press Ctrl+C to stop the server. On Mac you can also launch the included Start.command from a trusted checkout.
+Open [localhost:8050](http://localhost:8050) on that computer. Choose **Create account** and use a unique username and password of at least 12 characters. Keep Terminal running. Press Ctrl+C to stop the server. On Mac you can also double-click **Start.command** from a trusted checkout to open the browser automatically.
 
-Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions last up to 12 hours and expire when the server restarts. Use **Sign out** before sharing your computer. There is no password recovery. Back up your layout and remember your password.
+Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions last up to 12 hours and expire when the server restarts. Use the profile initial in the top bar to **Sign out** before sharing your computer. There is no password recovery. Back up your layout and remember your password.
 
 **Planner without accounts** — open index.html directly with the other files beside it. This separate file mode uses browser storage. Export a layout to transfer it between modes.
 
@@ -35,7 +35,7 @@ Visit [localhost:8050](http://localhost:8050) and sign out if needed. The Google
 ## Build your home
 
 1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles snap to 0.5 m and may share edges.
-2. Use **Move** to drag a room. The pencil edits its size, position, name and colour. Undo and redo cover the last 60 layout edits in this session.
+2. Use **Move** to drag a room. The pencil edits its size, position, name and colour. Undo and redo cover the last 60 layout edits in this session. Use ⌘Z or Ctrl+Z to undo, add Shift to redo, or press Escape to cancel a drag.
 3. **Storeys → Add** creates the next level. Each storey has its own height. Use the same X and Y coordinates to align rooms across floors.
 4. Choose **All levels** and drag to orbit. Use the mouse wheel or + and − to zoom, Shift-drag to pan, and the grid button for a plan view. Fit restores the camera.
 5. Use the download icon beside **My home** to export or import layout JSON. Save a backup before clearing browser data or moving files. Local storage for file URLs varies by browser.
@@ -54,9 +54,16 @@ Choose **Connect home**, enter the trusted server URL and a long-lived access to
 | Scenes | Activate after confirmation |
 | Other exposed entities | Current state and unit, read-only |
 
-Use **Devices** to search, favourite or assign entities to rooms. A room turns gold when an assigned light reports on. Select a room and choose **View devices** to filter. Pairing, room assignments in Home Assistant and physical device configuration are unchanged. Commands operate real equipment. Check what a switch or scene controls before using it.
+Use **Devices** to search, favourite or assign entities to rooms. A room turns gold when an assigned light reports on. Select a room for quick controls on the first four assigned entities. Choose **View devices** to filter the full list. Pairing, room assignments in Home Assistant and physical device configuration are unchanged. Commands operate real equipment. Check what a switch or scene controls before using it.
 
 In account mode, stop the server before backing up the private SQLite file at `~/.forma/profiles.sqlite3`. Passwords use salted scrypt hashes. Plans and preferences are not encrypted at rest. Protect your operating system account and backups. The server accepts only localhost connections. Do not expose it to the internet. Favourites and assignments are saved separately per server URL and excluded from layout exports. In file mode, anyone sharing the browser profile can see the saved data. Activity displays the last 150 session events and can include private sensor states. Reload to clear it. If disconnected, reconnect manually. The app never retries control commands automatically.
+
+## Troubleshooting
+
+- **Cannot open the page** — keep the server running, use localhost on the same computer and make sure no other app is using port 8050.
+- **Unsaved changes** — retry after restarting the connection. If another tab saved a newer version or the session expired, export your layout before reloading. Reimport it only if you want to replace the newer layout.
+- **Google button missing** — check that you started the server in the shell where you set GOOGLE_CLIENT_ID. The local password form works independently.
+- **No devices** — confirm Home Assistant is running, check the URL and token, and clear search and room filters. The activity tab shows connection errors.
 
 ## Local API and tests
 

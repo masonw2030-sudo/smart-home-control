@@ -82,7 +82,20 @@ def exercise():
         click("#single")
         click("#floors .entry:last-child button:first-child")
         click("#rooms .entry:first-child button:first-child")
+        click("#reset")
         capture("plan")
+        click("#backup")
+        with page.expect_download() as export:
+            click("#export")
+        plan = json.loads(export.value.path().read_text())
+        assert len(plan["floors"]) == 2
+        assert plan["floors"][0]["rooms"][0]["name"] == "Studio"
+        plan["floors"][0]["rooms"][0]["name"] = "Renamed"
+        page.set_input_files("#file", {"name": "layout.json", "mimeType": "application/json",
+                                      "buffer": json.dumps(plan).encode()})
+        page.wait_for_selector("#rooms button:has-text('Renamed')")
+        click("#undo")
+        page.wait_for_selector("#rooms button:has-text('Studio')")
         click("#connect")
         page.fill("#url", "http://127.0.0.1:"+str(server.socket.getsockname()[1]))
         page.fill("#token", "test-only")
@@ -90,8 +103,8 @@ def exercise():
         page.wait_for_selector("#cards article")
         assert len(commands) == 0
         page.locator("#cards article select").first.select_option(index=1)
-        click("text=Turn on")
-        page.wait_for_selector("text=Turn off")
+        click("#cards button:text-is(\"Turn on\")")
+        page.wait_for_selector("#cards button:text-is(\"Turn off\")")
         assert commands[0]["service_data"] == {"entity_id": "light.test"}
         page.locator('#cards input[type=range]').press("ArrowRight")
         page.wait_for_function("!document.querySelector('input[type=range]').disabled")
@@ -100,6 +113,13 @@ def exercise():
         click('[data-tab="plan"]')
         page.wait_for_selector("#selection article")
         assert page.locator("#selection article strong").inner_text() == "light.test"
+        click('[data-tab="devices"]')
+        page.fill("#search", "sensor.test")
+        assert page.locator("#cards article").count() == 1
+        click("#cards article button")
+        click("#stars")
+        page.fill("#search", "")
+        assert page.locator("#cards article").count() == 1
         click('[data-tab="activity"]')
         assert "accepted" in page.inner_text("#events")
         click("#connect")

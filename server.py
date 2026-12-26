@@ -9,6 +9,8 @@ import re
 import secrets
 import sqlite3
 import time
+import sys
+import webbrowser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
@@ -178,6 +180,8 @@ if __name__ == "__main__":
         import google.auth.transport.requests
     with create_server() as server:
         print("Open http://localhost:8050")
+        if "--open" in sys.argv:
+            webbrowser.open("http://localhost:8050")
         try:
             server.serve_forever()
         except KeyboardInterrupt:
