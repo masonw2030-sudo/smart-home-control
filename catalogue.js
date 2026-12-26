@@ -329,7 +329,7 @@ function chooseType(p){
   const rows=node('div','','type-routes');
   const add=(title,sub,iconName,hue,fn)=>rows.append(choiceRow(title,sub,iconName,hue,fn));
   if(!offline){
-    if(p.key==='tv')add('Samsung TV over Wi-Fi','Pair using the TV’s local address','tv','purple',samsungPair);
+    if(p.key==='tv')add('Samsung TV over Wi-Fi','Pair using the TV’s local address','tv','purple',()=>samsungPair(true));
     if(['lighting','power','audio','screen','reading','airflow'].includes(p.face))add('Wi-Fi','Search for compatible devices','connection','blue',wifiPicker);
     if(p.face==='reading')add('Bluetooth','Nearby low energy sensors','bluetooth','purple',bluetoothPicker);
     const brands=({
