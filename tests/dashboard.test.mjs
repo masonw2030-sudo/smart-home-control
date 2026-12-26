@@ -654,6 +654,39 @@ test("renders sensors read-only and exposes only reported light/fan capabilities
   await completeService(socket, climateRequest, states);
 });
 
+test("non-string friendly names safely fall back for display, sorting, search and labels", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "friendly-name-token");
+  await authenticate(socket, [
+    {
+      entity_id: "light.zed",
+      state: "on",
+      attributes: { friendly_name: { text: "untrusted object" } }
+    },
+    {
+      entity_id: "sensor.named",
+      state: "20",
+      attributes: { friendly_name: "Alpha" }
+    }
+  ]);
+
+  assert.deepEqual(
+    elements.devices.children.map(card => card.children[1].textContent),
+    ["sensor.named", "light.zed"]
+  );
+  const lightCard = elements.devices.children[1];
+  assert.equal(lightCard.children[0].textContent, "light.zed");
+  assert.equal(lightCard.children[3].attributes["aria-label"], "Turn off light.zed");
+
+  elements.search.value = "light.zed";
+  elements.search.handlers.input({ type: "input" });
+  assert.equal(elements.devices.children.length, 1);
+  assert.equal(elements.devices.children[0].children[0].textContent, "light.zed");
+  elements.search.value = "untrusted object";
+  elements.search.handlers.input({ type: "input" });
+  assert.match(elements.devices.children[0].textContent, /No supported entities match/);
+});
+
 test("ignores stale socket events and clears devices across reconnects", async () => {
   const { elements } = createPage();
   const oldSocket = connect(elements, "http://10.0.0.4:8123", "old-token", { allowInsecure: true });
@@ -895,6 +928,70 @@ test("refresh click loads states and hides untrusted WebSocket error text", asyn
   await refresh;
   assert.doesNotMatch(elements.status.textContent, /test-token/);
   assert.match(elements.status.textContent, /Home Assistant rejected the request/);
+});
+
+test("manual fallback refresh drops stale snapshots and queues post-service refresh", async () => {
+  const { elements } = createPage();
+  const socket = connect(elements, "https://ha.example.test", "refresh-race-token");
+  socket.open();
+  socket.receive({ type: "auth_required" });
+  socket.receive({ type: "auth_ok" });
+  const subscription = socket.sent.find(message => message.type === "subscribe_events");
+  socket.receive({
+    id: subscription.id,
+    type: "result",
+    success: false,
+    error: { message: "subscription unavailable" }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  const initial = socket.sent.at(-1);
+  assert.equal(initial.type, "get_states");
+  socket.receive({
+    id: initial.id,
+    type: "result",
+    success: true,
+    result: [{ entity_id: "light.kitchen", state: "on", attributes: {} }]
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  const manualRefresh = elements.refresh.handlers.click({ type: "click" });
+  const staleSnapshot = socket.sent.at(-1);
+  assert.equal(staleSnapshot.type, "get_states");
+  const lightButton = elements.devices.children[0].children[3];
+  const serviceAction = lightButton.handlers.click();
+  const serviceRequest = socket.sent.at(-1);
+  assert.equal(serviceRequest.type, "call_service");
+  socket.receive({
+    id: serviceRequest.id,
+    type: "result",
+    success: true,
+    result: []
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  socket.receive({
+    id: staleSnapshot.id,
+    type: "result",
+    success: true,
+    result: [{ entity_id: "light.kitchen", state: "off", attributes: {} }]
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const postServiceSnapshot = socket.sent.at(-1);
+  assert.equal(postServiceSnapshot.type, "get_states");
+  assert.notEqual(postServiceSnapshot.id, staleSnapshot.id);
+  assert.equal(elements.devices.children[0].children[2].textContent, "State: on");
+  assert.equal(elements.devices.children[0].children[3].disabled, true);
+
+  socket.receive({
+    id: postServiceSnapshot.id,
+    type: "result",
+    success: true,
+    result: [{ entity_id: "light.kitchen", state: "off", attributes: {} }]
+  });
+  await Promise.all([manualRefresh, serviceAction]);
+  assert.equal(elements.devices.children[0].children[2].textContent, "State: off");
+  assert.equal(elements.devices.children[0].children[3].disabled, false);
 });
 
 test("HTML document ends with its actual closing tags", () => {

@@ -59,6 +59,25 @@ class CheckConnectionTests(unittest.TestCase):
                 )
         build_opener.assert_not_called()
 
+    def test_rejects_malformed_tokens_before_building_http_headers(self):
+        invalid_tokens = (
+            "token\r\ninjected",
+            "token\x01control",
+            "token\x7f",
+            "non-ascii-\N{LATIN SMALL LETTER E WITH ACUTE}",
+            "token with space",
+            None,
+            123,
+        )
+        for token in invalid_tokens:
+            with self.subTest(token_type=type(token).__name__), patch(
+                "check_connection.build_opener"
+            ) as build_opener:
+                with self.assertRaises(ValueError) as raised:
+                    check_connection.read_states("https://ha.local", token)
+                build_opener.assert_not_called()
+                self.assertNotIn(str(token), str(raised.exception))
+
     def test_library_timeout_is_finite_and_bounded(self):
         for timeout in (0, -1, float("inf"), float("nan"), 121):
             with self.subTest(timeout=timeout), patch(
@@ -126,6 +145,19 @@ class CheckConnectionTests(unittest.TestCase):
         request = opener.open.call_args.args[0]
         self.assertEqual(request.get_method(), "GET")
         self.assertEqual(request.full_url, "http://homeassistant.local/api/states")
+
+    @patch.dict(os.environ, {"HA_URL": "https://homeassistant.local", "HA_TOKEN": "token\ninjected"})
+    def test_malformed_environment_token_fails_without_traceback_or_echo(self):
+        stderr = StringIO()
+        with patch("check_connection.build_opener") as build_opener, redirect_stderr(
+            stderr
+        ):
+            result = check_connection.main([])
+
+        self.assertEqual(result, 1)
+        build_opener.assert_not_called()
+        self.assertNotIn("injected", stderr.getvalue())
+        self.assertNotIn("Traceback", stderr.getvalue())
 
 
 if __name__ == "__main__":

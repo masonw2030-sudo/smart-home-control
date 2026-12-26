@@ -8,6 +8,7 @@ Home Assistant long-lived access tokens are bearer credentials. Anyone who obtai
 - The dashboard requires per-connection confirmation before using `http://` / `ws://`, including a bare IPv4 address. Editing the target disconnects the prior connection, clears the token input, and resets confirmation.
 - Python commands and their request helpers refuse HTTP by default. `--allow-insecure-http` (or `allow_insecure_http=True` when using the Python API) is explicit and intended only for a trusted private network.
 - The CLI reads `HA_TOKEN` from the process environment. Use a hidden prompt, do not place the token in command arguments, shell history, source, or logs, and unset it after use.
+- Python clients reject empty credentials, spaces, controls (including CR/LF), and non-ASCII characters before constructing an HTTP header.
 - The static dashboard sends the token directly to Home Assistant; it has no backend and does not persist it. Browser memory, extensions, debugging tools, and password managers are outside the page's control.
 - The project does not collect telemetry or send credentials to project services.
 

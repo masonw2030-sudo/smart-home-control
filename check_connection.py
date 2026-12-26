@@ -32,10 +32,21 @@ def validate_url(value):
     return value.rstrip("/")
 
 
+def validate_token(token):
+    """Reject credentials that cannot be safely placed in an HTTP header."""
+    if (
+        not isinstance(token, str)
+        or not token
+        or not token.isascii()
+        or any(ord(character) < 0x21 or ord(character) > 0x7E for character in token)
+    ):
+        raise ValueError("Access token must be a non-empty printable ASCII credential.")
+    return token
+
+
 def read_states(url, token, allow_insecure_http=False, timeout=10):
     url = validate_url(url)
-    if not token:
-        raise ValueError("Access token must not be empty.")
+    token = validate_token(token)
     if (
         not math.isfinite(timeout)
         or timeout <= 0

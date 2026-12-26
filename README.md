@@ -92,6 +92,8 @@ unset HA_TOKEN
 
 Both Python entry points and their library request paths refuse authenticated HTTP requests unless `--allow-insecure-http` is explicitly supplied for that invocation. Use this only on a trusted private network; the tools print an unencrypted-HTTP warning. See `python3 smart_home.py --help` for other options.
 
+Python clients reject empty, non-ASCII, whitespace, and control-character tokens before constructing HTTP headers. Keep tokens in environment variables or enter them through a hidden prompt; never include them in shared logs or reports.
+
 ## Read-only smoke test with your own instance
 
 This checklist uses only reads; do not press dashboard control buttons during the smoke test.

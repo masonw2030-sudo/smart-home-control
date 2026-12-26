@@ -228,31 +228,44 @@
     }
 
     async function refreshSnapshot(current = connection) {
-      if (!current || connection !== current || current.refreshBusy) return;
-      current.refreshBusy = true;
-      current.snapshotReady = false;
-      current.bufferedEvents = [];
-      refresh.disabled = true;
-      try {
-        const result = await send(current, "get_states");
-        if (connection !== current) return;
-        states = mapSnapshot(result);
-        statesLoaded = true;
-        initialLoadFailed = false;
-        replayBufferedEvents(current);
-        render();
-        message(`Connected${current.insecure ? " over unencrypted HTTP" : ""} · ${current.live ? "live updates" : "manual refresh"} · ${states.size} entities`);
-      } catch (error) {
-        if (connection === current) {
-          replayBufferedEvents(current);
-          if (!statesLoaded) initialLoadFailed = true;
-          render();
-          message(error.message);
-        }
-      } finally {
-        current.refreshBusy = false;
-        if (connection === current) refresh.disabled = false;
+      if (!current || connection !== current) return;
+      if (current.refreshBusy) {
+        current.refreshAgain = true;
+        return current.refreshPromise;
       }
+      current.refreshBusy = true;
+      refresh.disabled = true;
+      const task = (async () => {
+        do {
+          current.refreshAgain = false;
+          current.snapshotReady = false;
+          current.bufferedEvents = [];
+          try {
+            const result = await send(current, "get_states");
+            if (connection !== current) break;
+            if (current.refreshAgain) continue;
+            states = mapSnapshot(result);
+            statesLoaded = true;
+            initialLoadFailed = false;
+            replayBufferedEvents(current);
+            render();
+            message(`Connected${current.insecure ? " over unencrypted HTTP" : ""} · ${current.live ? "live updates" : "manual refresh"} · ${states.size} entities`);
+          } catch (error) {
+            if (connection !== current) break;
+            if (current.refreshAgain) continue;
+            replayBufferedEvents(current);
+            if (!statesLoaded) initialLoadFailed = true;
+            render();
+            message(error.message);
+          }
+        } while (current.refreshAgain && connection === current);
+      })();
+      current.refreshPromise = task.finally(() => {
+        current.refreshBusy = false;
+        current.refreshPromise = null;
+        if (connection === current) refresh.disabled = false;
+      });
+      return current.refreshPromise;
     }
 
     async function startStateSubscription(current) {
@@ -279,6 +292,13 @@
         current.socket.readyState !== WebSocket.OPEN ||
         current.pendingEntities.has(item.entity_id) ||
         !entityAvailable(item);
+    }
+
+    function entityName(item) {
+      const name = item.attributes?.friendly_name;
+      return typeof name === "string" && name.trim()
+        ? name
+        : item.entity_id;
     }
 
     async function callService(current, item, service, serviceData = {}) {
@@ -315,7 +335,7 @@
     function matchesFilters(item) {
       return (domainFilter.value === "all" ||
           item.entity_id.startsWith(domainFilter.value + ".")) &&
-        `${item.entity_id} ${item.attributes?.friendly_name || ""}`
+        `${item.entity_id} ${entityName(item)}`
           .toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()) &&
         (!attentionFilter.checked ||
           item.state === "unknown" || item.state === "unavailable");
@@ -324,10 +344,7 @@
     function visibleStates() {
       return [...states.values()]
         .filter(matchesFilters)
-        .sort((a, b) =>
-          (a.attributes?.friendly_name || a.entity_id)
-            .localeCompare(b.attributes?.friendly_name || b.entity_id)
-        );
+        .sort((a, b) => entityName(a).localeCompare(entityName(b)));
     }
 
     function updateCount() {
@@ -389,7 +406,7 @@
           const isOn = item.state === "on";
           toggle.textContent = isOn ? "Turn off" : "Turn on";
           toggle.setAttribute("aria-label",
-            `${isOn ? "Turn off" : "Turn on"} ${item.attributes?.friendly_name || entityId}`);
+            `${isOn ? "Turn off" : "Turn on"} ${entityName(item)}`);
           toggle.disabled = controlDisabled(connection, item);
         }
         for (const role of ["brightness", "color-temperature"]) {
@@ -438,7 +455,7 @@
         const domain = item.entity_id.split(".", 1)[0];
         const current = connection;
         const attributes = item.attributes || {};
-        const name = attributes.friendly_name || item.entity_id;
+        const name = entityName(item);
         const card = document.createElement("article");
         card.dataset.entityId = item.entity_id;
         const title = document.createElement("h3");
@@ -692,6 +709,8 @@
         subscriptionId: null,
         live: false,
         refreshBusy: false,
+        refreshAgain: false,
+        refreshPromise: null,
         renderOnBlur: false
       };
       connection = current;

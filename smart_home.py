@@ -25,6 +25,20 @@ class HomeAssistantError(Exception):
     """A safe, user-facing Home Assistant request error."""
 
 
+def validate_token(token):
+    """Reject credentials that cannot be safely placed in an HTTP header."""
+    if (
+        not isinstance(token, str)
+        or not token
+        or not token.isascii()
+        or any(ord(character) < 0x21 or ord(character) > 0x7E for character in token)
+    ):
+        raise HomeAssistantError(
+            "HA_TOKEN must be a non-empty printable ASCII credential"
+        )
+    return token
+
+
 def validate_base_url(value):
     """Validate and normalize an HTTP(S) Home Assistant base URL."""
     try:
@@ -49,8 +63,7 @@ def validate_base_url(value):
 class HomeAssistantClient:
     def __init__(self, base_url, token, timeout=10, allow_insecure_http=False):
         self.base_url = validate_base_url(base_url)
-        if not token:
-            raise HomeAssistantError("HA_TOKEN must not be empty")
+        self.token = validate_token(token)
         if (
             not math.isfinite(timeout)
             or timeout <= 0
@@ -64,7 +77,6 @@ class HomeAssistantClient:
                 "Refusing to send the token over HTTP; pass --allow-insecure-http "
                 "only on a trusted network"
             )
-        self.token = token
         self.timeout = timeout
 
     def request(self, path, payload=None):

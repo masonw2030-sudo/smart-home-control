@@ -77,6 +77,25 @@ class HomeAssistantClientTests(unittest.TestCase):
         with self.assertRaises(smart_home.HomeAssistantError):
             client.control("on", "light.kitchen;touch")
 
+    def test_rejects_malformed_tokens_before_building_http_headers(self):
+        invalid_tokens = (
+            "token\r\ninjected",
+            "token\tcontrol",
+            "token\x7f",
+            "non-ascii-\N{LATIN SMALL LETTER E WITH ACUTE}",
+            "token with space",
+            None,
+            123,
+        )
+        for token in invalid_tokens:
+            with self.subTest(token_type=type(token).__name__), patch(
+                "smart_home.build_opener"
+            ) as build_opener:
+                with self.assertRaises(smart_home.HomeAssistantError) as raised:
+                    smart_home.HomeAssistantClient("https://ha.local", token)
+                build_opener.assert_not_called()
+                self.assertNotIn(str(token), str(raised.exception))
+
     def test_http_errors_never_read_or_echo_untrusted_response_bodies(self):
         bodies = (
             b"not-json",
@@ -252,6 +271,17 @@ class CommandLineTests(unittest.TestCase):
             with self.assertRaises(smart_home.HomeAssistantError):
                 smart_home.HomeAssistantClient("http://ha.local", "token")
         build_opener.assert_not_called()
+
+    @patch.dict(os.environ, {"HA_URL": "https://ha.local", "HA_TOKEN": "token\r\ninjected"})
+    def test_malformed_environment_token_fails_without_traceback_or_echo(self):
+        stderr = StringIO()
+        with patch("smart_home.build_opener") as build_opener, redirect_stderr(stderr):
+            result = smart_home.main(["list"])
+
+        self.assertEqual(result, 1)
+        build_opener.assert_not_called()
+        self.assertNotIn("token", stderr.getvalue())
+        self.assertNotIn("Traceback", stderr.getvalue())
 
 
 if __name__ == "__main__":
