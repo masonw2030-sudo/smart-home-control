@@ -25,3 +25,22 @@ dialog:has(#household) #title{font-size:29px;letter-spacing:-1px;flex:1;padding-
 .vault-options{padding:1px 14px;border-radius:14px;background:var(--wash);margin:14px 0}
 .vault-options label.check{margin:10px 0}
 @media(max-width:480px){dialog:has(#household){padding:18px}#household{grid-template-columns:1fr 1fr}}
+#checkUpdates{display:block;margin:12px auto 0;color:var(--accent);font-size:13px}
+#profile.update-ready{position:relative}
+#profile.update-ready:after{content:'';position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:#ff4a42;border:2px solid white}
+#versionPanel{width:min(440px,94vw);padding:24px;border-radius:26px;border:1px solid #fff;box-shadow:0 18px 75px #11182725;background:white;color:var(--ink);text-align:left}
+#versionPanel::backdrop{background:#20273538;backdrop-filter:blur(10px)}
+.update-nav,.version-heading,#updateSettings{display:flex;align-items:center;gap:12px}
+.update-nav{justify-content:space-between;font-size:17px}
+.update-nav button,#versionPanel a,#updateRestore{color:var(--accent);font-size:14px;text-decoration:none}
+.version-heading{margin:18px 0}
+.version-heading b{font-size:20px;letter-spacing:-.5px}
+.version-heading small{display:block;margin:0}
+#versionPanel section{padding:20px;border-radius:19px;background:#f4f5f8}
+#versionPanel section button{width:100%;border-radius:14px;margin-top:8px;min-height:42px}
+#versionPanel h1{font-size:20px;letter-spacing:-.45px}
+#versionPanel p{overflow-wrap:anywhere;margin:6px 0 12px}
+#versionPanel .update-foot{font-size:13px;margin-top:16px}
+#updateSettings{margin:15px 0;font-size:14px}
+#updateAutomatic{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
+#updateRestore{display:block;margin:8px 0 0;padding:0}

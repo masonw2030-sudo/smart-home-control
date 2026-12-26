@@ -43,7 +43,10 @@ async function login(path,body){
     if(!check.ok||(await check.json()).session!==result.session){
       throw Error((path==='register'?'Account created. ':'')+'Allow cookies for localhost and sign in again, or continue as guest.');
     }
-    location.replace(result.choose?'/#profiles':'/');
+    if(result.choose){
+      history.replaceState(null,'','/#profiles');
+      location.reload();
+    }else location.replace('/');
   }catch(err){
     $('error').textContent=err instanceof TypeError?'Could not reach Forma. Check that the app is still running.':err.message;
     submit.disabled=$('switch').disabled=false;

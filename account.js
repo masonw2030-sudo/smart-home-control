@@ -164,6 +164,7 @@ function guestMenu() {
     'Leave guest mode',async()=>{
       try{await api('logout',{})}finally{endSession()}
     });
+  $('actions').prepend(button('Updates',openUpdates,'outlined'));
 }
 
 function releaseGuest(){
@@ -184,6 +185,7 @@ function accountMenu() {
   list.append(button('Household profiles', householdPicker, 'outlined'));
   list.append(button('Saved device keys', keyMenu, 'outlined'));
   list.append(button('Security & sign-in', securityDialog, 'outlined'));
+  list.append(button(account.classList.contains('update-ready')?'Updates · New version':'Updates',openUpdates,'outlined'));
   list.append(button('Layout history', showRevisions, 'outlined'));
   if (profile.main && profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
   const exit = button('Sign out', () => signOut(), 'danger');
@@ -306,11 +308,11 @@ async function start() {
       document.body.append(script);
     });
   }));
+  document.body.classList.remove('booting');
   if(!guest&&!offline&&location.hash==='#profiles'){
     history.replaceState(null,'','/');
     householdPicker();
   }
-  document.body.classList.remove('booting');
 }
 
 start().catch(err => {

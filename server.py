@@ -2,6 +2,8 @@
 import argparse
 import bridges
 import household
+import updates
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
@@ -22,7 +24,7 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css", "updates.js",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000
@@ -231,7 +233,8 @@ class Handler(BaseHTTPRequestHandler):
             filename = "index.html" if user else "login.html"
         elif filename not in STATIC or not (ROOT / filename).is_file():
             raise Problem(404, "No such page.")
-        return (ROOT / filename).read_bytes()
+        files=s.updates.files
+        return files[filename] if filename in files else (ROOT / filename).read_bytes()
 
     def authenticate(self, sid, body):
         s = self.server
@@ -431,6 +434,20 @@ class Handler(BaseHTTPRequestHandler):
                     sid = ""
             if self.command == "POST":
                 body = self.request_body(host)
+                if self.path == "/api/updates":
+                    @contextmanager
+                    def authorize():
+                        with self.server.lock:
+                            user,_,tag=self.session(sid)
+                            if not user or user=="guest" or tag!=body.get("session") or household.owner(self.server.db,user)!=user:
+                                raise Problem(403,"Sign in to the main profile first.")
+                            yield
+                    result=self.server.updates.run(body,authorize)
+                    if result.get("installed"):
+                        with self.server.lock:
+                            bridges.release_links(self.server.bridges.pop(sid,{}))
+                    self.reply(200,result)
+                    return
                 if self.path == "/api/device":
                     with self.server.lock:
                         user, _, tag=self.session(sid)
@@ -485,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = do_GET
 
 
-def create_server(data=DATA, port=8050):
+def create_server(data=DATA, port=8050, *, online=False):
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     server = LocalServer(("127.0.0.1", port), Handler)
     server.db = sqlite3.connect(data / "profiles.sqlite3", check_same_thread=False)
@@ -499,6 +516,7 @@ def create_server(data=DATA, port=8050):
             owner TEXT, version INTEGER, saved REAL, layout TEXT, PRIMARY KEY(owner,version)
         );
     """)
+    server.updates=updates.Manager(data,ROOT,STATIC|{"login.html","index.html"},online)
     server.lock = RLock()
     household.setup(server.db)
     server.unlocked={}
@@ -549,7 +567,7 @@ def main():
             print("Google sign-in disabled. Install requirements-google.txt to enable it.")
             CLIENT = ""
     try:
-        server = create_server(port=args.port)
+        server = create_server(port=args.port,online=True)
     except (OSError, sqlite3.Error) as exc:
         parser.error(f"Could not open Forma on port {args.port}. Check running copies and disk access. {exc}")
     with server:
