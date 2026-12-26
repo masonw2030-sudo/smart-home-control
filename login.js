@@ -68,10 +68,11 @@ $('signin').onsubmit=e=>{
     $('password').focus();
     return;
   }
-  login(signup?'register':'login',{name,password,remember:$('rememberName').checked});
+  login(signup?'register':'login',{name,password,remember:$('rememberName').checked,resume:$('resumeHere').checked});
 };
 async function googleButton(){
-  const {client,desktop,configured,remembered}=await (await fetch('/api/config')).json();
+  const {client,desktop,configured,remembered,resume}=await (await fetch('/api/config')).json();
+  $('resumeHere').closest('label').hidden=!resume;
   if(configured){
     $('switch').closest('.join').hidden=true;
     $('intro').textContent='Sign in to open your household profiles.';

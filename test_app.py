@@ -367,11 +367,16 @@ def exercise():
                     click('#actions .primary')
                     page.wait_for_selector('#cards article:has-text("Bench light")')
                     click('#cards .edit-device')
+                    page.select_option('#deviceProfile','strip')
                     page.fill('#deviceAlias','Study light')
                     click('#glyphs button[value=light]')
                     click('#tints button[value=gold]')
                     click('#actions .primary')
                     page.wait_for_selector('#cards article[data-hue=gold]:has-text("Study light")')
+                    click('#cards .open-panel')
+                    assert page.evaluate("deviceType(entities[0])")=='strip'
+                    assert page.locator('#panelMain .preset-swatch').count()==0
+                    click('#close')
                     click('#connect')
                     click('#links .danger')
                 appliance={'haId':'123','type':'CoffeeMaker','name':'Coffee machine','brand':'Bosch'}
@@ -565,8 +570,7 @@ def exercise():
                 page.wait_for_selector("text=Saved studio")
                 with patch.object(Vendor,'request',return_value=samsung_fixture()):
                     click('#connect')
-                    click('dialog [data-choice="accounts"]')
-                    click('[data-provider=smartthings]')
+                    click('dialog .stored-services button:has-text("Samsung SmartThings")')
                     assert page.is_checked('#useSaved') and page.input_value('#access')==''
                     click('#actions .primary')
                     page.wait_for_selector('#cards article')

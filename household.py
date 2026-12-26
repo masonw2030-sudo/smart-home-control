@@ -1,4 +1,6 @@
 """Per-OS-user household profiles and optional, profile-scoped device credentials."""
+import base64
+import time
 import hashlib
 import json
 import secrets
@@ -20,6 +22,9 @@ class HouseholdError(ValueError):
 def setup(db):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS members (profile TEXT PRIMARY KEY, owner TEXT, colour TEXT);
+        CREATE TABLE IF NOT EXISTS resumable (
+            handle BLOB PRIMARY KEY, owner TEXT, profile TEXT, deadline REAL, expires REAL, wrapped BLOB
+        );
         CREATE TABLE IF NOT EXISTS remembered (slot INTEGER PRIMARY KEY, owner TEXT);
         CREATE TABLE IF NOT EXISTS credentials (
             profile TEXT, provider TEXT, endpoint TEXT, secret BLOB,
@@ -178,3 +183,50 @@ def vault(db,profile,key,body):
     else:
         raise HouseholdError("This key operation is unavailable.")
     return dict(keys=saved(db,profile))
+
+# Resume only a still-valid local session. No hardware IDs or permanent bearer tokens.
+# The random 32-byte browser cookie is required as well as this computer's database.
+def handle(sid):
+    return hashlib.sha256(sid.encode()).digest()
+
+
+def revoke(server,sid):
+    server.resumable.discard(sid)
+    if sid and not sid.startswith("guest:"):
+        with server.db:
+            server.db.execute("DELETE FROM resumable WHERE handle=?",(handle(sid),))
+
+
+def retain(server,sid):
+    if AESGCM is None or sid not in server.unlocked:return
+    user,expiry,_=server.sessions[sid]
+    deadline=min(expiry,server.inactivity.get(sid,(0,expiry))[1])
+    identity=user,str(float(deadline)),str(float(expiry))
+    payload=seal(base64.urlsafe_b64decode(sid+"="),identity,server.unlocked[sid])
+    root=owner(server.db,user)
+    with server.db:
+        server.db.execute("DELETE FROM resumable WHERE deadline<=?",(time.time(),))
+        server.db.execute("INSERT OR REPLACE INTO resumable VALUES(?,?,?,?,?,?)",
+                           (handle(sid),root,user,deadline,expiry,payload))
+    server.resumable.add(sid)
+
+
+def resume(server,sid):
+    if not sid or not AESGCM:return
+    row=server.db.execute("SELECT owner,profile,deadline,expires,wrapped FROM resumable WHERE handle=?",(handle(sid),)).fetchone()
+    if not row:return
+    root,user,deadline,expiry,payload=row
+    if time.time()>=min(deadline,expiry) or owner(server.db,user)!=root:
+        revoke(server,sid)
+        return
+    try:
+        key=unseal(base64.urlsafe_b64decode(sid+"="),(user,str(deadline),str(expiry)),payload)
+    except HouseholdError:
+        revoke(server,sid)
+        return
+    row=server.db.execute("SELECT minutes FROM security WHERE owner=?",(root,)).fetchone()
+    idle=row[0] if row else 15
+    server.sessions[sid]=(user,expiry,secrets.token_urlsafe(24))
+    if idle:server.inactivity[sid]=(idle,deadline)
+    server.unlocked[sid]=key
+    server.resumable.add(sid)

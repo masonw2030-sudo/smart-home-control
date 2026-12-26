@@ -351,6 +351,25 @@ function rememberLink({provider,address,tls,name,component,entity}){
   saveLocal(savedKey,JSON.stringify(savedLinks));
 }
 function shortcutList(target){
+  if(profile?.vault && profile.keys.length){
+    const saved=node('div','','shortcuts stored-services');
+    saved.append(node('h2','Saved connections'));
+    for(const {provider,endpoint} of profile.keys){
+      if(provider==='ha'&&socket)continue;
+      const title=accountTypes[provider]?.[0]||({ha:'Home Assistant',openhab:'openHAB'})[provider];
+      if(!title)continue;
+      const open=button(title,()=>{
+        if(provider==='ha')connectDialog('ha',{url:endpoint});
+        else if(provider==='openhab')connectDialog('openhab',{address:endpoint,tls:true});
+        else vendorForm(provider);
+      });
+      open.append(node('small',endpoint||'Encrypted key on this computer'));
+      const line=node('div','','row');
+      line.append(open);
+      saved.append(line);
+    }
+    if(saved.childElementCount>1)target.append(saved);
+  }
   if(!Object.keys(savedLinks).length)return;
   const list=node('div','','shortcuts');
   list.append(node('h2','Saved addresses'));
@@ -464,7 +483,10 @@ function connectDialog(initial='ha',saved){
   }
   $('provider').onchange=inputs;
   inputs();
-  if(saved){
+  if(saved && initial==='ha'){
+    $('url').value=saved.url;
+    $('url').oninput();
+  }else if(saved){
     $('ip').value=saved.address;
     $('alias').value=saved.name||'';
     $('tls').checked=saved.tls===true;

@@ -44,3 +44,6 @@ dialog:has(#household) #title{font-size:29px;letter-spacing:-1px;flex:1;padding-
 #updateSettings{margin:15px 0;font-size:14px}
 #updateAutomatic{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
 #updateRestore{display:block;margin:8px 0 0;padding:0}
+
+.stored-services .row button{width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.stored-services .row button:after{content:'›';font-size:20px;color:#737982;margin-left:auto}

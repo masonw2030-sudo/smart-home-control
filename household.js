@@ -72,7 +72,7 @@ function keyMenu(){
       if(!confirm('Remove this key from '+profile.name+'?'))return;
       try{
         profile.keys=(await api('vault',{action:'forget',provider:entry.provider,address:entry.endpoint,url:entry.endpoint,tls:true})).keys;
-        keyMenu();
+        renderDevices();keyMenu();
       }catch(err){$('error').textContent=err.message}
     },'danger'));
     $('keyList').append(row);

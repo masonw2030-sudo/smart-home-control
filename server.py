@@ -119,6 +119,8 @@ def sweep_sessions(s):
     s.sessions = {sid: value for sid, value in s.sessions.items()
                   if value[1] > now and s.inactivity.get(sid, (0, now+1))[1] > now}
     s.inactivity = {k:v for k,v in s.inactivity.items() if k in s.sessions}
+    for key in s.resumable-set(s.sessions):
+        household.revoke(s,key)
     s.unlocked={k:v for k,v in s.unlocked.items() if k in s.sessions}
     # Keep the per-session registry live for requests waiting on device I/O.
     # Replacing the inner dict could detach a pending disconnect or rollback.
@@ -177,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         if self.cookie is not None:
             expire = "" if self.cookie else "; Max-Age=0"
+            if self.cookie and self.cookie in self.server.resumable:
+                expire="; Max-Age="+str(max(0,int(self.server.sessions.get(self.cookie,(None,0))[1]-time.time())))
             self.send_header("Set-Cookie", f"forma_{self.server.server_port}={self.cookie}; HttpOnly; SameSite=Strict; Path=/{expire}")
         self.end_headers()
         self.wfile.write(raw)
@@ -201,9 +205,12 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         with s.lock:
             user, expiry, tag = self.session(sid)
+            if not user and self.path in ("/","/index.html"):
+                household.resume(s,sid)
+                user,expiry,tag=self.session(sid)
             if self.path == "/api/config":
                 return {"client": CLIENT, "desktop": s.desktop, "configured":household.configured(s.db),
-                        "remembered":household.remembered(s.db)}
+                        "resume":bool(household.AESGCM),"remembered":household.remembered(s.db)}
             if self.path == "/api/materials" or self.path.startswith("/materials/"):
                 if not user:
                     raise Problem(401, "Sign in again.")
@@ -288,6 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                 vault_key=household.derive(new,salt)
                 with s.db:
                     household.rotate(s.db,uid,old,vault_key)
+                    s.db.execute("DELETE FROM resumable WHERE owner=?",(uid,))
                     s.db.execute("UPDATE profiles SET salt=?, hash=? WHERE id=?",
                                  (salt, password_hash(new, salt), uid))
                 s.sessions = {k: v for k, v in s.sessions.items() if household.owner(s.db,v[0]) != uid}
@@ -305,6 +313,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             raise Problem(404, "Sign-in method unavailable.")
         s.attempts.pop()
+        household.revoke(s,sid)
         s.sessions.pop(sid, None)
         sweep_sessions(s)
         self.cookie = secrets.token_urlsafe(32)
@@ -316,6 +325,8 @@ class Handler(BaseHTTPRequestHandler):
         idle = row[0] if row else DEFAULT_IDLE_MINUTES
         if idle:
             s.inactivity[self.cookie]=(idle,time.time()+60*idle)
+        if self.path in ("/api/register","/api/login") and body.get("resume") is True:
+            household.retain(s,self.cookie)
         return {"session": tag, "expires": s.sessions[self.cookie][1], "idle": idle,
                 "choose":len(household.people(s.db,uid))>1}
 
@@ -353,6 +364,7 @@ class Handler(BaseHTTPRequestHandler):
                 s.inactivity[self.cookie]=s.inactivity[sid]
             if sid in s.unlocked:
                 s.unlocked[self.cookie]=s.unlocked.pop(sid)
+            if sid in s.resumable:household.retain(s,self.cookie)
             del s.sessions[sid]
             sweep_sessions(s)
             return {"session":new_tag}
@@ -372,13 +384,16 @@ class Handler(BaseHTTPRequestHandler):
                     s.inactivity[key]=(minutes,time.time()+60*minutes)
                 else:
                     s.inactivity.pop(key,None)
+                if key in s.resumable:household.retain(s,key)
             return {"idle":minutes}
         if self.path == "/api/active":
             if sid in s.inactivity:
                 minutes=s.inactivity[sid][0]
                 s.inactivity[sid]=(minutes,time.time()+60*minutes)
+                if sid in s.resumable:household.retain(s,sid)
             return {}
         if self.path == "/api/quit" and s.desktop:
+            for key in list(s.resumable):household.revoke(s,key)
             s.sessions.clear()
             s.unlocked.clear()
             for links in s.bridges.values():
@@ -390,6 +405,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if self.path == "/api/logout":
             del s.sessions[sid]
+            household.revoke(s,sid)
             s.unlocked.pop(sid,None)
             bridges.release_links(s.bridges.pop(sid,{}))
             s.inactivity.pop(sid,None)
@@ -519,6 +535,7 @@ def create_server(data=DATA, port=8050, *, online=False):
     server.updates=updates.Manager(data,ROOT,STATIC|{"login.html","index.html"},online)
     server.lock = RLock()
     household.setup(server.db)
+    server.resumable=set()
     server.unlocked={}
     server.sessions = {}
     server.bridges = {}
