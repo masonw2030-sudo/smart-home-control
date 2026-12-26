@@ -146,9 +146,11 @@ def exercise():
         assert page.locator("#cards article").count() == 60
         assert "2002" in page.inner_text("#count")
         assert "42" in page.locator("#cards article").nth(1).inner_text()
+        start = page.evaluate("performance.now()")
         page.fill("#search", "reading_1999")
         page.wait_for_selector("#cards article:has-text('reading_1999')")
         assert page.locator("#cards article").count() == 1
+        print("Filter 2002, Playwright and browser elapsed ms:",round(page.evaluate("performance.now()")-start))
         page.fill("#search", "")
         page.locator("#cards article select").first.select_option(index=1)
         click("#cards button:text-is(\"Turn on\")")

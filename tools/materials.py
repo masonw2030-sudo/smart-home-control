@@ -145,7 +145,6 @@ def build(directory, manifest):
         for i,_ in enumerate(pool.map(fetch,tasks.items()),1):
             if i%10==0:
                 print(f'Verified {i}/{len(tasks)} images',flush=True)
-    (directory/'catalog.js').write_text('window.FORMA_MATERIALS='+json.dumps(library,ensure_ascii=True)+';\n')
     (directory/'CREDITS.txt').write_text('Poly Haven • CC0 1.0 • https://polyhaven.com/license\n\n' +
         ''.join(f"{m['name']} — {m['author']} · https://polyhaven.com/a/{m['id']}\n" for m in library))
     print('Complete:',len(library),'materials,',sum(p.stat().st_size for p in tasks),'bytes')

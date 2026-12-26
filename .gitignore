@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local Forma data and downloaded scans
+*.sqlite3*
+/materials/
+/previews/
+/forma-plan*.json

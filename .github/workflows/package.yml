@@ -1,0 +1,52 @@
+name: Verify Forma packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [forma-studio]
+    paths: ['.github/workflows/package.yml', 'tools/package.py', 'tools/test_distribution.py']
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Use the verified surface cache if available
+        id: cache
+        uses: actions/download-artifact@v6
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51904695738
+          name: materials
+          path: materials
+      - if: steps.cache.outcome != 'success'
+        run: python tools/materials.py
+      - name: Build and check the archives
+        run: |
+          if ! command -v convert && ! command -v magick; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          python tools/package.py --assets materials
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tools/test_distribution.py
+          cd dist
+          sha256sum --check *.sha256
+      - name: Save both editions
+        uses: actions/upload-artifact@v6
+        with:
+          name: Forma-packages
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

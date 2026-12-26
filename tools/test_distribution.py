@@ -1,0 +1,80 @@
+"""Smoke-test both release archives against private, ephemeral accounts."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import textwrap
+import zipfile
+
+
+def test_archive(archive):
+    with tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(tmp)
+        root = Path(tmp)/archive.stem
+        subprocess.run([sys.executable, "-c", CHECK, archive.stem],cwd=root,check=True)
+
+
+CHECK=textwrap.dedent("""
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import server
+
+edition=sys.argv[1]
+with tempfile.TemporaryDirectory() as private, server.create_server(Path(private),0) as app, sync_playwright() as p:
+    threading.Thread(target=app.serve_forever,daemon=True).start()
+    try:
+        browser=p.chromium.launch()
+        page=browser.new_page()
+        errors=[]
+        requests=[]
+        page.on('pageerror',lambda err:errors.append(str(err)))
+        page.on('request',lambda request: requests.append(request.url))
+        base='http://localhost:'+str(app.server_port)
+        page.goto(base)
+        page.click('#switch')
+        page.fill('#username','archive-check')
+        page.fill('#password','test-profile-only')
+        page.click('#signin .primary')
+        page.wait_for_selector('#floors .entry')
+        assert all(url.startswith(base+'/') for url in requests),requests
+        assert not any('materials' in url for url in requests),requests
+        sizes=page.evaluate('performance.getEntriesByType("resource").reduce((sum, r)=>sum+r.encodedBodySize,0)')
+        print(edition, 'startup resources', sizes, 'bytes excluding HTML, 0 material requests')
+        assert sizes<500000
+        page.click('#addRoom')
+        page.fill('#name','Archive test')
+        if edition=='Forma-Full':
+            page.click('details.library summary')
+            page.wait_for_selector('.samples button')
+            assert page.locator('.samples button').count()==38
+            page.click('.samples button:first-child')
+            page.click('text=Inspect surface')
+            page.wait_for_selector('.sample-detail canvas',timeout=30000)
+            page.select_option('.sample-detail select','10')
+            page.click('.sample-detail button')
+        else:
+            assert page.locator('details.library').count()==0
+        page.click('#actions .primary')
+        page.wait_for_selector('text=Saved on device')
+        page.reload()
+        page.wait_for_selector('#rooms .entry')
+        if edition=='Forma-Full':
+            page.wait_for_function('performance.getEntriesByType("resource").some(r => r.name.includes("/materials/plywood.jpg"))')
+            scans=set(url for url in requests if '/materials/' in url and len(url.split('/')[-1])==36)
+            assert len(scans)==3,scans
+            print('Three maps opened and inspected. Saved floor restored from preview.')
+        assert not errors,errors
+        browser.close()
+    finally:
+        app.shutdown()
+        app.db.close()
+""")
+
+if __name__=="__main__":
+    for name in ("Forma-Core","Forma-Full"):
+        test_archive(Path("dist")/(name+".zip"))
