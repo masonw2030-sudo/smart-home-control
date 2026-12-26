@@ -156,7 +156,9 @@ function refreshPanel(force=false){
     field.append(button('Choose related readings',()=>chooseReadings(d),'link-readings'));
   }
   if(!offlineDevice(d))alertControls(field,d,p,h);
-  if(a.measurement)main.append(node('small','Bluetooth shares readings only. To play audio, choose Speakers & headphones.','panel-note'));
+  if(a.measurement)main.append(node('small',['headphones','speaker'].includes(physical)?
+    'Only battery level is available here. For audio, choose Speakers & headphones.':
+    'Bluetooth sensor readings are read-only.','panel-note'));
   else if(readOnly(d))main.append(node('small','Reconnect with Monitor only turned off to use supported controls.','panel-note'));
   for(const section of main.querySelectorAll('details'))if(oldOpen.has(section.className))section.open=true;
   if(focused)[...main.querySelectorAll('[aria-label]')].find(x=>x.getAttribute('aria-label')===focused)?.focus({preventScroll:true});

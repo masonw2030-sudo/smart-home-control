@@ -123,7 +123,7 @@ function stopHA(reason){
   for(const job of pending.values())job.reject(Error(reason));
   pending.clear();
   for(const d of sources.get('ha')?.items||[])busy.delete(d.entity_id);
-  sources.delete('ha');
+  sources.delete('ha');newChannels.delete('ha');
   prefs={...directPrefs};
   record(reason);notify(reason);combine();
 }
@@ -135,7 +135,7 @@ function disconnect(reason){
   else if(source.device)closeBluetooth(source);
     else if(key!=='ha')clearInterval(source.timer);
   }
-  sources.clear();busy.clear();
+  sources.clear();busy.clear();newChannels.clear();
   stopHA(reason);
 }
 
@@ -265,11 +265,16 @@ async function addDirect(data){
     return false;
   }
   const {id,name,items,provider}=result;
+  if(data.provider==='speaker'&&isComputer(name,items[0]?.attributes?.model)){
+    await api('device',{action:'disconnect',id});
+    throw Error('This looks like a computer. Nothing was added.');
+  }
   if(items.some(d=>byId.has(d.entity_id))){
     await api('device',{action:'disconnect',id});
     throw Error('Already connected to this device.');
   }
   const source={id,name,items,provider,address:data.address,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
+  source.lastRead=Date.now();
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
   },data.provider==='homeconnect'?300000:source.cloud?60000:15000);
@@ -303,18 +308,31 @@ async function pollDirect(source,cmd){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
       if(source.provider==='Samsung Wi-Fi' && err.message.startsWith('Wait a moment'))throw err;
-      if(source.provider==='Samsung Wi-Fi'||err.status===410 || (source.cloud && err.message.startsWith('Access denied')))clearInterval(source.timer);
+      if(source.provider==='Samsung Wi-Fi'||err.status===410 || (source.cloud && err.message.startsWith('Access denied'))){
+        clearInterval(source.timer);
+        source.timer=null;
+      }
       if(!source.error)record(source.name+' · '+err.message,'warning');
       source.error=err.message;
       source.items=source.items.map(d=>({...d,state:'unavailable'}));
       throw err;
     }finally{
-      source.polling=null;
+      source.polling=null;source.lastRead=Date.now();
       if(sources.has(id)){combine();reviewChannels(source)}
     }
   })();
   return source.polling;
 }
+
+// Re-read local states after sleep. Don't replay a command or bypass a
+// provider's timer, and don't initiate a connection in the background.
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||ended)return;
+  for(const source of sources.values()){
+    if(source.cloud||!source.timer||!source.lastRead||Date.now()-source.lastRead<15000)continue;
+    if(!source.polling&&!source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
+  }
+});
 
 async function removeSource(key){
   if(key==='ha'){stopHA('Home Assistant disconnected.');return}
@@ -324,7 +342,7 @@ async function removeSource(key){
   else if(source.device)closeBluetooth(source);
   else await api('device',{action:'disconnect',id:key});
   clearInterval(source.timer);
-  sources.delete(key);
+  sources.delete(key);newChannels.delete(key);
   record(source.name+' disconnected.');
   combine();
 }

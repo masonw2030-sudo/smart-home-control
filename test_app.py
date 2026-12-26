@@ -428,6 +428,81 @@ def exercise():
                     click('#close')
                     click('#connect')
                     click('#links .danger')
+                # Connect and control an actual relay protocol through the Wi-Fi result.
+                relays={'switch:0':{'output':False}}
+                writes=[]
+                def shelly(path,body=None,**kw):
+                    if path=='/rpc/Shelly.GetStatus':
+                        return relays
+                    assert path=='/rpc/Switch.Set' and kw.get('write')
+                    writes.append(body)
+                    relays['switch:0']['output']=body['on']
+                    return {}
+                switch=dict(provider='shelly',name='Hallway',address='192.168.1.85',label='Switch',symbol='switch')
+                with patch('nearby.discover',return_value=[switch]),patch.object(Source,'request',side_effect=shelly):
+                    click('[data-choice="wifi"]')
+                    click('#nearby button')
+                    assert not page.locator('#remember').count()
+                    page.uncheck('#monitor')
+                    click('#actions .primary')
+                    page.fill('#identitySearch','lamp')
+                    click('#identityOptions [data-type=lamp]')
+                    assert not writes and not page.locator('#panelMain input[type=range],#panelMain .preset-swatch').count()
+                    click('#panelMain .wide-power')
+                    wait_for_command(page)
+                    assert writes==[{'id':0,'on':True}]
+                    page.wait_for_selector('#panelMain .wide-power.powered')
+                    # A second output should wait until the current panel closes.
+                    relays['switch:1']={'output':False}
+                    page.evaluate('() => pollDirect([...sources.values()][0])')
+                    assert page.is_visible('#devicePanel')
+                    click('#close')
+                    page.wait_for_selector('#identityName:has-text("Switch 2")')
+                    click('#actions button:text-is("Not now")')
+                    page.evaluate('() => pollDirect([...sources.values()][0])')
+                    assert not page.is_visible('#identifyType') and len(writes)==1
+                    click('#connect')
+                    click('#links .danger')
+                    page.wait_for_selector('#cards article',state='detached')
+                # Service UUIDs aren't always advertised. Verify a name-filtered
+                # picker and a notify-only Bluetooth thermometer without writing to it.
+                page.evaluate(BLUETOOTH)
+                page.evaluate("""() => {
+                  const c=window.notification=new EventTarget();
+                  c.properties={notify:true};
+                  c.emit=value=>{
+                    c.value=new DataView(new ArrayBuffer(2));
+                    c.value.setInt16(0,value,true);
+                    c.dispatchEvent(new Event('characteristicvaluechanged'));
+                  };
+                  c.startNotifications=async()=>{setTimeout(()=>c.emit(1925),100);return c};
+                  testSensor.gatt.getPrimaryService=async id=>{
+                    if(id!==0x181a)throw Error('Missing service');
+                    return {async getCharacteristic(uuid){
+                      if(uuid!==0x2a6e)throw Error('Not a thermometer');
+                      return c;
+                    }};
+                  };
+                  navigator.bluetooth.requestDevice=async options=>{
+                    if(options.acceptAllDevices||options.filters[0].namePrefix!=='Out')throw Error('Missing name filter');
+                    return testSensor;
+                  };
+                }""")
+                click('[data-choice="bluetooth"]')
+                click('.bt-name summary')
+                page.fill('#sensorName','Out')
+                click('.bt-name button')
+                click('#identityOptions [data-type=temperature]')
+                page.wait_for_selector('#panelMain:has-text("19.25 °C")')
+                page.evaluate('notification.emit(2125)')
+                page.wait_for_selector('#panelMain:has-text("21.25 °C")')
+                click('#close')
+                click('#connect')
+                click('#links .danger')
+                page.wait_for_selector('#cards article',state='detached')
+                page.evaluate('notification.emit(2400)')
+                assert page.evaluate('!testSensor.gatt.connected && !sources.size')
+                print('Passed Wi-Fi relay feedback, delayed identification and live Bluetooth readings')
                 appliance={'haId':'123','type':'CoffeeMaker','name':'Coffee machine','brand':'Bosch'}
                 appliances={'data':{'homeappliances':[appliance]}}
                 with patch.object(Vendor,'request',side_effect=[appliances,appliances,{'data':{'status':[{'key':'BSH.Common.Status.OperationState','value':'Ready'}]}}]):

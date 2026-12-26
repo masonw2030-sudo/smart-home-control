@@ -192,3 +192,7 @@ dialog:has(#identifyType),dialog:has(#reviewList){width:min(590px,94vw)}
   #actions:has(.back) .identity-note{width:100%;max-width:none}
 }
 @media(max-height:560px){#identityOptions{max-height:45dvh}.identity-card{padding:8px 10px}}
+#fields .bt-name{padding:12px 14px;background:#f5f7fb;border-radius:15px;margin-bottom:14px}
+.bt-name summary{color:var(--accent);font-weight:570;cursor:pointer}
+#fields .bt-name p{margin:10px 0;font-size:14px;line-height:1.45}
+#fields .bt-name button{margin-top:9px}

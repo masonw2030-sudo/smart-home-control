@@ -103,8 +103,13 @@ function reviewLocal(row){
     connectDialog('ha');$('url').value='http://'+address+':8123';return;
   }
   if(['esp','openhab'].includes(provider))return connectDialog(provider,row);
-  modal('Connect over Wi-Fi','<div id="chosen"></div><p>Only connect hardware you recognise. Local traffic is unencrypted.</p>'+watchChoice,'Connect',async()=>{
-    await addDirect({provider,name,address,ref,tls:false,monitor:$('monitor').checked});
+  // Discovery tickets for UPnP expire. Never store them as reusable addresses.
+  const remember=!guest&&!ref?'<label class="check"><input id="remember" type="checkbox">Remember address on this profile</label>':'';
+  modal('Connect over Wi-Fi','<div id="chosen"></div><p>Only connect hardware you recognise. Local traffic is unencrypted.</p>'+watchChoice+remember,'Connect',async()=>{
+    const save=$('remember')?.checked;
+    const data={provider,name,address,ref,tls:false,monitor:$('monitor').checked};
+    if(await addDirect(data)===false)return false;
+    if(save&&!ended)rememberLink(data);
   });
   const selected=choiceRow(name,names[provider]+' · '+address,row.symbol,'blue',null);
   selected.disabled=true;$('chosen').append(selected);
@@ -116,6 +121,39 @@ function bluetoothPicker(){
   const list=$('btList');
   list.append(choiceRow('Speakers & headphones','Choose a connected audio output','speaker','pink',speakerPicker));
   $('btHelp').textContent=supported?'Choose a nearby Bluetooth LE sensor to read its battery or environmental measurements.':'For Bluetooth LE sensors, open Forma in Chrome on a compatible device and grant Bluetooth permission.';
+  if(!supported){
+    if(!offline&&navigator.clipboard?.writeText){
+      const copy=button('Copy Forma address for Chrome',async()=>{
+        try{
+          await navigator.clipboard.writeText(location.origin+(guest?'/guest':'/'));
+          if(list.isConnected)copy.textContent='Copied · Paste into Chrome on this device';
+        }catch{if(list.isConnected)$('btHelp').textContent='Open '+location.origin+' in Chrome on this device.'}
+      },'outlined');
+      $('fields').append(copy);
+    }
+    if(!socket)list.append(choiceRow('Home Assistant','Use an existing Bluetooth integration','cube','blue',()=>connectDialog('ha')));
+  }
+  if(supported){
+    const details=node('details','');
+    details.className='bt-name';
+    const field=node('input','');
+    Object.assign(field,{type:'text',id:'sensorName',placeholder:'First letters of the sensor name',maxLength:28});
+    field.setAttribute('aria-label','Bluetooth name prefix');
+    const find=button('Find by name',async()=>{
+      const prefix=field.value.trim();
+      if(!prefix){field.focus();return}
+      find.disabled=true;
+      try{
+        await chooseBluetooth(list,null,prefix);
+        if(list.isConnected&&dialog.open)dialog.close();
+      }catch(e){if(list.isConnected)$('error').textContent=e.message}
+      finally{find.disabled=false}
+    },'outlined');
+    field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find.click()}};
+    details.append(node('summary','Sensor missing from the list?'),
+      node('p','Search by the start of its Bluetooth name, including capitals. Only standard sensor readings are supported.'),field,find);
+    $('fields').append(details);
+  }
   if(supported && navigator.bluetooth.getDevices)navigator.bluetooth.getDevices().then(devices=>{
     for(const device of devices.filter(d=>!isComputer(d.name)).slice(0,16)){
       const b=choiceRow(device.name||'Sensor','Previously allowed · connect','bluetooth','purple',async()=>{

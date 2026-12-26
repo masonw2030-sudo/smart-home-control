@@ -184,19 +184,20 @@ function fitsType(d,p){
   }
   return p.domains.includes(k);
 }
+function mediaType(name=''){
+  const text=String(name).replaceAll('_',' ');
+  for(const [pattern,key] of [[/apple tv/i,'apple_tv'],[/android tv/i,'android_tv'],[/projector/i,'projector'],[/\btv\b|television/i,'tv'],[/soundbar/i,'soundbar'],[/receiver/i,'receiver'],[/headphones?/i,'headphones'],[/\bradio\b/i,'radio'],[/speaker|sonos/i,'speaker']])
+    if(pattern.test(text))return key;
+}
 function detectedType(d){
   const a=d.attributes||{},k=domain(d);
   if(a.measurement && typeLibrary.has(a.measurement))return a.measurement;
   if(k==='switch'&&a.device_class==='outlet')return 'plug';
+  if(k==='media_player'&&a.symbol==='speaker'&&d.entity_id.startsWith('media_player.speaker:'))return mediaType(a.friendly_name)||'speaker';
   if(a.symbol && typeLibrary.has(a.symbol))return a.symbol;
   if(k==='remote')return 'tv';
   if(k==='cover')return usableCover(d)?({blind:'blind',shutter:'shutter',awning:'awning',curtain:'curtain'}[a.device_class]||'shade'):a.device_class==='garage'?'garage':'cover';
-  if(k==='media_player'){
-    const text=[a.device_class,a.friendly_name,d.entity_id].join(' ').replaceAll('_',' ');
-    for(const [pattern,key] of [[/apple tv/i,'apple_tv'],[/android tv/i,'android_tv'],[/projector/i,'projector'],[/\btv\b|television/i,'tv'],[/soundbar/i,'soundbar'],[/receiver/i,'receiver'],[/headphones/i,'headphones'],[/radio/i,'radio']])
-      if(pattern.test(text))return key;
-    return 'speaker';
-  }
+  if(k==='media_player')return mediaType([a.device_class,a.friendly_name,d.entity_id].join(' '))||'speaker';
   if(k==='sensor'||k==='binary_sensor'){
     if(a.device_class){
       const match=[...typeLibrary.values()].find(t=>t.face===(k==='sensor'?'reading':'contact') && t.focus===a.device_class);
@@ -389,12 +390,10 @@ function needsType(d,source){
   if(typeLibrary.has(key)&&fitsType(d,typeLibrary.get(key)))return false;
   const k=domain(d),a=d.attributes||{};
   if(isComputer(a.friendly_name,a.device_class,a.model,d.entity_id))return false;
+  if(k==='media_player'&&source.provider==='Wi-Fi speaker')return !mediaType(a.friendly_name);
   if(a.symbol==='hub'||(a.symbol&&typeLibrary.has(a.symbol)&&!['switch','sensor'].includes(a.symbol)))return false;
   if(k==='switch')return detectedType(d)==='switch';
-  if(k==='media_player'||k==='remote'){
-    const name=[a.device_class,a.friendly_name,d.entity_id].join(' ').replaceAll('_',' ');
-    return !/\btv\b|television|speaker|soundbar|projector|receiver|headphone|sonos|\bradio\b/i.test(name);
-  }
+  if(k==='media_player'||k==='remote')return !mediaType([a.device_class,a.friendly_name,d.entity_id].join(' '));
   if(k==='sensor'||k==='binary_sensor'){
     if(['V','A','mA','Hz','kV'].includes(a.unit_of_measurement))return false;
     return ['sensor','binary_sensor'].includes(detectedType(d));
