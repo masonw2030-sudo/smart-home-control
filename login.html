@@ -15,17 +15,21 @@
   <div><h2>Your home,<br>in your hands.</h2>
   <p>Connect devices, check live readings and control your rooms from one place.</p></div>
  </section>
- <form id="signin">
+ <form id="signin" method="post" novalidate>
   <h1>Sign in</h1>
   <p id="intro">Open a profile saved on this computer.</p>
-  <label>Username<input autocomplete="username" required maxlength="32" id="username" placeholder="Your username" autocapitalize="none" spellcheck="false"></label>
+  <label for="username">Username or email</label>
+  <input name="username" autocomplete="username" required maxlength="254" id="username" placeholder="Username or email" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <small id="nameHint" hidden>Choose a username with 3–32 characters or use an email as your local name. No email is sent.</small>
   <label for="password">Password</label>
-  <div class="secret"><input type="password" autocomplete="current-password" minlength="12" maxlength="256" required placeholder="At least 12 characters" id="password"><button type="button" id="reveal" aria-pressed="false">Show</button></div>
+  <div class="secret"><input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="256" required placeholder="At least 12 characters" id="password"><button type="button" id="reveal" aria-pressed="false">Show</button></div>
+  <small id="caps" hidden>Caps Lock is on.</small>
   <p id="error" role="alert"></p>
   <button class="primary">Sign in</button>
   <div id="google"></div>
   <div class="join"><span id="prompt">New to Forma?</span><button id="switch" type="button">Create account</button></div>
-  <small class="privacy">Profiles and plans stay on this device.</small>
+  <a href="/guest" id="guest">Continue as guest</a>
+  <small class="privacy">Guest changes disappear when you reload or close the tab.</small>
  </form>
 </main>
 <script src="login.js"></script>

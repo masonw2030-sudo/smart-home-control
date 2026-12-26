@@ -236,3 +236,7 @@ article .toggle[aria-checked=true]{background:#25bb59}
 .shortcuts .row button:first-child{display:flex;text-align:left;align-items:start;flex-direction:column;gap:1px;flex:1;padding-left:5px}
 .shortcuts .row small{font-weight:400;font-size:12px}
 .shortcuts .row .danger{padding-inline:8px}
+#profile.guest{width:auto;border-radius:24px;font-size:14px;background:#eff1f4;color:#40434b;padding:0 14px;text-transform:none}
+#profile.guest:hover{background:#e2e5ea}
+#saveState.temporary:before{background:#d68c04}
+@media(max-width:410px){#profile.guest{font-size:12px;padding:0 9px}body.guest-mode #connect:not(.live) i{display:none}}

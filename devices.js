@@ -306,7 +306,7 @@ function connectionPanel(){
 $('connect').onclick=connectionPanel;
 
 const savedKey='forma.sources.v1';
-const savedLinks=offline?{}:loadPreferences(savedKey);
+const savedLinks=offline||guest?{}:loadPreferences(savedKey);
 function rememberLink({provider,address,tls,name,component,entity}){
   // Explicit allowlist. Never persist tokens or permission to issue commands.
   const id=[provider,address,component,entity].join(':');
@@ -357,7 +357,7 @@ function connectDialog(initial='ha',saved){
       const data={provider:kind,monitor,address:$('ip').value.trim(),name:$('alias').value.trim(),
         tls:$('tls').checked,entity:$('entityName')?.value,component:$('component')?.value,access:$('access')?.value};
       if(!data.tls&&!confirm('This connection uses unencrypted HTTP to '+data.address+'. Only continue if you trust this device and network.'))return false;
-      const remember=$('remember').checked;
+      const remember=!guest && $('remember').checked;
       await addDirect(data);
       if(remember && !ended)rememberLink(data);
     }
@@ -392,7 +392,7 @@ function connectDialog(initial='ha',saved){
       <label>Private IPv4 address<input id="ip" inputmode="decimal" required placeholder="192.168.1.42"></label>`+
       (kind==='esp'?'<div class="row"><label>Component<select id="component"><option>switch</option><option>light</option><option>sensor</option><option>binary_sensor</option></select></label><label>Entity name<input id="entityName" required maxlength="100"></label></div>':'')+
       '<label class="check"><input id="tls" type="checkbox">Use HTTPS with a trusted certificate</label>'+
-      '<label class="check"><input id="remember" type="checkbox">Remember address on this profile</label>'+
+      (guest?'':'<label class="check"><input id="remember" type="checkbox">Remember address on this profile</label>')+
       (kind==='openhab'?'<label id="credential" hidden>openHAB token (optional)<input id="access" type="password" autocomplete="off"></label>':'');
     $('tls').onchange=()=>{
       if(kind==='openhab'){
@@ -532,7 +532,7 @@ function renderDevices(){
       empty.append(privacy);
       if(!offline){
         const foot=node('div','','setup-foot');
-        foot.append(button('Security & sign-in',securityDialog),button('Open floor plan',()=>tab('plan')));
+        foot.append(guest?button('Guest · no saving',guestMenu):button('Security & sign-in',securityDialog),button('Open floor plan',()=>tab('plan')));
         empty.append(foot);
       }
     }else if(ready)empty.append(button('Clear filters',()=>filterRoom(''),'outlined'));

@@ -25,6 +25,9 @@ def check_build():
             conn = http.client.HTTPConnection("localhost", port, timeout=8)
             conn.request("GET", "/")
             assert b"login.js" in conn.getresponse().read()
+            conn.request("GET", "/guest")
+            guest = conn.getresponse()
+            assert b"account.js" in guest.read() and not guest.getheader("Set-Cookie")
             for path in server.STATIC:
                 conn.request("GET", "/" + path)
                 response = conn.getresponse()

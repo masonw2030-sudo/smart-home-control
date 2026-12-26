@@ -226,3 +226,12 @@ button,input,select{letter-spacing:inherit}
 #signin input:focus{background:white}
 #signin h1{font-size:38px;letter-spacing:-.045em}
 #signin label{color:#44474c}
+#signin .join{margin:12px 0 16px}
+#guest{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px;border-radius:15px;background:var(--wash);color:var(--accent);text-decoration:none;font-size:16px;font-weight:600}
+#guest:hover{background:color-mix(in srgb,var(--accent) 13%,white)}
+#guest:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#signin .privacy{border:0;padding-top:10px}
+#caps,#nameHint{display:block;margin-top:6px;font-size:13px}
+#caps{color:#9d4609}
+#signin #error:empty{display:none}
+#signin #error{margin:10px 0 2px;font-size:14px}

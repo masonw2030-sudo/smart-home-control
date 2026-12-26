@@ -318,7 +318,7 @@ $('backup').onclick=()=>{
    <small>Import replaces your layout. Use Undo to go back.</small>`);
  $('export').onclick=exportLayout;
  $('imageExport').onclick=exportImage;
- if(!offline)document.querySelector('.accountActions').append(button('Layout history',showRevisions,'outlined'));
+ if(!offline&&!guest)document.querySelector('.accountActions').append(button('Layout history',showRevisions,'outlined'));
  $('file').onchange=async e=>{
    const input=e.target,file=input.files[0];
    if(!file)return;

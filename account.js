@@ -1,5 +1,7 @@
 // Local files keep their own notebook. Server mode talks only to the current origin.
 const offline = location.protocol === 'file:';
+const guest = !offline && location.pathname === '/guest';
+const guestHeaders = () => guest && profile?.guestKey ? {'X-Forma-Guest':profile.guestKey} : {};
 const indicator = document.getElementById('saveState');
 const retry = document.getElementById('retry');
 const account = document.getElementById('profile');
@@ -18,10 +20,10 @@ async function api(path, data) {
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch('/api/' + path, {
-      cache:'no-store', signal:controller.signal,
+      cache:'no-store', signal:controller.signal, credentials:guest?'omit':'same-origin',
+      headers:{...guestHeaders(), ...(data ? {'Content-Type':'application/json'} : {})},
       ...(data ? {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({...data, session:profile.session})
+        method:'POST', body:JSON.stringify({...data, session:profile?.session})
       } : {})
     });
     const result = await response.json();
@@ -37,7 +39,7 @@ async function api(path, data) {
 
 // Coalesce rapid edits without acknowledging a revision until SQLite commits it.
 function flush() {
-  if (saving || !dirty || ended || saveError) return saving;
+  if (guest || saving || !dirty || ended || saveError) return saving;
   saving = Promise.resolve().then(async () => {
     saveStatus('Saving…');
     while (dirty && !ended) {
@@ -64,6 +66,7 @@ function flush() {
 
 function saveLocal(key, value) {
   if (ended) return;
+  if (guest) {profile.data[key]=value;return}
   if (offline) localPending.set(key,value);
   else profile.data[key] = value;
   dirty = true;
@@ -154,6 +157,22 @@ async function signOut(quit=false) {
     if (err.status === 401) endSession();
     else $('error').textContent = err.message;
   }
+}
+
+function guestMenu() {
+  modal('Guest mode','<p>Changes stay in this tab. Reloading, leaving or closing it clears your layout, favourites and connections. Device commands still affect real equipment.</p>',
+    'Leave guest mode',async()=>{
+      try{await api('logout',{})}finally{endSession()}
+    });
+}
+
+function releaseGuest(){
+  if(ended || !profile?.guestKey)return;
+  ended=true;
+  fetch('/api/logout',{method:'POST',credentials:'omit',keepalive:true,
+    headers:{...guestHeaders(),'Content-Type':'application/json'},
+    body:JSON.stringify({session:profile.session})}).catch(()=>{});
+  if(typeof disconnect==='function')disconnect('Guest session ended.');
 }
 
 function accountMenu() {
@@ -248,12 +267,26 @@ async function showRevisions() {
 
 async function start() {
   if (!offline) {
-    profile = await api('home');
+    if(guest){
+      profile = {...await api('guest',{}),data:Object.create(null)};
+      document.body.classList.add('guest-mode');
+      account.classList.add('guest');
+      account.textContent='Guest';
+      account.title='Guest mode · no saving';
+      account.setAttribute('aria-label',account.title);
+      account.onclick=guestMenu;
+      document.getElementById('backup').hidden=true;
+      indicator.classList.add('temporary');
+      saveStatus('Guest · changes won’t be saved');
+      window.addEventListener('pagehide',releaseGuest);
+    }else{
+      profile = await api('home');
+      account.textContent = profile.name.slice(0,1);
+      account.title = profile.name + ' · Your profile';
+      account.onclick = accountMenu;
+      saveStatus('On this device');
+    }
     account.hidden = false;
-    account.textContent = profile.name.slice(0,1);
-    account.title = profile.name + ' · Your profile';
-    account.onclick = accountMenu;
-    saveStatus('On this device');
     window.addEventListener('focus',checkSession);
     for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(event,markActive,{passive:true});
     document.addEventListener('visibilitychange', () => {if (!document.hidden) checkSession()});

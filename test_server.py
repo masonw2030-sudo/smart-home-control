@@ -21,11 +21,13 @@ class ProfileTests(unittest.TestCase):
         self.cookie = ""
         self.user = {"name": "alex", "password": "only-for-testing"}
 
-    def call(self, path, data=None, expected=200, origin=None):
+    def call(self, path, data=None, expected=200, origin=None, guest=None):
         port = self.server.server_port
         conn = http.client.HTTPConnection("localhost", port, timeout=5)
         headers = {"Origin": origin or f"http://localhost:{port}",
                    "Content-Type": "application/json", "Cookie": self.cookie}
+        if guest is not None:
+            headers["X-Forma-Guest"] = guest
         conn.request("GET" if data is None else "POST", path,
                      None if data is None else json.dumps(data), headers)
         response = conn.getresponse()
@@ -35,6 +37,51 @@ class ProfileTests(unittest.TestCase):
         conn.close()
         self.assertEqual(response.status, expected, raw)
         return json.loads(raw) if path.startswith("/api/") else raw
+
+    def test_guest_never_touches_a_saved_profile(self):
+        self.assertIn(b'Continue as guest', self.call('/'))
+        self.assertIn(b'account.js', self.call('/guest'))
+        self.call('/api/guest',{},403,origin='https://example.org')
+        self.call('/api/register', self.user)
+        original = self.call('/api/home')
+        cookie = self.cookie
+        total = self.server.db.total_changes
+        first = self.call('/api/guest',{})
+        second = self.call('/api/guest',{})
+        self.assertNotEqual(first['guestKey'],second['guestKey'])
+        self.assertEqual(cookie,self.cookie)
+        key = first['guestKey']
+        self.assertEqual(self.call('/api/session',guest=key)['session'],first['session'])
+        self.assertEqual(self.call('/api/materials',guest=key),[])
+        self.call('/api/home',expected=403,guest=key)
+        for path in ('home','revisions','revision','idle','password','quit','register'):
+            self.call('/api/'+path,{'session':first['session']},403,guest=key)
+        self.call('/api/active',{'session':second['session']},401,guest=key)
+        with patch.object(server.bridges.Source,'request',return_value={'on':True,'bri':88}):
+            self.call('/api/device',dict(action='connect',provider='wled',address='192.168.1.29',
+                                          session=first['session']),guest=key)
+        self.assertTrue(self.server.bridges['guest:'+key])
+        self.call('/api/logout',{'session':first['session']},guest=key)
+        self.assertNotIn('guest:'+key,self.server.bridges)
+        self.call('/api/session',expected=401,guest=key)
+        self.assertEqual(self.cookie,cookie)
+        self.assertEqual(self.call('/api/home'),original)
+        self.assertEqual(self.server.db.total_changes,total)
+
+    def test_login_identifier_cookie_and_bad_password(self):
+        account=dict(self.user,name='  Visitor+Home@Example.org  ')
+        result=self.call('/api/register',account)
+        self.assertTrue(self.cookie.startswith('forma_'+str(self.server.server_port)+'='))
+        self.cookie='bad name=oops; forma=other; '+self.cookie
+        self.assertEqual(self.call('/api/session')['session'],result['session'])
+        self.call('/api/logout',result)
+        account['name']='visitor+home@example.org'
+        self.call('/api/register',account,409)
+        self.call('/api/login',dict(account,password='not-the-right-password'),401)
+        self.call('/api/login',account)
+        self.assertEqual(self.call('/api/home')['name'],'Visitor+Home@Example.org')
+        self.call('/api/register',dict(account,name='Guest Studio'))
+        self.call('/api/register',dict(account,name='x@'),400)
 
     def test_accounts(self):
         self.assertIn(b"login.js", self.call("/"))

@@ -12,7 +12,6 @@ import secrets
 import sqlite3
 import time
 import webbrowser
-from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import RLock
 from collections import deque
@@ -172,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         if self.cookie is not None:
             expire = "" if self.cookie else "; Max-Age=0"
-            self.send_header("Set-Cookie", f"forma={self.cookie}; HttpOnly; SameSite=Strict; Path=/{expire}")
+            self.send_header("Set-Cookie", f"forma_{self.server.server_port}={self.cookie}; HttpOnly; SameSite=Strict; Path=/{expire}")
         self.end_headers()
         self.wfile.write(raw)
 
@@ -218,7 +217,9 @@ class Handler(BaseHTTPRequestHandler):
                             provider=user.split(":")[0], expires=expiry,
                             idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials),desktop=s.desktop)
         filename = self.path[1:]
-        if self.path in ("/", "/index.html"):
+        if self.path == "/guest":
+            filename = "index.html"
+        elif self.path in ("/", "/index.html"):
             filename = "index.html" if user else "login.html"
         elif filename not in STATIC or not (ROOT / filename).is_file():
             raise Problem(404, "No such page.")
@@ -246,8 +247,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise Problem(401, "Sign in to a local profile first.")
             else:
                 name = body.get("name")
-                if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{3,32}", name):
-                    raise Problem(400, "Use 3–32 letters, digits, dots, underscores or hyphens.")
+                name = name.strip() if isinstance(name, str) else ""
+                username = re.fullmatch(r"[A-Za-z0-9_. -]{3,32}", name)
+                email = len(name) <= 254 and re.fullmatch(
+                    r"[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", name)
+                if not username and not email:
+                    raise Problem(400, "Enter an email address or a username with 3–32 letters, digits, spaces, dots, underscores or hyphens.")
                 uid = "local:" + name.lower()
             password = body.get("password")
             if not isinstance(password, str) or not 12 <= len(password) <= 256:
@@ -290,6 +295,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def post(self, sid, body):
         s = self.server
+        if self.path == "/api/guest":
+            # Per-tab capability, never a profile or browser cookie.
+            sweep_sessions(s)
+            if sum(1 for key in s.sessions if key.startswith("guest:")) >= 64:
+                raise Problem(429, "Close unused guest tabs and try again in a few minutes.")
+            key = secrets.token_urlsafe(32)
+            token = secrets.token_urlsafe(24)
+            expires = time.time() + SESSION_SECONDS
+            s.sessions["guest:" + key] = ("guest", expires, token)
+            s.inactivity["guest:" + key] = (DEFAULT_IDLE_MINUTES, time.time() + DEFAULT_IDLE_MINUTES*60)
+            return dict(guestKey=key, session=token, expires=expires, idle=DEFAULT_IDLE_MINUTES,
+                        materials=len(s.materials))
         if self.path in ("/api/login", "/api/register", "/api/google", "/api/password"):
             return self.authenticate(sid, body)
         user, _, tag = self.session(sid)
@@ -325,7 +342,8 @@ class Handler(BaseHTTPRequestHandler):
             del s.sessions[sid]
             s.bridges.pop(sid,None)
             s.inactivity.pop(sid,None)
-            self.cookie = ""
+            if user != "guest":
+                self.cookie = ""
             return {}
         if self.path == "/api/home":
             return save_profile(s.db, user, body)
@@ -345,8 +363,24 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(403, "Open Forma at localhost.")
             if self.path in ("/","/api/config","/api/session","/api/active","/api/home","/api/login"):
                 self.server.last_page = time.monotonic()
-            cookies = SimpleCookie(self.headers.get("Cookie", ""))
-            sid = cookies["forma"].value if "forma" in cookies else ""
+            guest_key = self.headers.get("X-Forma-Guest")
+            if guest_key is not None:
+                # Guest requests never fall back to an account in another tab.
+                if self.path not in ("/api/session", "/api/device", "/api/active", "/api/materials",
+                                     "/api/logout") and not self.path.startswith("/materials/"):
+                    raise Problem(403, "This action requires a saved profile.")
+                if not re.fullmatch(r"[a-zA-Z0-9_-]{43}", guest_key):
+                    raise Problem(401, "Guest session ended.")
+                sid = "guest:" + guest_key
+            else:
+                # All localhost ports share one cookie jar. Ignore other apps and
+                # other running copies of Forma, including malformed cookie values.
+                cookie_name = f"forma_{self.server.server_port}="
+                sid = next((part.strip()[len(cookie_name):] for part in
+                            self.headers.get("Cookie", "").split(";")
+                            if part.strip().startswith(cookie_name)), "")
+                if not re.fullmatch(r"[a-zA-Z0-9_-]{43}", sid):
+                    sid = ""
             if self.command == "POST":
                 body = self.request_body(host)
                 if self.path == "/api/device":
@@ -381,7 +415,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(block)
                 return
             if isinstance(result, bytes):
-                mime = "text/html" if self.path == "/" else mimetypes.guess_type(self.path)[0]
+                mime = "text/html" if self.path in ("/", "/guest") else mimetypes.guess_type(self.path)[0]
                 self.reply(200, result, mime or "application/octet-stream")
             else:
                 self.reply(200, result)
@@ -389,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error":str(exc)})
         except Problem as exc:
             self.reply(exc.code, {"error": str(exc)})
-        except (CookieError, ValueError, RecursionError):
+        except (ValueError, RecursionError):
             self.reply(400, {"error": "Invalid request."})
         except sqlite3.Error:
             self.reply(500, {"error": "Database unavailable. Check disk and permissions."})
@@ -445,6 +479,7 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--open", action="store_true", help="Launch the local site in your browser")
+    parser.add_argument("--guest", action="store_true", help="Open an empty guest tab with saving disabled")
     parser.add_argument("--port", type=int, default=8050)
     args = parser.parse_args()
     if not hasattr(hashlib, "scrypt"):
@@ -464,8 +499,8 @@ def main():
     with server:
         address = f"http://localhost:{server.server_port}"
         print(f"Forma is running at {address}. Press Ctrl+C to stop.")
-        if args.open:
-            webbrowser.open(address)
+        if args.open or args.guest:
+            webbrowser.open(address + ("/guest" if args.guest else ""))
         try:
             server.serve_forever()
         except KeyboardInterrupt:

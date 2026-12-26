@@ -19,12 +19,18 @@ Connect a light, a sensor or a whole home hub. Check the readings, switch on the
 
 The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
-1. Choose **Create account** and a unique password of at least 12 characters. The app stores this profile on your computer.
+1. Choose **Continue as guest** to start without an account. For saving, choose **Create account** with a username or email and a unique password of at least 12 characters. An email here is a local account name. Google sign-in is separate.
 2. In **Devices**, choose an integration. Start in **Monitor only** to check the readings. To send commands, reconnect and clear that checkbox after checking which equipment you are controlling.
 3. Star frequently used devices. Press **⌘K** or **Ctrl+K** to search connected devices. Use the list button for a denser view. Open **Details** to see a device identifier.
 4. Select the coloured connection indicator to review or disconnect sources. Click your profile initial to change the inactivity setting, change a local password, sign out or quit the desktop app.
 
 Both desktop builds use a private loopback address. Closing all app tabs lets the companion exit after about five minutes. **Quit Forma** ends all sessions in that running copy immediately. The browser must run on the same computer. Do not forward the port.
+
+### Guest mode
+
+Each guest tab starts empty. You can connect devices and edit rooms, including using the Full surface library. The app keeps changes in memory without writing a profile, browser storage or cookies. Reloading, leaving or closing the tab discards the session. Guest sessions also expire after 15 minutes without input or 12 hours total. Real device commands still take effect. Select **Guest → Leave guest mode** to return.
+
+To go straight to a guest tab from the extracted Full or Core folder, use `python3 server.py --guest --port 0`. This selects a free local port even if an older copy is still running.
 
 ## Take a look
 
@@ -92,7 +98,7 @@ Install [Python 3.11 or newer](https://www.python.org/downloads/) with scrypt su
 python3 server.py --open
 ```
 
-Open [localhost:8050](http://localhost:8050) on that computer. Choose **Create account** and use a unique username and password of at least 12 characters. Keep Terminal running. Press Ctrl+C to stop the server. If port 8050 is busy, add `--port 8051` to the command and use the displayed address.
+Open [localhost:8050](http://localhost:8050) on that computer. Choose **Continue as guest** or create a local account. A local password must be at least 12 characters. Keep Terminal running. Press Ctrl+C to stop the server. If port 8050 is busy, add `--port 8051` to the command and use the displayed address.
 
 Local accounts work offline using the Python standard library. Each profile has separate plans, favourites and room assignments. Sessions sign out after 15 minutes of inactivity by default and always expire within 12 hours or on restart. Open your profile initial to change a local password, choose **Security & sign-in** for a 5, 15, 30 or 60 minute inactivity limit, or sign out before sharing your computer. Password changes end the other sessions. Automatic sign-out applies on the server, and an open dashboard checks the session every 15 seconds. There is no email password reset.
 
@@ -168,6 +174,8 @@ In **Add room** or **Edit room**, choose **Browse surface library**. Filter or s
 The scans remain CC0. See `materials/CREDITS.txt` in Full for the artists and sources. From a source checkout, use `python3 tools/materials.py` to download the locked library once, then `python3 tools/package.py --assets materials` to build both ZIPs under `dist/`. Building thumbnails requires ImageMagick. Core alone builds with `python3 tools/package.py`. No image tools are required to run a packaged edition.
 
 ## Troubleshooting
+
+- **Sign-in fails** — open the address printed by this copy of Forma. Use the same computer and OS user that created the account. Allow localhost cookies for saved profiles. Create a local account first if you have only used Guest. The email field does not sign you in to Google.
 
 - **Cannot open the page** — keep the server running, use localhost on the same computer and make sure no other app is using port 8050.
 - **Unsaved changes** — retry after restarting the connection. If another tab saved a newer version, export your layout before reloading. An expired session requires signing back in to the original account before recovering an unsaved layout. Reimport it only if you want to replace the newer layout.

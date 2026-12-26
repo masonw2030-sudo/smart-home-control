@@ -1,3 +1,16 @@
+// Guest maps use the tab's temporary capability. Never put it in URLs or cookies.
+async function loadMap(image,filename){
+  const url='/materials/'+filename;
+  if(!guest){
+    image.src=url;
+    return image.decode();
+  }
+  const response=await fetch(url,{headers:guestHeaders(),credentials:'omit',cache:'no-store'});
+  if(!response.ok)throw Error('Material unavailable.');
+  const local=URL.createObjectURL(await response.blob());
+  try{image.src=local;await image.decode()}finally{URL.revokeObjectURL(local)}
+}
+
 // No asset request during startup. The small catalog is read when a room uses it.
 const surfaces = new Map(), thumbs = new Map();
 let catalogRequest;
@@ -17,8 +30,7 @@ function floorTexture(ctx,id,point,unit,c,s,p){
       const item=surfaces.get(id);
       if(!item)return;
       const tile=new Image();
-      tile.src='/materials/'+item.id+'.jpg';
-      tile.decode().then(()=>{thumbs.set(id,tile);draw()}).catch(()=>thumbs.delete(id));
+      loadMap(tile,item.id+'.jpg').then(()=>{thumbs.set(id,tile);draw()}).catch(()=>thumbs.delete(id));
     }).catch(()=>thumbs.delete(id));
     return null;
   }
@@ -64,7 +76,8 @@ function surfacePicker(room){
       const image=new Image();
       image.loading='lazy';
       image.alt='';
-      image.src='/materials/'+item.id+'.jpg';
+      if(guest)loadMap(image,item.id+'.jpg').catch(()=>{image.alt='Preview unavailable'});
+      else image.src='/materials/'+item.id+'.jpg';
       b.prepend(image);samples.append(b);
     }
     if(!samples.children.length)samples.append(node('p','No matches.'));
@@ -101,7 +114,7 @@ async function inspectSurface(view,item) {
   try{
     const images=await Promise.all([item.color,item.normal,item.rough].map(async path=>{
       const img=new Image();
-      img.src='/materials/'+path;await img.decode();return img;
+      await loadMap(img,path);return img;
     }));
     if(!panel.isConnected)return;
     const size=384;
