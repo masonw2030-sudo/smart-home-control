@@ -24,6 +24,8 @@ FILES = (
     "docs/mobile-connections.webp", "docs/mobile-login.webp", "docs/pair.webp",
     "docs/plan.webp", "docs/preferences.webp", "docs/security.webp",
     "docs/sources.webp", "docs/catalogue.webp", "docs/remote.webp", "docs/mobile-remote.webp",
+    "docs/launch.webp", "docs/mobile-launch.webp", "docs/identify.webp",
+    "docs/mobile-identify.webp", "docs/bluetooth.webp", "docs/ble-setup.webp",
     "docs/washer.webp", "docs/household.webp", "docs/updates.webp",
     "catalogue.js", "panels.js", "panels.css", "television.py", "requirements-tv.txt",
     "household.js", "household.css", "household.py", "requirements-local.txt", "updates.py", "updates.js",

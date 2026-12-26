@@ -427,7 +427,9 @@ function identifyNewDevices(source,items=source.items){
     const waiting=list.map(id=>byId.get(id)).filter(d=>d&&needsType(d,source));
     if(!waiting.length){dialog.close();return}
     modal('Identify devices','<p id="reviewCount"></p><input type="search" id="reviewSearch" aria-label="Search new devices" placeholder="Search new devices"><div id="reviewList" class="target-list"></div>');
-    $('reviewCount').textContent=waiting.length+' devices have no clear type. Choose any you recognise or finish later from their cards.';
+    $('reviewCount').textContent=waiting.length===1?
+      'One device still needs a type. You can also choose it later from its card.':
+      waiting.length+' devices have no clear type. Choose any you recognise or finish later from their cards.';
     const rows=$('reviewList'),field=$('reviewSearch');
     const render=()=>{
       const q=field.value.trim().toLowerCase();

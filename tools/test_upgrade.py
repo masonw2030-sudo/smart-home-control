@@ -15,7 +15,7 @@ import threading
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def test(previous,browser):
+def verify_upgrade(previous,browser):
     previous=Path(previous).resolve()
     sys.path.insert(0,str(previous))
     import server
@@ -101,4 +101,4 @@ def test(previous,browser):
 
 
 if __name__=='__main__':
-    test(sys.argv[1],os.getenv('FORMA_ENGINE'))
+    verify_upgrade(sys.argv[1],os.getenv('FORMA_ENGINE'))

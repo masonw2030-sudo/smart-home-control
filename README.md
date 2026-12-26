@@ -1,4 +1,4 @@
-# Forma 2.2
+# Forma 2.2.1
 
 [Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) · [All editions and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
@@ -7,6 +7,18 @@ Pick from **84 device types**, control a TV, check a wash cycle or play your own
 ![A TV, speakers, appliances and lighting in the Forma dashboard](docs/appliances.webp)
 
 *Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
+
+## What’s new in 2.2.1
+
+**Already on 2.2.0?** Open your main profile and choose **Updates → Check for updates → Install and reload**. This also works in Full. The material library stays on your computer. Download the new desktop package only if you want the new icon in Finder or Windows too.
+
+| Opening Forma | Identifying a Wi-Fi switch |
+| --- | --- |
+| ![Blue house logo on the startup screen](docs/launch.webp) | ![Device choices for a switch with power control](docs/identify.webp) |
+
+Forma shows the new house logo for at least three seconds when you open or reload a page. Your home loads in parallel. The screen stays up if the session needs more time. Reduced motion keeps the logo still.
+
+When Forma can read a new device but can’t identify its type, choose what it is. For example, choose **Table lamp** for a lamp plugged into a relay. A relay can switch power, while brightness and colour require a light that supports them. **Not now** keeps the connection. Choose **Change type** on its panel later. A hub with several unknown devices opens one searchable list.
 
 ## Get started
 
@@ -84,7 +96,12 @@ The updater trusts this project's stable GitHub release and GitHub HTTPS. It doe
 <details>
 <summary>Small-screen layouts</summary>
 
-The interface adapts to narrow browser windows. These are phone-size browser tests. The desktop companion stays private to the computer running it.
+The screenshots below show a phone-size browser window. The desktop companion stays private to the computer running it.
+
+<p>
+  <img src="docs/mobile-launch.webp" width="255" alt="Narrow launch screen">
+  <img src="docs/mobile-identify.webp" width="255" alt="Narrow switch setup screen">
+</p>
 
 <p>
   <img src="docs/mobile-remote.webp" width="255" alt="Narrow TV remote">
@@ -96,6 +113,10 @@ The interface adapts to narrow browser windows. These are phone-size browser tes
 ## Connect a home
 
 **Wi-Fi** listens for supported local services for about three seconds. It sends mDNS, SSDP and a single WiZ status query only when you request a search. Allow local network access if prompted and search again. Select a result to review its name and address. If nothing appears, try **Enter an address** to identify one device or **Manual setup** to choose its protocol. A product simply being on the same network does not guarantee a usable local API.
+
+Forma skips recognisable computer names such as MacBook and LAPTOP in the Wi-Fi results and Bluetooth setup. Names can be incomplete, so check the device before connecting. Existing hub entries stay as they are. An unsupported address offers other setup options without creating a device.
+
+For a supported Wi-Fi address, tick **Remember address on this profile** to save a shortcut. Reconnecting starts in **Monitor only** again. Turning on controls requires a separate choice. Returning to the tab refreshes stale local readings without repeating commands.
 
 **Bluetooth** opens your browser's permission picker for compatible sensors. **Speakers** lets you choose an audio output, play your own files or find a compatible network player. **Accounts** works with existing tokens for devices linked to a manufacturer.
 
@@ -147,9 +168,17 @@ Wi-Fi speakers can offer local UPnP controls even without an account. The transp
 
 ### Bluetooth LE
 
-Use **Devices → Bluetooth → Choose sensor** in a browser with Web Bluetooth. The browser asks which device you want to share. Forma reads standard battery, temperature, humidity, pressure and illuminance values every 30 seconds while visible and never writes to the sensor. Device Information can supply manufacturer and model. The Bluetooth identifier stays in the browser. A digest can be saved with favourites or room assignments. Browser permissions may persist until revoked in site settings.
+| Find a sensor | Choose the main reading |
+| --- | --- |
+| ![Bluetooth picker with optional name search](docs/bluetooth.webp) | ![Main reading choices from a Bluetooth sensor](docs/ble-setup.webp) |
 
-If the option is unavailable, try Chrome on a supported computer. Many products use proprietary services. Those may be available via a supported hub.
+1. Open **Devices → Bluetooth → Choose sensor**. If the option is unavailable, open the same local Forma address in Chrome on this computer. For speakers, pair in system settings and choose **Speakers & headphones**.
+2. If a sensor is missing, open **Sensor missing from the list?** and enter the first letters of its Bluetooth name, including capitals. The browser still asks you to select a device.
+3. Choose the main reading once. The panel groups its other readings. Reconnect by selecting the same sensor again. A saved profile remembers the choice for the same device identifier. A guest tab forgets it on reload.
+
+Forma can read standard Bluetooth LE battery level, temperature, humidity, pressure and illuminance. It polls readable values every 30 seconds while visible and listens to supported sensors that send readings as notifications. It never sends equipment commands over this link. A battery reading alone cannot control music. Products with proprietary services may need a compatible hub.
+
+Device Information can supply manufacturer and model. The Bluetooth identifier stays in the browser. A digest can be saved with favourites or room assignments. Browser permissions may persist until revoked in site settings.
 
 ### Direct LAN connections
 
@@ -281,6 +310,8 @@ Run `python3 -m unittest test_server test_bridges test_connections test_local` t
 - `model.js` projects 3D wall and floor geometry onto Canvas and maps pointer positions back to the active floor.
 - `devices.js` uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) for authentication, snapshots, state events and service calls.
 - The original Python utilities use the HA_URL and HA_TOKEN environment variables. Run `python3 check_connection.py` for a read-only check or `python3 smart_home.py list` to list lights and switches.
+
+The update test installs the current interface through the 2.2.0 app using a simulated GitHub download. It checks that a saved room survives, that only changed files download and that the verified interface survives a restart.
 
 The [browser and account checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/checks.yml) include a 2,002-entity Home Assistant fixture, LAN, SmartThings, Home Connect and Bluetooth test doubles, local audio, grid alignment, session expiry and an isolated temporary database. [Desktop checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/desktop.yml) extract each application, run its executable, create an isolated account and verify its UI files. The [package tests](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/package.yml) load each edition, open a material and verify image requests and archives. Physical devices, live vendor services and Google authentication require testing with the relevant equipment and credentials.
 
