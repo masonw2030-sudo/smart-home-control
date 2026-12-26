@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 import socket
+import math
 import threading
 import time
 from urllib.parse import quote, urlencode
@@ -44,9 +45,12 @@ def component_name(name):
     return name
 
 
+def no_constants(value):
+    raise ValueError("Invalid number")
+
 def read_json(raw):
     try:
-        return json.loads(raw)
+        return json.loads(raw,parse_constant=no_constants)
     except (ValueError, RecursionError):
         raise DeviceError("The device did not return valid JSON.") from None
 
@@ -58,6 +62,7 @@ class Source:
     tls: bool
     name: str
     port: int
+    monitor: bool = False
     esp_kind: str = ""
     esp_name: str = ""
     token: str = field(default="", repr=False)
@@ -74,7 +79,7 @@ class Source:
         name = form.get("name") or PROVIDERS[kind]
         if not isinstance(name, str) or len(name) > 48:
             raise DeviceError("Give the device a name up to 48 characters.")
-        source = cls(kind, address, tls, name, port)
+        source = cls(kind, address, tls, name, port, monitor=form.get("monitor", False) is not False)
         if kind == "esp":
             source.esp_kind = form.get("component")
             if source.esp_kind not in ("switch","light","sensor","binary_sensor"):
@@ -135,6 +140,10 @@ class Source:
 
         def add(kind, handle, title, state, *, channel=None, **attrs):
             entity_id = kind + "." + prefix + str(handle)
+            if len(rows)>=5000:
+                raise DeviceError("More than 5,000 items. Narrow the integration in your hub.")
+            if isinstance(state,float) and not math.isfinite(state):
+                state="unavailable"
             attrs["friendly_name"] = str(title)[:140]
             rows.append({"entity_id":entity_id, "state":str(state)[:512], "attributes":attrs})
             if channel is not None:
@@ -210,6 +219,8 @@ class Source:
         return {"id":self.key,"name":self.name,"provider":PROVIDERS[self.provider],"items":rows}
 
     def send(self, body):
+        if self.monitor:
+            raise DeviceError("This source is connected in monitor-only mode.")
         entity = body.get("entity")
         if not isinstance(entity,str) or entity not in self.controls:
             raise DeviceError("Select a controllable device from the current connection.")
@@ -281,6 +292,8 @@ def dispatch(server, sid, body):
             if links.get(source.key) is not source or sid not in server.sessions:
                 raise DeviceError("Connection ended.")
             if action=="send":
+                if session[1]<=time.time():
+                    raise DeviceError("Session expired.")
                 source.send(body)
             elif action not in ("connect","read"):
                 raise DeviceError("Unsupported action.")

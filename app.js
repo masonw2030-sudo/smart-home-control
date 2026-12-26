@@ -147,7 +147,7 @@ function tab(name){
    b.classList.toggle('active',b.dataset.tab===name);
  }
  if(name==='devices')renderDevices();
- if(name==='plan')draw();
+ if(name==='plan'){quickControls();draw()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
 function setMode(value){

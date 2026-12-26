@@ -53,6 +53,14 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(DeviceError):
             connect('openhab',access='test-token')
 
+    def test_monitor_only(self):
+        src=connect('wled',monitor=True)
+        with patch.object(Source,'request',return_value={"on":True,"bri":34}) as call:
+            item=src.snapshot()['items'][0]
+            with self.assertRaises(DeviceError):
+                src.send({"entity":item["entity_id"],"service":"turn_off"})
+            self.assertEqual(call.call_count,1)
+
     def test_tasmota(self):
         self.exercise(connect('tasmota'),{'StatusSTS':{'POWER2':'ON'}},
                       'turn_off',('/cm?cmnd=POWER2+OFF',))

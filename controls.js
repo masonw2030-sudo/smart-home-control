@@ -52,6 +52,11 @@ function card(d, compact=false) {
   state.append(value);
   box.append(row,node('strong',friendly(d)),node('small',id,'identifier'),state);
 
+  if (readOnly(d) || offlineDevice(d)) {
+    if(readOnly(d))state.append(node('small','Monitor only'));
+    if(!compact)box.append(roomSelect(d));
+    return box;
+  }
   function action(label,service,data={},cls='outlined') {
     const b=button(label,()=>command(d,service,data),cls);
     b.disabled=blocked;
@@ -139,14 +144,16 @@ function card(d, compact=false) {
       slider('Volume',Math.round(100*a.volume_level),0,100,1,'%','volume_set',n=>({volume_level:n/100}));
     }
   }
-  if (!compact) {
+  if(!compact)box.append(roomSelect(d));
+  return box;
+}
+
+function roomSelect(d) {
     const select=node('select','');
     select.setAttribute('aria-label','Room for '+friendly(d));
     options(select,[['','Unassigned'],...roomOptions()],assigned(d));
     select.onchange=()=>savePref(d,{room:select.value});
-    box.append(select);
-  }
-  return box;
+    return select;
 }
 
 // Keep focus and active slider gestures intact during unrelated state updates.
@@ -187,14 +194,14 @@ function quickControls() {
 
 function assignmentDialog(room){
   if (!ready) { $('connect').click(); return }
-  const ws=socket;
+  const ws=socket, keys=[...sources.keys()].join();
   const chosen=new Set(entities.filter(d=>assigned(d)===room.id).map(d=>d.entity_id));
   const original=new Set(chosen);
   modal('Devices in '+room.name,
     '<p>Assign devices to this room in Forma. Changes only affect this profile.</p>'+
     '<input id="pickSearch" type="search" placeholder="Find a device" aria-label="Find a device">'+
     '<div id="picks"></div><small id="pickCount"></small>','Save assignments',()=>{
-      if(socket!==ws || !ready)throw Error('Connection changed. Reopen the device picker.');
+      if(socket!==ws || !ready || keys!==[...sources.keys()].join())throw Error('Connection changed. Reopen the device picker.');
       for(const d of entities){
         const id=d.entity_id;
         if(chosen.has(id)!==original.has(id)) prefs[id]={...prefs[id],room:chosen.has(id)?room.id:''};

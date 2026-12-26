@@ -143,6 +143,32 @@ function accountMenu() {
   list.append(exit);
 }
 
+function securityDialog() {
+  modal('Security & sign-in', `
+    <p id="providerInfo"></p>
+    <label>Sign out after inactivity<select id="idle">
+      <option value="0">Session limit only (12 hours)</option>
+      <option value="5">5 minutes</option><option value="15">15 minutes</option>
+      <option value="30">30 minutes</option><option value="60">1 hour</option>
+    </select></label>
+    <p>Automatic sign-out disconnects controls. Background sensor updates do not count as interaction.</p>
+    <small>Device connections are held in memory. Your plan and preferences are saved locally in SQLite. Protect this computer and its backups.</small>`,
+    'Save settings',async()=>{
+      const result=await api('idle',{minutes:Number($('idle').value)});
+      profile.idle=result.idle;
+      notify('Sign-in preferences saved.');
+    });
+  $('providerInfo').textContent=profile.name+' · '+profile.provider+' · Session ends by '+
+    new Date(profile.expires*1000).toLocaleString();
+  $('idle').value=profile.idle;
+}
+let lastActive=0;
+function markActive(e) {
+  if(ended || !e.isTrusted || Date.now()-lastActive<15000)return;
+  lastActive=Date.now();
+  api('active',{}).catch(err=>{if(err.status===401)checkSession()});
+}
+
 function passwordDialog() {
   modal('Change password', `
     <p>Other sessions for this account will be signed out.</p>
@@ -199,8 +225,9 @@ async function start() {
     account.onclick = accountMenu;
     saveStatus('On this device');
     window.addEventListener('focus',checkSession);
+    for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(event,markActive,{passive:true});
     document.addEventListener('visibilitychange', () => {if (!document.hidden) checkSession()});
-    setInterval(checkSession,30000);
+    setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
   for (const src of ['app.js','model.js','studio.js','controls.js','devices.js']) {

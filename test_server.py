@@ -85,6 +85,19 @@ class ProfileTests(unittest.TestCase):
             self.call("/api/home", dict(state, data={server.PLAN: layout}), 400)
         self.assertEqual(state, self.call("/api/home"))
 
+    def test_inactivity_excludes_background_reads(self):
+        self.call('/api/register', self.user)
+        tag = self.call('/api/home')['session']
+        self.call('/api/idle', dict(session=tag, minutes=1), 400)
+        start=server.time.time()
+        self.call('/api/idle', dict(session=tag, minutes=5))
+        with patch.object(server.time, "time", return_value=start+200):
+            self.call('/api/active', dict(session=tag))
+        with patch.object(server.time, "time", return_value=start+410):
+            self.call('/api/session')
+        with patch.object(server.time, "time", return_value=start+510):
+            self.call('/api/home', expected=401)
+
     def test_local_password_change(self):
         self.call("/api/register", self.user)
         first = self.cookie

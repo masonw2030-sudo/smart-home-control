@@ -2,6 +2,7 @@
 let entities=[], socket=null, haReady=false, ready=false, seq=0, prefs={}, storage='';
 let timeout, heartbeat, connecting=false, scheduled, roomVersion='', onlyStars=false, shown=60;
 const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
+const readOnly = d => !!sources.get(d.source)?.monitor;
 const localKey='forma.devices.direct.v1';
 const names={ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
 const info={
@@ -60,7 +61,8 @@ function combine(){
   $('connect').classList.toggle('live',active>0);
   $('connect').querySelector('span').textContent=connecting?'Connecting…':active?active+' connected':ready?'Check connections':'Connect home';
   $('refresh').disabled=!ready;
-  renderDevices();draw();
+  if(!ready || !$('devices').hidden)renderDevices();
+  if(!$('plan').hidden){quickControls();draw()}
 }
 
 function message(ws,type,data={}){
@@ -131,17 +133,17 @@ async function syncHA(){
       mergeEvent(next,id,d);
     }
     ws.states=next;
-    sources.set('ha',{name:'Home Assistant',provider:'Home Assistant',items:[...next.values()]});
+    sources.set('ha',{name:'Home Assistant',provider:'Home Assistant',items:[...next.values()],monitor:ws.monitor,tls:ws.url.startsWith('wss:')});
     combine();
   })();
   try{await ws.syncing}finally{ws.buffer=null;ws.syncing=null}
 }
 
-function openConnection(target,token){
+function openConnection(target,token,monitor){
   if(socket)throw Error('Home Assistant already connected.');
   const ws=new WebSocket(target);
   socket=ws;connecting=true;
-  ws.states=new Map();
+  ws.states=new Map();ws.monitor=monitor;
   combine();
   timeout=setTimeout(()=>{if(ws===socket)stopHA('Connection timed out.')},20000);
   storage='forma.devices.'+target.href;
@@ -212,7 +214,7 @@ async function addDirect(data){
     await api('device',{action:'disconnect',id});
     throw Error('Already connected to this device.');
   }
-  const source={id,name,items,provider,error:'',polling:false};
+  const source={id,name,items,provider,error:'',polling:false,tls:data.tls,monitor:data.monitor};
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
   },15000);
@@ -228,6 +230,7 @@ async function pollDirect(source,cmd){
   }
   const id=source.id;
   if(!sources.has(id))return;
+  if(cmd && (source.monitor || !source.items.some(d=>d.entity_id===cmd.entity && d.state===cmd.before)))throw Error('Device changed. Review its state and try again.');
   source.polling=(async()=>{
     try{
       const response=await api('device',{id,action:cmd?'send':'read',...cmd});
@@ -273,13 +276,18 @@ function connectionPanel(){
   for(const [key,source] of links){
     const line=node('div','','row version');
     const info=node('div',source.name);
-    info.append(node('small',source.error||source.items.length+' entities · '+source.provider));
+    info.append(node('small',source.error||source.items.length+' entities · '+(source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on')));
     const b=button('Disconnect',async()=>{
       b.disabled=true;
       try{await removeSource(key);dialog.close()}catch(err){$('error').textContent=err.message;b.disabled=false}
     },'danger');
     line.append(info,b);$('links').append(line);
   }
+  if(links.length>1)$('actions').append(button('Disconnect all',async()=>{
+    const results=await Promise.allSettled(links.map(([key])=>removeSource(key)));
+    if(results.some(r=>r.status==='rejected')){connectionPanel();$('error').textContent='Some connections could not be closed.'}
+    else dialog.close();
+  },'danger'));
   if(!offline || !socket)$('actions').append(button('Add connection',()=>connectDialog(socket?'wled':'ha'),'primary'));
 }
 $('connect').onclick=connectionPanel;
@@ -288,8 +296,9 @@ function connectDialog(initial='ha'){
   modal('Connect a source',`
     <label>Integration<select id="provider"></select></label>
     <p id="guide"></p><div id="inputs"></div>
+    <label class="check"><input type="checkbox" id="monitor">Monitor only · disable controls</label>
     <small id="privacy"></small>`,'Connect',async()=>{
-    const kind=$('provider').value;
+    const kind=$('provider').value,monitor=$('monitor').checked;
     if(kind==='ha'){
       const target=new URL($('url').value);
       if(!['http:','https:'].includes(target.protocol)||target.username||target.password||target.search||target.hash)
@@ -299,10 +308,10 @@ function connectDialog(initial='ha'){
       target.pathname=target.pathname.replace(/\/$/,'')+'/api/websocket';
       const token=$('token').value.trim();
       if(!token)throw Error('Enter an access token.');
-      openConnection(target,token);
+      openConnection(target,token,monitor);
       $('token').value='';
     }else{
-      const data={provider:kind,address:$('ip').value.trim(),name:$('alias').value.trim(),
+      const data={provider:kind,monitor,address:$('ip').value.trim(),name:$('alias').value.trim(),
         tls:$('tls').checked,entity:$('entityName')?.value,component:$('component')?.value,access:$('access')?.value};
       if(!data.tls&&!confirm('This connection uses unencrypted HTTP to '+data.address+'. Only continue if you trust this device and network.'))return false;
       await addDirect(data);
@@ -363,13 +372,18 @@ function savePref(d,data){
 
 async function command(d,service,args={}){
   const id=d.entity_id, key=d.source, source=sources.get(key);
-  if(!ready||ended||busy.has(id)||!source)return;
+  if(!ready||ended||busy.has(id)||!source||source.monitor)return;
   const latest=byId.get(id);
   if(!latest||latest.source!==key||latest.state!==d.state||offlineDevice(latest)){
     notify('Device changed. Check the latest state and try again.');renderDevices();return;
   }
   busy.add(id);renderDevices();
   try{
+    if(!offline && key==='ha'){
+      const session=await api('session');
+      if(session.session!==profile.session){endSession();return}
+      if(source!==sources.get(key)||byId.get(id)?.state!==d.state)throw Error('State changed. Check the device.');
+    }
     if(key==='ha'){
       const ws=socket;
       await message(ws,'call_service',{domain:domain(d),service,service_data:{entity_id:id,...args}});
@@ -377,10 +391,11 @@ async function command(d,service,args={}){
       record(friendly(d)+' · '+service.replaceAll('_',' ')+' accepted','check');
       try{await syncHA()}catch{notify('Command accepted. Refresh to verify the state.')}
     }else{
-      await pollDirect(source,{entity:id,service,args});
+      await pollDirect(source,{entity:id,before:d.state,service,args});
       if(sources.has(key))record(friendly(d)+' · '+service.replaceAll('_',' ')+' sent','check');
     }
   }catch(err){
+    if(err.status===401){endSession();return}
     if(sources.has(key)){
       record(friendly(d)+' · '+err.message,'warning');
       notify(err.message);

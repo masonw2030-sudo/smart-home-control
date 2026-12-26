@@ -15,6 +15,7 @@ import webbrowser
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import RLock
+from collections import deque
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path.home() / ".forma"
@@ -110,6 +111,28 @@ def list_revisions(db, user):
     return {"items": items}
 
 
+def sweep_sessions(s):
+    now = time.time()
+    s.sessions = {sid: value for sid, value in s.sessions.items()
+                  if value[1] > now and s.inactivity.get(sid, (0, now+1))[1] > now}
+    s.inactivity = {k:v for k,v in s.inactivity.items() if k in s.sessions}
+    s.bridges = {k:{link:source for link,source in links.items()
+                    if time.monotonic()-source.last_used < bridges.IDLE_LIMIT}
+                 for k,links in s.bridges.items() if k in s.sessions}
+    while s.connections and now - s.connections[0] > 60:
+        s.connections.popleft()
+
+
+class LocalServer(ThreadingHTTPServer):
+    def service_actions(self):
+        # Expire inactive sessions and device credentials even with no page open.
+        if self.lock.acquire(blocking=False):
+            try:
+                sweep_sessions(self)
+            finally:
+                self.lock.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     # No access log. Credentials and layouts don't belong in terminal output.
     def log_message(self, *args):
@@ -158,9 +181,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def session(self, sid):
         s = self.server
-        now = time.time()
-        s.sessions = {k: v for k, v in s.sessions.items() if v[1] > now}
-        s.bridges = {k:v for k,v in s.bridges.items() if k in s.sessions}
+        sweep_sessions(s)
         return s.sessions.get(sid, (None, None, None))
 
     def get(self, sid):
@@ -177,7 +198,8 @@ class Handler(BaseHTTPRequestHandler):
                 name, data, version = s.db.execute(
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
                 return dict(name=name, data=json.loads(data), version=version, session=tag,
-                            provider=user.split(":")[0], expires=expiry)
+                            provider=user.split(":")[0], expires=expiry,
+                            idle=s.inactivity.get(sid,(0,0))[0])
         filename = self.path[1:]
         if self.path in ("/", "/index.html"):
             filename = "index.html" if user else "login.html"
@@ -243,6 +265,9 @@ class Handler(BaseHTTPRequestHandler):
         self.cookie = secrets.token_urlsafe(32)
         tag = secrets.token_urlsafe(24)
         s.sessions[self.cookie] = (uid, time.time() + SESSION_SECONDS, tag)
+        row=s.db.execute("SELECT minutes FROM security WHERE owner=?", (uid,)).fetchone()
+        if row and row[0]:
+            s.inactivity[self.cookie]=(row[0],time.time()+60*row[0])
         return {"session": tag}
 
     def post(self, sid, body):
@@ -252,9 +277,29 @@ class Handler(BaseHTTPRequestHandler):
         user, _, tag = self.session(sid)
         if not user or tag != body.get("session"):
             raise Problem(401, "Session changed. Export your plan and reload.")
+        if self.path == "/api/idle":
+            minutes=body.get("minutes")
+            if not integer(minutes) or minutes not in (0,5,15,30,60):
+                raise Problem(400,"Choose an available lock time.")
+            with s.db:
+                s.db.execute("INSERT OR REPLACE INTO security VALUES(?,?)",(user,minutes))
+            for key,record in s.sessions.items():
+                if record[0]!=user:
+                    continue
+                if minutes:
+                    s.inactivity[key]=(minutes,time.time()+60*minutes)
+                else:
+                    s.inactivity.pop(key,None)
+            return {"idle":minutes}
+        if self.path == "/api/active":
+            if sid in s.inactivity:
+                minutes=s.inactivity[sid][0]
+                s.inactivity[sid]=(minutes,time.time()+60*minutes)
+            return {}
         if self.path == "/api/logout":
             del s.sessions[sid]
             s.bridges.pop(sid,None)
+            s.inactivity.pop(sid,None)
             self.cookie = ""
             return {}
         if self.path == "/api/home":
@@ -278,6 +323,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST":
                 body = self.request_body(host)
                 if self.path == "/api/device":
+                    with self.server.lock:
+                        user, _, tag=self.session(sid)
+                        if not user or tag != body.get("session"):
+                            raise Problem(401,"Session changed.")
+                        if body.get("action") == "connect":
+                            if len(self.server.connections)>=20:
+                                raise Problem(429,"Too many new device connections. Wait a minute.")
+                            self.server.connections.append(time.time())
                     status, result = bridges.dispatch(self.server, sid, body)
                     self.reply(status, result)
                     return
@@ -306,13 +359,14 @@ class Handler(BaseHTTPRequestHandler):
 
 def create_server(data=DATA, port=8050):
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = LocalServer(("127.0.0.1", port), Handler)
     server.db = sqlite3.connect(data / "profiles.sqlite3", check_same_thread=False)
     server.db.executescript("""
         CREATE TABLE IF NOT EXISTS profiles (
             id TEXT PRIMARY KEY, name TEXT, salt BLOB, hash BLOB,
             data TEXT DEFAULT '{}', version INTEGER DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS security (owner TEXT PRIMARY KEY, minutes INTEGER);
         CREATE TABLE IF NOT EXISTS revisions (
             owner TEXT, version INTEGER, saved REAL, layout TEXT, PRIMARY KEY(owner,version)
         );
@@ -320,6 +374,8 @@ def create_server(data=DATA, port=8050):
     server.lock = RLock()
     server.sessions = {}
     server.bridges = {}
+    server.inactivity = {}
+    server.connections = deque()
     server.attempts = []
     return server
 

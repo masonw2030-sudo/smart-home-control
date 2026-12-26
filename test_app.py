@@ -7,6 +7,8 @@ from playwright.sync_api import sync_playwright
 from websockets.sync.server import serve
 import tempfile
 from server import create_server
+from bridges import Source
+from unittest.mock import patch
 
 
 def exercise():
@@ -21,11 +23,21 @@ def exercise():
         assert json.loads(ws.recv()) == {"type": "auth", "access_token": "test-only"}
         send(type="auth_ok")
         light = dict(entity_id="light.test", state="off", attributes={"brightness": 127})
+        sensors = [dict(entity_id=f"sensor.reading_{n}",state=str(n),attributes={}) for n in range(2000)]
+        first_snapshot = True
         for message in ws:
             request = json.loads(message)
             result = None
+            if request["type"] == "ping":
+                send(type="pong", id=request["id"])
+                continue
             if request["type"] == "get_states":
-                result = [light, dict(entity_id="sensor.test", state="3", attributes={})]
+                if first_snapshot:
+                    # A real-time update arriving before the older snapshot must win.
+                    send(type="event",id=1,event={"data":{"entity_id":"sensor.test","old_state":None,
+                         "new_state":dict(entity_id="sensor.test",state="42",attributes={})}})
+                    first_snapshot=False
+                result = [light, dict(entity_id="sensor.test", state="3", attributes={}),*sensors]
             if request["type"] == "call_service":
                 commands.append(request)
                 light["state"] = "on"
@@ -131,6 +143,13 @@ def exercise():
         click("#actions .primary")
         page.wait_for_selector("#cards article")
         assert len(commands) == 0
+        assert page.locator("#cards article").count() == 60
+        assert "2002" in page.inner_text("#count")
+        assert "42" in page.locator("#cards article").nth(1).inner_text()
+        page.fill("#search", "reading_1999")
+        page.wait_for_selector("#cards article:has-text('reading_1999')")
+        assert page.locator("#cards article").count() == 1
+        page.fill("#search", "")
         page.locator("#cards article select").first.select_option(index=1)
         click("#cards button:text-is(\"Turn on\")")
         page.wait_for_selector("#cards button:text-is(\"Turn off\")")
@@ -186,6 +205,11 @@ def exercise():
                 page.wait_for_selector("text=Saved on device")
                 assert page.locator("#rooms .entry").count() == 1
                 click("#profile")
+                click("text=Security & sign-in")
+                page.select_option("#idle","15")
+                click("#actions .primary")
+                page.wait_for_selector("dialog",state="hidden")
+                click("#profile")
                 click("text=Change password")
                 page.fill("#current", "for-testing-only")
                 page.fill("#replacement", "a-new-password-for-tests")
@@ -198,6 +222,42 @@ def exercise():
                 page.fill("#password", "a-new-password-for-tests")
                 click("#signin .primary")
                 page.wait_for_selector("text=Saved studio")
+                # Send browser requests through Forma and stub only the physical device transport.
+                status={"on": True,"bri": 128}
+                def device(path, body=None, **kwargs):
+                    assert path=="/json/state"
+                    if body:
+                        status.update(body)
+                    return status.copy()
+                with patch.object(Source, "request", side_effect=device) as traffic:
+                    click("#connect")
+                    page.select_option("#provider", "wled")
+                    page.fill("#ip", "192.168.1.42")
+                    page.check("#monitor")
+                    click("#actions .primary")
+                    page.wait_for_selector("#cards article")
+                    assert "Monitor only" in page.inner_text("#cards")
+                    assert page.locator("#cards .card-state button").count()==0
+                    click("#connect")
+                    click("#links .danger")
+                    click("#connect")
+                    page.select_option("#provider", "wled")
+                    page.fill("#ip", "192.168.1.42")
+                    click("#actions .primary")
+                    page.wait_for_selector("#cards article")
+                    assert traffic.call_count==2
+                    click("#cards .card-state button")
+                    page.wait_for_selector('#cards button:text-is("Turn on")')
+                    assert status["on"] is False
+                    click('[data-tab="plan"]')
+                    click("#rooms .entry button:first-child")
+                    click(".assign")
+                    page.check("#picks input")
+                    click("#actions .primary")
+                    page.wait_for_selector("#selection article")
+                    page.wait_for_selector("text=Saved on device")
+                    click("#connect")
+                    click("#links .danger")
                 assert not errors, errors
             finally:
                 app.shutdown()
