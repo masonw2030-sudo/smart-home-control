@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'bce072a21682955f5124c39923d8ab9b1a264eb6'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'd15fc637f87031ae4037273f10e474b7173b99d4'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -18,24 +18,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE: 4c7054a6552df7f198255b4c2b7189c366e46e39
-      CHECKS: 51908805308
-      TESTED: 0e662e538936468c0bf24473bc0d70410daec7be
-      PORTABLE: 51908656552
-      DESKTOP: 51908656471
+      SOURCE: e7122d6acbdd3003558cd107f649598795352311
+      CHECKS: 51910786607
+      PORTABLE: 51910786681
+      DESKTOP: 51910786694
     steps:
       - name: Verify the source commit and all three completed workflows
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "$TESTED" '
+          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "$SOURCE" '
             .parents[0].sha == $source and
             [.files[].filename] == [".github/workflows/release.yml"]'
-          gh api "repos/$GH_REPO/compare/$SOURCE...$TESTED" | jq -e '
-            .status == "ahead" and [.files[].filename] == ["test_app.py"]'
           for id in "$CHECKS" "$PORTABLE" "$DESKTOP"; do
-            expected="$SOURCE"
-            if [ "$id" = "$CHECKS" ]; then expected="$TESTED"; fi
-            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg source "$expected" '
+            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg source "$SOURCE" '
               .head_sha == $source and .head_branch == "forma-studio" and
               .event == "push" and .conclusion == "success"'
           done
@@ -55,12 +50,17 @@ jobs:
             sha256sum --check --strict "$file.sha256"
             unzip -tqq "$file"
           done
+          sha256sum Forma-*.zip
           ls -lh
       - name: Attach both desktop applications and both portable editions
         run: |
           set -euo pipefail
           cd dist
           cat > notes.md <<'NOTES'
+          **Continue as guest** starts an empty workspace with no account or autosave. Reloading or closing the tab clears your edits. The Full and Core editions can launch straight into Guest with `python3 server.py --guest --port 0`.
+
+          Local sign-in now accepts a username or email as the account name and checks the session before opening your profile. Separate running copies no longer overwrite each other’s sign-in cookies.
+
           **Mac with Apple silicon or Windows x64** — Extract your platform ZIP and open Forma. Both include a local companion and open in your default browser. No Python installation, separate server or subscription is required. These community builds have no Apple notarisation or Windows publisher certificate.
 
           **Portable** — Choose Core or Full with Python 3.11+. Full also supplies the optional 38-material library for the desktop apps.
@@ -69,9 +69,9 @@ jobs:
 
           [Setup, screenshots and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
           NOTES
-          gh release create v2.0.0 --target "$GITHUB_SHA" --title "Forma 2.0 · Local home control" \
+          gh release create v2.0.1 --target "$GITHUB_SHA" --title "Forma 2.0.1 · Guest mode and local account fixes" \
             --notes-file notes.md Forma-{Mac,Windows,Core,Full}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/tags/v2.0.0" > release.json
+          gh api "repos/$GH_REPO/releases/tags/v2.0.1" > release.json
           jq -e '.draft == false and (.assets|length) == 8 and all(.assets[]; .state == "uploaded")' release.json
           jq -r '.assets[] | [.name,.size,.browser_download_url] | @tsv' release.json
           for file in Forma-{Mac,Windows,Core,Full}.zip; do
