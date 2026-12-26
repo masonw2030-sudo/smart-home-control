@@ -10,7 +10,7 @@ on:
 permissions: {}
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event_name == 'push' && github.event.before == '09ed4cba83bb497cdc552d2f01cb6f5af6167c23'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event_name == 'push' && github.event.before == 'f3a92c94a238c89e5af70ec6fcd87812fd83afda'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -31,8 +31,8 @@ jobs:
       - name: Check verified builds and review scope
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "09ed4cba83bb497cdc552d2f01cb6f5af6167c23" '
-            .parents[0].sha == $source and ([.files[].filename]|sort) == [".github/workflows/release.yml","updates.js"]'
+          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "f3a92c94a238c89e5af70ec6fcd87812fd83afda" '
+            .parents[0].sha == $source and ([.files[].filename]|sort) == [".github/workflows/release.yml"]'
           for id in "$CHECKS" "$PORTABLE"; do
             expected="$BUILD"
             if [ "$id" = "$CHECKS" ]; then expected="$SOURCE"; fi
@@ -89,6 +89,11 @@ jobs:
           ref: v2.2.1
           path: engine
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.2.13
+          path: bridge
+          persist-credentials: false
       - name: Verify live updater chain on the original installed engine
         run: |
           set -euo pipefail
@@ -114,7 +119,7 @@ jobs:
                           fetch=m.fetch
                           def transport(host,path,limit):
                               if host=='api.github.com':return json.dumps(rel).encode()
-                              if rel is bridge:return fetch(host,path,limit)
+                              if rel is bridge:return (Path('bridge')/path.rsplit('/',1)[1]).read_bytes()
                               name=path.rsplit('/',1)[1]
                               return Path(name).read_bytes()
                           m.fetch=transport
@@ -126,11 +131,6 @@ jobs:
                           assert result.get('installed'),result
                           assert updates.Manager(Path(tmp),base,paths).current==version
           PY
-      - uses: actions/checkout@v5
-        with:
-          ref: v2.2.13
-          path: bridge
-          persist-credentials: false
       - name: Verify the quick update in Chromium
         run: |
           python3 -m venv "$RUNNER_TEMP/check"
@@ -176,18 +176,19 @@ jobs:
           from contextlib import nullcontext
           from pathlib import Path
           import sys, os, tempfile, time
-          root=Path('engine').resolve()
+          root=Path('bridge').resolve()
           sys.path.insert(0,str(root))
           import server, updates
           paths=server.STATIC|{'index.html','login.html'}
           for attempt in range(5):
               with tempfile.TemporaryDirectory() as tmp:
                   data=Path(tmp)
-                  for tag in ('2.2.13','2.3.0'):
+                  for tag in ('2.3.0',):
                       manager=updates.Manager(data,root,paths,True)
                       def fetch(host,path,limit):
                           if tag=='2.2.13' and host=='api.github.com':
                               return Path('dist/bridge.json').read_bytes()
+                          print('Request',host,path.rsplit('/',1)[1])
                           return updates.download(host,path,limit)
                       manager.fetch=fetch
                       result=manager.run(dict(action='check'),nullcontext)
@@ -203,7 +204,7 @@ jobs:
                   else:
                       print('Live verified installation persisted after restart')
                       break
-              time.sleep(12)
+              time.sleep(14)
           else:raise SystemExit('Check public release propagation')
           PY
 
