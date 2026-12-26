@@ -23,19 +23,104 @@ Object.assign(paths, {
 
 const MEDIA = {pause:1, volume:4, mute:8, previous:16, next:32, play:16384};
 const domain = d => d.entity_id.split('.')[0];
-const friendly = d => String(d.attributes?.friendly_name || d.entity_id);
+const friendly = d => String(prefs[d.entity_id]?.alias || d.attributes?.friendly_name || d.entity_id);
 const assigned = d => prefs[d.entity_id]?.room || '';
 const favourite = d => !!prefs[d.entity_id]?.star;
 const offlineDevice = d => d.state === 'unavailable';
-const activeDevice = d => ['on','playing'].includes(d.state);
+const activeDevice = d => ['on','playing','run','running','heating','cooking','cleaning'].includes(d.state);
 const stateLabel = d => {
   const unit = d.attributes?.unit_of_measurement;
   if (domain(d)==='scene' && !offlineDevice(d)) return 'Scene';
   return (String(d.state).replaceAll('_',' ') + (unit ? ' '+unit : '')).trim();
 };
 const roomOptions = () => home.floors.flatMap(f => f.rooms.map(r => [r.id, f.name+' / '+r.name]));
-const symbolFor = d => Object.hasOwn(paths,domain(d)) ? domain(d) : 'cube';
-
+Object.assign(paths,{
+  tv:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 21h8M12 18v3',
+  hub:'M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM10 10 6 6m8 4 4-4m-8 8-4 4m8-4 4 4M5 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm14 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4ZM5 17a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm14 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4Z',
+  speaker:'M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3ZM12 10a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9Zm0-5a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z',
+  headphones:'M3 16v-4a9 9 0 0 1 18 0v4M3 14h4v7H5q-2 0-2-2zm18 0h-4v7h2q2 0 2-2z',
+  washer:'M4 3h16v18H4zM4 7h16M7 5h.1M12 9.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9ZM8 14q2-1 4 0t4 0',
+  dryer:'M4 3h16v18H4zM4 7h16M7 5h.1M12 9.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9Zm-1 3 2 3m0-3 1 1',
+  dishwasher:'M4 3h16v18H4zM4 8h16M9 5.5h6M7 17h10M8 11l2 5m1-5 2 5m1-5 2 5',
+  oven:'M4 3h16v18H4zM4 8h16M7 11h10v7H7zM8 5.5h.1m3.9 0h.1m3.9 0h.1',
+  fridge:'M5 4q0-2 2-2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2ZM5 10h14M8 6v1m0 6v3',
+  vacuum:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4ZM6 16q6 4 12 0',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  shade:'M4 4h16v12H4zM4 8h16M4 12h16M12 16v5m-2 0h4',
+  plug:'M6 9h12v3a6 6 0 0 1-12 0zM9 3v6m6-6v6m-3 9v4',
+  camera:'M3 7h12v11H3zM15 11l6-4v11l-6-4',
+  smoke:'M7 15h10a4 4 0 1 0-1-8 5 5 0 0 0-10 1 3.5 3.5 0 0 0 1 7zm1 3v2m4-2v3m4-3v2',
+  garage:'M2 10 12 3l10 7M5 9v12h14V9M5 13h14M5 17h14'
+});
+const deviceIcons=['tv','speaker','headphones','hub','washer','dryer','dishwasher','oven','fridge','vacuum','fan','climate','humidifier','light','plug','switch','shade','lock','smoke','camera','garage','sensor','battery','bolt'];
+const deviceColours=['blue','sky','mint','gold','orange','coral','pink','purple'];
+function deviceType(d){
+  const a=d.attributes||{};
+  if(deviceIcons.includes(a.symbol))return a.symbol;
+  const kind=domain(d);
+  if(!['media_player','sensor','binary_sensor','appliance','switch'].includes(kind))return kind;
+  const hint=[a.device_class,a.friendly_name,d.entity_id].join(' ').replaceAll('_',' ').toLowerCase();
+  if(/battery/.test(hint))return 'battery';
+  for(const [pattern,name] of [[/dish ?washer/,'dishwasher'],[/wash(er|ing machine)/,'washer'],[/dryer/,'dryer'],
+    [/oven|microwave|cooktop/,'oven'],[/refrigerator|fridge|freezer/,'fridge'],[/\btv\b|television/,'tv'],
+    [/speaker|soundbar|sonos/,'speaker'],[/vacuum/,'vacuum'],[/garage/,'garage'],[/smoke/,'smoke'],[/plug|socket/,'plug']])
+    if(pattern.test(hint))return name;
+  return kind;
+}
+function symbolFor(d){
+  const symbol=prefs[d.entity_id]?.symbol;
+  if(deviceIcons.includes(symbol))return symbol;
+  const kind=deviceType(d),unit=d.attributes?.unit_of_measurement;
+  if(kind==='sensor'){
+    if(unit==='%')return 'humidifier';
+    if(['°C','°F','K'].includes(unit))return 'climate';
+    if(['W','kW','V','A'].includes(unit))return 'bolt';
+  }
+  return Object.hasOwn(paths,kind)?kind:'cube';
+}
+function customiseDevice(d){
+  const prior=prefs[d.entity_id]||{};
+  let symbol=prior.symbol||'',hue=prior.hue||'';
+  modal('Device appearance','<label>Display name<input id="deviceAlias" maxlength="64"></label><h2>Icon</h2><div id="glyphs"></div><h2>Colour</h2><div id="tints"></div>','Save',()=>{
+    if(byId.get(d.entity_id)?.source!==d.source)throw Error('Device disconnected.');
+    savePref(d,{alias:$('deviceAlias').value.trim(),symbol,hue});
+  });
+  $('deviceAlias').placeholder=d.attributes?.friendly_name||d.entity_id;
+  $('deviceAlias').value=prior.alias||'';
+  for(const [list,choices] of [[$('glyphs'),deviceIcons],[$('tints'),deviceColours]]){
+    const update=()=>{for(const b of list.children)b.setAttribute('aria-pressed',String(b.value===(list.id==='glyphs'?symbol:hue)))};
+    for(const key of ['',...choices]){
+      const b=button(key?'':'Auto',()=>{if(list.id==='glyphs')symbol=key;else hue=key;update()});
+      b.value=key;b.title=key||'Automatic';b.setAttribute('aria-label',b.title);
+      if(key && list.id==='glyphs')b.innerHTML=icon(key);
+      if(key && list.id==='tints'){b.dataset.hue=key;b.append(node('i',''))}
+      list.append(b);
+    }
+    update();
+  }
+}
+function deviceInfo(box,d){
+  const a=d.attributes||{};
+  if(a.model)box.append(node('small',String(a.model)));
+  if(a.hub)box.append(node('small','Via '+a.hub,'linked'));
+  if(Array.isArray(a.children)&&a.children.length){
+    const linked=button('Linked devices · '+(a.child_count||a.children.length),()=>{
+      tab('devices');filterRoom('');$('hubFilter').value=a.parent_id||a.hub_id;renderDevices();
+    },'outlined linked');
+    linked.title=a.children.join(', ');
+    box.append(linked);
+  }
+  const readings=Array.isArray(a.readings)?a.readings.filter(pair=>Array.isArray(pair)&&pair.length===2).slice(0,16):[];
+  if(a.completion && Number.isFinite(Date.parse(a.completion))){
+    const time=new Date(a.completion);
+    readings.unshift(['Finish',time.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})]);
+  }
+  if(readings.length){
+    const grid=node('dl','','device-facts');
+    for(const [title,value] of readings)grid.append(node('dt',title),node('dd',value));
+    box.append(grid);
+  }
+}
 function card(d, compact=false) {
   const id=d.entity_id, kind=domain(d), a=d.attributes || {};
   const on=activeDevice(d), flags=a.supported_features || 0;
@@ -48,16 +133,18 @@ function card(d, compact=false) {
   star.innerHTML=icon('star');
   star.title='Favourite '+friendly(d);
   star.setAttribute('aria-pressed',String(favourite(d)));
-  const unit=a.unit_of_measurement;
-  const symbol=kind==='sensor'?
-    /battery/i.test(friendly(d))?'battery':unit==='%'?'humidifier':
-    ['°C','°F','K'].includes(unit)?'climate':['W','kW','V','A'].includes(unit)?'bolt':'sensor':symbolFor(d);
+  const symbol=symbolFor(d);
   box.dataset.kind=kind;
-  box.dataset.hue=({light:'gold',battery:'mint',climate:'orange',humidifier:'sky',switch:'blue',sensor:'purple',bolt:'mint',media_player:'pink'})[symbol]||'blue';
+  box.dataset.hue=deviceColours.includes(prefs[id]?.hue)?prefs[id].hue:({light:'gold',battery:'mint',climate:'orange',humidifier:'sky',switch:'blue',sensor:'purple',bolt:'mint',media_player:'pink',tv:'purple',speaker:'pink',oven:'orange',fridge:'sky',dryer:'coral',hub:'mint',dishwasher:'sky'})[symbol]||'blue';
   const provider=sources.get(d.source)?.provider;
   const badge=node('span',provider||kind.replaceAll('_',' '),'kind');
   badge.insertAdjacentHTML('afterbegin',icon(symbol));
   row.append(badge,star);
+  if(!compact){
+    const custom=button('',()=>customiseDevice(d),'edit-device');
+    custom.innerHTML=icon('tune');custom.title='Customise '+friendly(d);
+    custom.setAttribute('aria-label',custom.title);row.append(custom);
+  }
   const state=node('div','','row card-state');
   const value=node('span',busyNow?'Sending…':stateLabel(d));
   state.append(value);
@@ -66,9 +153,10 @@ function card(d, compact=false) {
   const details=node('details','','identifier');
   details.append(node('summary','Details'),node('span',id));
   box.append(row,title,state);
-  if(!compact)box.append(details);
+  if(!compact){box.append(details);deviceInfo(box,d)}
 
-  if (readOnly(d) || offlineDevice(d)) {
+  if (readOnly(d) || offlineDevice(d) || a.controllable===false) {
+    if(a.controllable===false && !readOnly(d))state.append(node('small','Read only','readonly'));
     if(readOnly(d))state.append(node('small','Monitor only','readonly'));
     if(!compact)box.append(roomSelect(d));
     return box;
@@ -149,12 +237,30 @@ function card(d, compact=false) {
       box.append(line);
     }
   }
+  const actions=Array.isArray(a.actions)?a.actions:[];
+  if(kind==='media_player' && ['on','off'].includes(a.power)){
+    const service=a.power==='on'?'turn_off':'turn_on';
+    if(actions.includes(service))state.append(action(a.power==='on'?'Turn off':'Turn on',service));
+  }
+  if(kind==='appliance'){
+    const panel=node('div','','transport');
+    for(const [service,label] of [['cycle_pause','Pause cycle'],['cycle_stop','Stop cycle']]){
+      if(!actions.includes(service))continue;
+      const b=action(label,service);
+      b.onclick=()=>{if(confirm(label+' on '+friendly(d)+'? Check the appliance before continuing.'))command(d,service)};
+      panel.append(b);
+    }
+    if(panel.childElementCount)box.append(panel);
+  }
   if (kind==='media_player' && !['off','standby'].includes(d.state) && !blocked) {
     const panel=node('div','','transport');
     if (a.media_title) box.append(node('small',String(a.media_title)));
     if (flags&MEDIA.previous) panel.append(action('Prev','media_previous_track'));
     if (on && (flags&MEDIA.pause)) panel.append(action('Pause','media_pause'));
     if (!on && (flags&MEDIA.play)) panel.append(action('Play','media_play'));
+    if ((flags&4096) && !['idle','stopped'].includes(d.state))panel.append(action('Stop','media_stop'));
+    if (actions.includes('channel_down'))panel.append(action('Ch −','channel_down'));
+    if (actions.includes('channel_up'))panel.append(action('Ch +','channel_up'));
     if (flags&MEDIA.next) panel.append(action('Next','media_next_track'));
     if (flags&MEDIA.mute && typeof a.is_volume_muted==='boolean') {
       panel.append(action(a.is_volume_muted?'Unmute':'Mute','volume_mute',{is_volume_muted:!a.is_volume_muted}));
@@ -182,7 +288,7 @@ function paintCards(container, devices, compact=false) {
   const order=[];
   for(const d of devices){
     const old=current.get(d.entity_id);
-    const meta=JSON.stringify([assigned(d),favourite(d),busy.has(d.entity_id),ready,compact?'':roomVersion]);
+    const meta=JSON.stringify([prefs[d.entity_id],busy.has(d.entity_id),ready,compact?'':roomVersion]);
     let next=old;
     if(!old || old.source!==d || old.meta!==meta){
       next=card(d,compact);

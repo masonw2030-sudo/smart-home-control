@@ -48,9 +48,9 @@ function draw(){
    ctx.fillStyle=color;ctx.fillText(text,x,y+4);
  }
  // Grid lines stay aligned to the snap interval as the camera moves.
- const step=view.snap*2**Math.max(0,Math.ceil(Math.log2(12/(unit*view.snap))));
+ const step=view.snap*2**Math.max(0,Math.ceil(Math.log2(3.5/(unit*view.snap*p))));
  const measure=step*Math.max(1,Math.ceil(42/(unit*step)));
- $('scale').textContent=metres(measure)+' m';
+ $('scale').textContent=metres(measure)+' m · Snap '+view.snap+' m';
  $('scale').style.setProperty('--measure',measure*unit+'px');
  if(view.grid){
    const bounds=[[0,0],[w,0],[0,h],[w,h]].map(a=>unproject(...a));
@@ -59,6 +59,14 @@ function draw(){
    const grid=i=>i===0?'#6480b773':i%4?'#7f94bf28':'#6984b33b';
    for(let i=x0;i<=x1;i++)path([project(i*step,y0*step),project(i*step,y1*step)],grid(i));
    for(let i=y0;i<=y1;i++)path([project(x0*step,i*step),project(x1*step,i*step)],grid(i));
+   // Keep the actual room boundary visible at zooms where a dense grid
+   // would turn into a solid fill. Highlight both endpoints while dragging.
+   const guides=preview?[preview]:step>view.snap&&!stack?floor().rooms.filter(onGrid):[];
+   const pen=preview?accent+'77':'#6984b33b';
+   for(const x of new Set(guides.flatMap(r=>[r.x,metres(r.x+r.w)])))
+     path([project(x,y0*step),project(x,y1*step)],pen);
+   for(const y of new Set(guides.flatMap(r=>[r.y,metres(r.y+r.d)])))
+     path([project(x0*step,y),project(x1*step,y)],pen);
    const fade=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.18,w/2,h/2,Math.hypot(w,h)*.52);
    fade.addColorStop(0,'#f7faff00');fade.addColorStop(1,'#f7faffed');
    ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);
@@ -145,7 +153,7 @@ function draw(){
  }
  labels.forEach(fn=>fn());
 }
-function snap(e){return unproject(e.offsetX,e.offsetY).map(n=>metres(Math.round(n/settings().snap)*settings().snap))}
+function snap(e){return unproject(e.offsetX,e.offsetY).map(n=>gridValue(n))}
 canvas.onpointerdown=e=>{
  if(drag)return;
  const [x,y]=snap(e);
@@ -165,7 +173,7 @@ canvas.onpointermove=e=>{
  switch(drag.mode){
    case 'orbit':angle=drag.angle+dx*.009;pitch=Math.max(.16,Math.min(Math.PI/2,drag.pitch-dy*.007));break;
    case 'pan':panX=drag.panX+dx;panY=drag.panY+dy;break;
-   case 'select':if(r)preview={...r,x:metres(r.x+a-x),y:metres(r.y+b-y)};break;
+   case 'select':if(r)preview={...r,x:gridValue(r.x+a-x),y:gridValue(r.y+b-y)};break;
    case 'draw':preview={x:Math.min(x,a),y:Math.min(y,b),w:metres(Math.abs(a-x)),d:metres(Math.abs(b-y))};break;
  }
  draw();

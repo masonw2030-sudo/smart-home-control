@@ -6,7 +6,11 @@ const bleReadings = [
   {service:0x181a, uuid:0x2a6e, label:'Temperature', unit:'°C', size:2,
     decode:v=>v.getInt16(0,true)/100, min:-273.15, max:327.67},
   {service:0x181a, uuid:0x2a6f, label:'Humidity', unit:'%', size:2,
-    decode:v=>v.getUint16(0,true)/100, min:0, max:100}
+    decode:v=>v.getUint16(0,true)/100, min:0, max:100},
+  {service:0x181a,uuid:0x2a6d,label:'Pressure',unit:'hPa',size:4,
+    decode:v=>v.getUint32(0,true)/1000,min:0,max:4294967.294},
+  {service:0x181a,uuid:0x2afb,label:'Illuminance',unit:'lx',size:3,
+    decode:v=>(v.getUint16(0,true)+65536*v.getUint8(2))/100,min:0,max:167772.14}
 ];
 
 async function readBluetooth(source) {
@@ -25,7 +29,7 @@ async function readBluetooth(source) {
         }
       }catch{ /* Keep other readable channels usable. */ }
       items.push({entity_id:'sensor.'+source.id+':'+spec.uuid,state,
-        attributes:{friendly_name:source.name+' · '+spec.label,unit_of_measurement:spec.unit}});
+        attributes:{model:source.model,friendly_name:source.name+' · '+spec.label,unit_of_measurement:spec.unit}});
     }
     if(ended||!source.device.gatt.connected)throw Error('Bluetooth disconnected.');
     const live=sources.get(source.id)===source;
@@ -49,14 +53,14 @@ function closeBluetooth(source) {
   if(source.device.gatt.connected)source.device.gatt.disconnect();
 }
 
-async function chooseBluetooth(picker) {
+async function chooseBluetooth(picker,selectedDevice) {
   if(!navigator.bluetooth?.requestDevice || !window.isSecureContext)
     throw Error('Use a browser with Web Bluetooth on localhost, or pair through Home Assistant.');
   let device;
   try{
-    device=await navigator.bluetooth.requestDevice({
+    device=selectedDevice||await navigator.bluetooth.requestDevice({
       filters:[{services:[0x180f]},{services:[0x181a]}],
-      optionalServices:[0x180f,0x181a]
+      optionalServices:[0x180f,0x181a,0x180a]
     });
   }catch(err){
     throw Error(err.name==='NotFoundError'?'Selection cancelled.':'Bluetooth is unavailable. Check browser and system permissions.');
@@ -78,6 +82,16 @@ async function chooseBluetooth(picker) {
   device.addEventListener('gattserverdisconnected',lost);
   try{
     const server=await device.gatt.connect();
+    const model=[];
+    for(const uuid of [0x2a29,0x2a24]){
+      try{
+        const service=await server.getPrimaryService(0x180a);
+        const info=await service.getCharacteristic(uuid);
+        const name=new TextDecoder().decode(await info.readValue()).replace(/[\x00-\x1f]/g,'').trim().slice(0,48);
+        if(name)model.push(name);
+      }catch{ /* Device information is optional. */ }
+    }
+    source.model=model.join(' · ');
     for(const spec of bleReadings){
       if(ended||!picker.isConnected||!dialog.open)break;
       try{
@@ -86,7 +100,7 @@ async function chooseBluetooth(picker) {
         if(characteristic.properties.read)source.channels.push({spec,characteristic});
       }catch{ /* An optional service or characteristic may be absent. */ }
     }
-    if(!source.channels.length)throw Error('No readable battery, temperature or humidity service found.');
+    if(!source.channels.length)throw Error('No readable battery or environmental measurements found.');
     await readBluetooth(source);
     if(!offline && (await api('session')).session!==profile.session){endSession();return}
     if(ended||!picker.isConnected||!dialog.open||!device.gatt.connected)return;

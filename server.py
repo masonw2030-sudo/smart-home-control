@@ -13,7 +13,7 @@ import sqlite3
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import RLock
+from threading import RLock, Lock
 from collections import deque
 
 ROOT = Path(__file__).resolve().parent
@@ -21,7 +21,7 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000
@@ -126,6 +126,8 @@ def sweep_sessions(s):
         for key, source in list(links.items()):
             if source.last_used <= cutoff:
                 del links[key]
+    s.found={sid:{key:item for key,item in values.items() if item[0]>time.monotonic()}
+             for sid,values in s.found.items() if sid in s.sessions}
     while s.connections and now - s.connections[0] > 60:
         s.connections.popleft()
 
@@ -163,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             google = " https://accounts.google.com" if CLIENT and b"login.js" in raw else ""
             self.send_header("Content-Security-Policy", (
                 "default-src 'self'; object-src 'none'; base-uri 'none'; "
-                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; "
+                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
                 f"script-src 'self'{google}; style-src 'self' 'unsafe-inline'{google}; "
                 f"connect-src 'self' ws: wss:{google}; frame-src 'self'{google}"
             ))
@@ -388,7 +390,7 @@ class Handler(BaseHTTPRequestHandler):
                         user, _, tag=self.session(sid)
                         if not user or tag != body.get("session"):
                             raise Problem(401,"Session changed.")
-                        if body.get("action") == "connect":
+                        if body.get("action") in ("connect","catalog","identify","discover","output"):
                             if len(self.server.connections)>=20:
                                 raise Problem(429,"Too many new device connections. Wait a minute.")
                             self.server.connections.append(time.time())
@@ -452,6 +454,8 @@ def create_server(data=DATA, port=8050):
     server.bridges = {}
     server.inactivity = {}
     server.connections = deque()
+    server.found = {}
+    server.browse_lock = Lock()
     server.desktop = False
     server.quitting = False
     server.materials = []

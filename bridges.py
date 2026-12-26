@@ -1,8 +1,7 @@
-"""Typed LAN clients for an explicitly selected home device. No discovery or proxy routes."""
+"""Typed LAN clients for an explicitly selected home device. No general-purpose proxy routes."""
 import base64
 from dataclasses import dataclass, field
 import http.client
-import ipaddress
 import json
 import re
 import secrets
@@ -12,10 +11,14 @@ import threading
 import time
 from urllib.parse import quote, urlencode
 
-NETWORKS = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+import nearby
+import speaker
+import vendor
+import mac_audio
+
 PROVIDERS = {
     "wled": "WLED", "shelly": "Shelly", "esp": "ESPHome",
-    "tasmota": "Tasmota", "openhab": "openHAB", "shelly1": "Shelly Gen 1",
+    "tasmota": "Tasmota", "openhab": "openHAB", "shelly1": "Shelly Gen 1", "speaker":"Wi-Fi speaker",
 }
 MAX_LINKS = 16
 IDLE_LIMIT = 1800
@@ -28,12 +31,13 @@ class DeviceError(Exception):
 def endpoint(provider, address, tls):
     if not isinstance(provider, str) or provider not in PROVIDERS:
         raise DeviceError("Choose a supported connection.")
-    try:
-        ip = ipaddress.IPv4Address(address)
-    except (ValueError, TypeError):
-        raise DeviceError("Enter a private IPv4 address without a port or path.") from None
-    if not isinstance(address, str) or not any(ip in net for net in NETWORKS) or ip.packed[-1] in (0,255):
-        raise DeviceError("Only individual private LAN addresses are supported.")
+    if not nearby.private(address):
+        raise DeviceError("Enter the device’s private IPv4 address without a port or path.")
+    ip = address
+    if provider == "speaker":
+        if tls:
+            raise DeviceError("This speaker connection uses local HTTP.")
+        return ip,1400
     if provider == "openhab":
         return (str(ip), 8443 if tls else 8080)
     return (str(ip), 443 if tls else 80)
@@ -68,11 +72,12 @@ class Source:
     token: str = field(default="", repr=False)
     key: str = field(default_factory=lambda: secrets.token_hex(16))
     last_used: float = field(default_factory=time.monotonic)
+    player: object = field(default=None,repr=False)
     controls: dict = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @classmethod
-    def from_form(cls, form):
+    def from_form(cls, form, found=None):
         kind = form.get("provider")
         tls = form.get("tls") is True
         address, port = endpoint(kind, form.get("address"), tls)
@@ -80,6 +85,12 @@ class Source:
         if not isinstance(name, str) or len(name) > 48:
             raise DeviceError("Give the device a name up to 48 characters.")
         source = cls(kind, address, tls, name, port, monitor=form.get("monitor") is not False)
+        if kind == "speaker":
+            path="/xml/device_description.xml"
+            if found:
+                source.port=found["port"]
+                path=found["path"]
+            source.player=speaker.Player(address,source.port,path)
         if kind == "esp":
             source.esp_kind = form.get("component")
             if source.esp_kind not in ("switch","light","sensor","binary_sensor"):
@@ -98,11 +109,11 @@ class Source:
     def identity(self):
         return self.provider, self.address, self.esp_kind, self.esp_name
 
-    def request(self, path, data=None, *, write=False):
+    def request(self, path, data=None, *, write=False, timeout=4):
         # A new connection for each device request. Never follow redirects, proxy
         # settings or hostnames supplied by an entity or an API response.
         transport = http.client.HTTPSConnection if self.tls else http.client.HTTPConnection
-        conn = transport(self.address, self.port, timeout=4)
+        conn = transport(self.address, self.port, timeout=timeout)
         headers = {"Accept": "application/json", "Connection": "close"}
         if self.token:
             encoded = base64.b64encode((self.token + ":").encode()).decode()
@@ -154,7 +165,12 @@ class Source:
                 return "on"
             return "off" if flag is False or flag=="OFF" else "unavailable"
 
-        if self.provider == "wled":
+        if self.provider == "speaker":
+            state,attrs=self.player.state()
+            if self.player.name and self.name in ("Network player","Sonos speaker","Wi-Fi speaker"):
+                self.name=self.player.name
+            add("media_player", "player", self.name, state, channel="player",symbol="speaker",**attrs)
+        elif self.provider == "wled":
             data = self.request("/json/state")
             if isinstance(data,dict) and isinstance(data.get("on"),bool) and isinstance(data.get("bri"),int):
                 attrs = {"brightness":data["bri"]}
@@ -249,6 +265,9 @@ class Source:
             raise DeviceError("Select a controllable device from the current connection.")
         channel, kind, attrs = self.controls[entity]
         service, args = body.get("service"), body.get("args",{})
+        if self.provider=="speaker":
+            self.player.send(service,args,attrs["supported_features"])
+            return
         if service not in ("turn_on","turn_off") or not isinstance(args,dict):
             raise DeviceError("Unsupported action.")
         on = service=="turn_on"
@@ -294,9 +313,86 @@ def authorised(server, sid, body):
             and server.inactivity.get(sid, (0, now + 1))[1] > now)
 
 
-def dispatch(server, sid, body):
+def identify(address):
+    # This fallback is only for one manually entered private LAN address.
+    ip,port=endpoint("wled",address,False)
+    client=Source("wled",ip,False,"Local device",port)
+    for path in ("/shelly","/json/info","/cm?cmnd=Status%2011"):
+        try:
+            data=client.request(path,timeout=1.6)
+        except DeviceError:
+            continue
+        if not isinstance(data,dict):
+            continue
+        if path=="/shelly" and ("mac" in data or "gen" in data):
+            modern=str(data.get("gen")) in ("2","3","4","5")
+            return dict(provider="shelly" if modern else "shelly1",name=nearby.clean(data.get("name") or "Shelly"),symbol="switch")
+        if path=="/json/info" and "leds" in data and "ver" in data:
+            return dict(provider="wled",name=nearby.clean(data.get("name") or "LED lights"),symbol="light")
+        if "StatusSTS" in data:
+            return dict(provider="tasmota",name="Relay",symbol="switch")
+    try:
+        player=speaker.Player(ip,1400,"/xml/device_description.xml")
+        player.deadline=time.monotonic()+3
+        player.configure()
+        return dict(provider="speaker",name=player.name or "Wi-Fi speaker",symbol="speaker")
+    except speaker.SpeakerError:
+        raise DeviceError("No supported API recognised. Try manual setup or the manufacturer’s account.") from None
+
+
+def dispatch(server,sid,body):
+    try:
+        return dispatch_action(server,sid,body)
+    except (vendor.VendorError,speaker.SpeakerError) as exc:
+        raise DeviceError(str(exc)) from None
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError,IndexError,RecursionError):
+        raise DeviceError("Unexpected device response. Check the selected connection.") from None
+
+
+def dispatch_action(server, sid, body):
     """Short lock for the registry. A slow device cannot block account saves."""
     action = body.get("action")
+    with server.lock:
+        if not authorised(server,sid,body):
+            return 401, {"error":"Sign in again."}
+    if action in ("discover","catalog","identify","outputs","output"):
+        if action=="discover":
+            if not server.browse_lock.acquire(blocking=False):
+                raise DeviceError("A search is running. Try again in a few seconds.")
+            try:
+                devices=nearby.discover()
+            except OSError:
+                raise DeviceError("Allow local network access, or enter an address manually.") from None
+            finally:
+                server.browse_lock.release()
+            items=[]
+            with server.lock:
+                if not authorised(server,sid,body):
+                    return 401, {"error":"Session ended."}
+                found=server.found.setdefault(sid,{})
+                for item in devices:
+                    row={k:v for k,v in item.items() if k not in ("path","port")}
+                    if item["provider"]=="speaker":
+                        ref=secrets.token_hex(16)
+                        found[ref]=(time.monotonic()+180,item)
+                        row["ref"]=ref
+                    items.append(row)
+                while len(found)>128:
+                    del found[next(iter(found))]
+            return 200, {"items":items}
+        if action=="catalog":
+            result=vendor.Vendor(body).catalog()
+        elif action=="identify":
+            result=identify(body.get("address"))
+        elif action=="outputs":
+            result={"items":mac_audio.outputs()}
+        else:
+            mac_audio.choose(body)
+            result={}
+        with server.lock:
+            if not authorised(server,sid,body):
+                return 401, {"error":"Session ended."}
+        return 200,result
     with server.lock:
         if not authorised(server, sid, body):
             return 401, {"error":"Sign in again."}
@@ -305,7 +401,14 @@ def dispatch(server, sid, body):
             if time.monotonic()-links[key].last_used>IDLE_LIMIT:
                 links.pop(key)
         if action=="connect":
-            source=Source.from_form(body)
+            candidate=None
+            if body.get("ref"):
+                expiry,candidate=server.found.get(sid,{}).get(body["ref"],(0,None))
+                if (not candidate or time.monotonic()>=expiry or candidate["address"]!=body.get("address")
+                        or body.get("provider")!="speaker"):
+                    raise DeviceError("Search again to refresh this speaker.")
+            source=(vendor.Vendor(body) if body.get("provider") in vendor.HOSTS
+                    else Source.from_form(body,candidate))
             if len(links)>=MAX_LINKS:
                 raise DeviceError("Disconnect an unused source first.")
             links[source.key]=source
@@ -336,10 +439,10 @@ def dispatch(server, sid, body):
             result=source.snapshot()
             check_connection()
             return 200,result
-    except (DeviceError,ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError) as exc:
+    except (DeviceError,speaker.SpeakerError,vendor.VendorError,ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
         if action=="connect":
             with server.lock:
                 links.pop(source.key,None)
-        if isinstance(exc,DeviceError):
+        if isinstance(exc,(DeviceError,speaker.SpeakerError,vendor.VendorError)):
             raise
         raise DeviceError("Unexpected device response. Check the selected integration.") from None

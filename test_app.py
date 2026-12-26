@@ -8,6 +8,18 @@ from websockets.sync.server import serve
 import tempfile
 from server import create_server
 from bridges import Source
+from vendor import Vendor
+from test_connections import samsung_fixture
+import io
+import wave
+
+
+def silent_audio():
+    data=io.BytesIO()
+    with wave.open(data,'wb') as f:
+        f.setparams((1,2,8000,0,'NONE',''))
+        f.writeframes(bytes(160000))
+    return data.getvalue()
 from unittest.mock import patch
 
 
@@ -24,6 +36,7 @@ BLUETOOTH = """() => {
       if(![0x181a,0x180f].includes(service))throw Error('Unpermitted service');
       return {
         async getCharacteristic(uuid){
+          if(![0x2a19,0x2a6e,0x2a6f].includes(uuid))throw Error("Missing characteristic");
           return {properties:{read:true}, async readValue(){
             const data=new DataView(new ArrayBuffer(uuid===0x2a19?1:2));
             if(uuid===0x2a19)data.setUint8(0,--charge);
@@ -173,6 +186,7 @@ def exercise():
         click("#undo")
         page.wait_for_selector("#rooms button:has-text('Studio')")
         click("#connect")
+        click("dialog .manual")
         page.fill("#url", "http://127.0.0.1:"+str(server.socket.getsockname()[1]))
         page.fill("#token", "test-only")
         assert page.is_checked("#monitor")
@@ -229,7 +243,57 @@ def exercise():
                 page.wait_for_selector(".providers button")
                 assert page.inner_text("#profile")=="Guest"
                 assert page.context.cookies()==[]
+                with patch("nearby.discover",return_value=[dict(provider="wled",name="Bench light",label="Lighting",symbol="light",address="192.168.1.9")]), patch.object(Source,'request',return_value={'on':True,'bri':148}):
+                    click('[data-choice="wifi"]')
+                    click('#nearby button')
+                    assert page.is_checked('#monitor')
+                    click('#actions .primary')
+                    page.wait_for_selector('#cards article:has-text("Bench light")')
+                    click('#cards .edit-device')
+                    page.fill('#deviceAlias','Study light')
+                    click('#glyphs button[value=light]')
+                    click('#tints button[value=gold]')
+                    click('#actions .primary')
+                    page.wait_for_selector('#cards article[data-hue=gold]:has-text("Study light")')
+                    click('#connect')
+                    click('#links .danger')
+                with patch.object(Vendor,'request',return_value=samsung_fixture()) as vendor:
+                    click('[data-choice="accounts"]')
+                    capture('accounts')
+                    click('[data-provider=smartthings]')
+                    click('.tv-setup summary')
+                    page.fill('#access','fixture-token')
+                    page.uncheck('#monitor')
+                    click('#actions .primary')
+                    page.wait_for_selector('#cards article:has-text("Washing machine")')
+                    assert page.locator('#cards article').count()==8
+                    assert 'fixture-token' not in page.evaluate('JSON.stringify(profile.data)')
+                    assert page.locator('article:has-text("Oven") .toggle').count()==0
+                    assert page.locator('article:has-text("Washing machine") button:has-text("Pause cycle")').count()==1
+                    capture('appliances')
+                    click('#cards button.linked')
+                    assert page.locator('#cards article').count()==1
+                    assert 'Reading lamp' in page.inner_text('#cards')
+                    page.select_option('#hubFilter','')
+                    click('#cards button:text-is("Ch +")')
+                    page.wait_for_function("() => !busy.size")
+                    assert vendor.call_args_list[-2].args[1]['commands'][0]['command']=='channelUp'
+                    click('#connect')
+                    click('#links .danger')
+                with patch('mac_audio.outputs',return_value=[]):
+                    click('[data-choice="speakers"]')
+                    click('#audioChoices button:first-child')
+                    page.wait_for_selector('#player audio')
+                    page.set_input_files('#audioFiles',[
+                        {'name':name,'mimeType':'audio/wav','buffer':silent_audio()}
+                        for name in ('First.wav','Second.wav')])
+                    page.wait_for_selector('#player strong:has-text("First.wav")')
+                    click('#player button:text-is("Next")')
+                    assert 'Second.wav' in page.inner_text('#player')
+                    click('#player button:text-is("Close player")')
+                    assert page.locator('#player audio').count()==0
                 click("#connect")
+                click("dialog .manual")
                 page.select_option("#provider","wled")
                 assert page.locator("#remember").count()==0
                 click("#close")
@@ -240,6 +304,11 @@ def exercise():
                 click("#actions .primary")
                 page.wait_for_selector("#rooms .entry")
                 assert "Guest" in page.inner_text("#saveState")
+                page.evaluate("edit(()=>{floor().rooms[0].x=0.3;floor().rooms[0].w=3.7})")
+                click('#alignRooms')
+                assert page.evaluate("floor().rooms.every(onGrid) && floor().rooms[0].w===3.5")
+                click('#undo')
+                assert page.evaluate('floor().rooms[0].x===0.3')
                 assert page.evaluate("localStorage.length+sessionStorage.length")==0
                 page.reload()
                 click('[data-tab="plan"]')
@@ -257,7 +326,7 @@ def exercise():
                 page.fill("#password", "for-testing-only")
                 click("#signin .primary")
                 page.wait_for_selector(".providers button")
-                assert page.locator(".providers button").count()==8
+                assert page.locator(".providers button").count()==4
                 assert not page.is_visible('#toast')
                 capture("connections")
                 page.set_viewport_size({"width":375,"height":850})
@@ -317,6 +386,7 @@ def exercise():
                     return status.copy()
                 with patch.object(Source, "request", side_effect=device) as traffic:
                     click("#connect")
+                    click("dialog .manual")
                     page.select_option("#provider", "wled")
                     page.fill("#ip", "192.168.1.42")
                     assert page.is_checked("#monitor")
@@ -348,6 +418,7 @@ def exercise():
                     page.wait_for_selector("text=Saved on device")
                     click('[data-tab="devices"]')
                     click("#addSource")
+                    click("dialog .manual")
                     page.select_option("#provider","shelly")
                     page.fill("#ip","192.168.1.43")
                     page.fill("#alias","Desk")
@@ -358,7 +429,7 @@ def exercise():
                     # Exercise the real picker and card code with an isolated GATT double.
                     page.evaluate(BLUETOOTH)
                     click("#addSource")
-                    page.select_option("#provider","ble")
+                    click('dialog [data-choice="bluetooth"]')
                     click("#actions .primary")
                     page.wait_for_selector("#cards article:has-text('84 %')")
                     assert page.locator("#cards article").count()==7
@@ -387,6 +458,12 @@ def exercise():
                     click('[data-tab="activity"]')
                     page.wait_for_selector("#toast",state="hidden")
                     capture("activity")
+                    click('#metrics [data-category="warning"]')
+                    assert page.locator('#events .event:visible').count()==1
+                    page.fill('#eventSearch','no such device')
+                    assert page.is_visible('#noEvents')
+                    click('#clearEvents')
+                    assert page.is_visible('#quiet')
                     click("#connect")
                     click("#actions .danger")
                     page.wait_for_selector("dialog",state="hidden")

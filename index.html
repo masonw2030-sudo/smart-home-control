@@ -7,6 +7,7 @@
 <title>Forma · Home control</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="connect.css">
 </head>
 <body class="booting">
 <div id="loading" role="status">Opening Forma…</div>
@@ -27,7 +28,7 @@
     <div class="row"><h2>Storeys</h2><button id="addFloor" data-icon="plus">Add</button></div>
     <div id="floors"></div>
     <div class="row"><h2>Rooms</h2><button id="addRoom" data-icon="plus">Add</button></div>
-    <div id="rooms"></div>
+    <div id="rooms"></div><button id="alignRooms" hidden data-icon="fit">Align to grid</button>
     <div id="selection"></div>
     <div class="foot"><button id="undo" data-icon="undo">Undo</button><button id="redo" data-icon="redo">Redo</button></div>
   </aside>
@@ -59,11 +60,13 @@
       <button id="rows" data-icon="list" aria-label="List view" title="List view"></button>
     </div><button id="refresh" data-icon="redo">Refresh</button><button id="addSource" data-icon="plus" class="primary" hidden>Connect</button></div></div>
   <p id="count" aria-live="polite"></p>
-  <div class="filters"><input type="search" id="search" placeholder="Search devices" title="Search devices (⌘K or Ctrl+K)" aria-label="Search devices"><select id="origin" aria-label="Source"></select><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
-  <div id="cards"></div><button id="more" class="outlined" hidden>Show more</button>
+  <div class="filters"><input type="search" id="search" placeholder="Search devices" title="Search devices (⌘K or Ctrl+K)" aria-label="Search devices"><select id="origin" aria-label="Source"></select><select hidden id="hubFilter" aria-label="Linked devices"></select><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
+  <div id="player" hidden></div><div id="cards"></div><button id="more" class="outlined" hidden>Show more</button>
 </section>
-<section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div class="filters"><input type="search" aria-label="Search activity" id="eventSearch" placeholder="Search activity"><select id="eventType" aria-label="Event type"><option value="">All events</option><option value="connection">Connections</option><option value="check">Controls</option><option value="pulse">State changes</option><option value="warning">Errors</option></select><button id="clearEvents">Clear history</button></div>
-<p hidden id="noEvents">No events to show.</p><div id="events"><div class="empty" id="quiet"><h2>No activity yet</h2><p>Connections and device changes will appear here.</p></div></div></section>
+<section id="activity" hidden class="page">
+<small class="home-label">This session</small><h1>Activity</h1>
+<p>Latest 150 events on this device</p><div id="metrics" aria-label="Filter activity"></div><div class="filters"><input type="search" aria-label="Search activity" id="eventSearch" placeholder="Search activity"><select id="eventType" aria-label="Event type"><option value="">All events</option><option value="connection">Connections</option><option value="check">Controls</option><option value="pulse">State changes</option><option value="warning">Errors</option></select><button id="clearEvents">Clear history</button></div>
+<p hidden id="noEvents">No events to show.</p><div id="events"></div><div class="empty" id="quiet"><h2>No activity yet</h2><p>Connections and device changes will appear here.</p></div></section>
 <dialog aria-labelledby="title"><form id="form"><div class="row"><h1 id="title"></h1><button type="button" id="close" aria-label="Close">✕</button></div>
 <div id="fields"></div><p id="error" role="alert"></p><div class="row" id="actions"></div></form></dialog>
 <div id="toast" role="status" hidden></div>

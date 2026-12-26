@@ -4,11 +4,9 @@ let timeout, heartbeat, connecting=false, scheduled, roomVersion='', onlyStars=f
 const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
 const readOnly = d => !!sources.get(d.source)?.monitor;
 const localKey='forma.devices.direct.v1';
-const names={ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
-const hues={ha:'sky',ble:'blue',wled:'gold',shelly:'mint',shelly1:'orange',esp:'purple',tasmota:'pink',openhab:'coral'};
-const captions={ha:'Home hub',wled:'LED lighting',shelly:'Lights & sensors',shelly1:'Relays & meters',ble:'Nearby sensors',
-  tasmota:'Relay outputs',esp:'DIY electronics',openhab:'Home hub'};
+const names={speaker:'Sonos · local',ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
 const info={
+ speaker:'Use the local address of a Sonos player. For other Wi-Fi speakers use Find Wi-Fi speakers.',
  ble:'Select a nearby Bluetooth sensor with a standard battery or environmental service. Read battery level, temperature and humidity.',
  shelly1:'Connect a first-generation Shelly device for relay control, metering and available sensor readings.',
  ha:'Lights, switches, sensors, fans, scenes, media players and thermostats from your existing server.',
@@ -26,34 +24,58 @@ function loadPreferences(key){
   } catch {return {}}
 }
 
+const activityNames={connection:'Connections',pulse:'Changes',check:'Controls',warning:'Alerts'};
 function record(text,type='connection'){
-  $('quiet')?.remove();
-  const line=node('div','','row event');
+  const line=node('div','','row event'),date=new Date();
   line.dataset.category=type;
   line.innerHTML=icon(type);
-  line.append(node('time',new Date().toLocaleTimeString()),node('span',text));
+  const time=node('time',date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+  time.dateTime=date.toISOString();time.title=date.toLocaleString();
+  const message=node('span',text);
+  message.prepend(node('small',activityNames[type]));
+  line.append(message,time);
   $('events').prepend(line);
   if($('events').childElementCount>150)$('events').lastChild.remove();
-  if($('eventSearch').value || $('eventType').value)filterEvents();
-  else $('noEvents').hidden=true;
+  if(!$('activity').hidden)filterEvents();
 }
-
 function filterEvents(){
-  const query=$('eventSearch').value.toLowerCase(), type=$('eventType').value;
+  const query=$('eventSearch').value.toLowerCase().trim(),type=$('eventType').value;
   let visible=0;
+  const counts={connection:0,check:0,pulse:0,warning:0};
   for(const row of $('events').children){
-    row.hidden=!!row.dataset.category && ((type && row.dataset.category!==type)|| !row.textContent.toLowerCase().includes(query));
+    ++counts[row.dataset.category];
+    row.hidden=!!((type && row.dataset.category!==type)|| !row.textContent.toLowerCase().includes(query));
     if(!row.hidden)visible++;
   }
-  $('noEvents').hidden=visible>0;
+  for(const b of $('metrics').children){
+    b.querySelector('strong').textContent=counts[b.dataset.category];
+    b.setAttribute('aria-pressed',String(b.dataset.category===type));
+  }
+  const empty=!$('events').childElementCount;
+  $('clearEvents').disabled=empty;
+  $('quiet').hidden=!empty;
+  $('noEvents').hidden=empty||visible>0;
 }
-$('eventSearch').oninput=filterEvents;
-$('eventType').onchange=filterEvents;
-$('clearEvents').onclick=()=>{
-  $('events').replaceChildren();
-  $('eventSearch').value='';$('eventType').value='';
+function initActivity(){
+  $('quiet').insertAdjacentHTML('afterbegin',icon('pulse'));
+  for(const [kind,label] of Object.entries(activityNames)){
+    const b=button('',()=>{
+      $('eventType').value=$('eventType').value===kind?'':kind;filterEvents();
+    });
+    b.dataset.category=kind;
+    b.innerHTML=icon(kind);
+    b.append(node('span',label),node('strong','0'));
+    $('metrics').append(b);
+  }
+  $('eventSearch').oninput=filterEvents;
+  $('eventType').onchange=filterEvents;
+  $('clearEvents').onclick=()=>{
+    $('events').replaceChildren();
+    $('eventSearch').value='';$('eventType').value='';
+    filterEvents();
+  };
   filterEvents();
-};
+}
 
 function combine(){
   byId.clear();
@@ -106,7 +128,8 @@ function stopHA(reason){
 function disconnect(reason){
   // Session expiry is also enforced on the server.
   for(const [key,source] of sources){
-    if(source.device)closeBluetooth(source);
+    if(source.audio)closePlayer(source);
+  else if(source.device)closeBluetooth(source);
     else if(key!=='ha')clearInterval(source.timer);
   }
   sources.clear();busy.clear();
@@ -217,17 +240,21 @@ function scheduleCards(){
 }
 
 async function addDirect(data){
+  const panel=$('fields').firstElementChild;
   const result=await api('device',{action:'connect',...data});
-  if(ended)return;
+  if(ended||!dialog.open||!panel?.isConnected){
+    if(!ended)await api('device',{action:'disconnect',id:result.id});
+    return false;
+  }
   const {id,name,items,provider}=result;
   if(items.some(d=>byId.has(d.entity_id))){
     await api('device',{action:'disconnect',id});
     throw Error('Already connected to this device.');
   }
-  const source={id,name,items,provider,error:'',polling:false,tls:data.tls,monitor:data.monitor};
+  const source={id,name,items,provider,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
-  },15000);
+  },source.cloud?60000:15000);
   sources.set(id,source);
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
@@ -272,7 +299,8 @@ async function removeSource(key){
   if(key==='ha'){stopHA('Home Assistant disconnected.');return}
   const source=sources.get(key);
   if(!source)return;
-  if(source.device)closeBluetooth(source);
+  if(source.audio)closePlayer(source);
+  else if(source.device)closeBluetooth(source);
   else await api('device',{action:'disconnect',id:key});
   clearInterval(source.timer);
   sources.delete(key);
@@ -281,14 +309,14 @@ async function removeSource(key){
 }
 
 function connectionPanel(){
-  if(!ready && !socket)return connectDialog();
+  if(!ready && !socket)return addPicker();
   modal('Connections','<div id="links"></div><p>Connections last for this tab session. Commands are never replayed automatically.</p>');
   const links=[...sources];
   if(socket && !haReady)links.push(['ha',{name:'Home Assistant',items:[],error:'Connecting…'}]);
   for(const [key,source] of links){
     const line=node('div','','row version');
     const info=node('div',source.name);
-    info.append(node('small',source.error||source.items.length+' entities · '+(source.device?'Bluetooth LE':source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on')));
+    info.append(node('small',source.error||(source.audio?'Local playback':source.items.length+' items · '+(source.device?'Bluetooth':source.cloud?'Account':source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on'))));
     const b=button('Disconnect',async()=>{
       b.disabled=true;
       try{await removeSource(key);dialog.close()}catch(err){$('error').textContent=err.message;b.disabled=false}
@@ -301,7 +329,7 @@ function connectionPanel(){
     if(results.some(r=>r.status==='rejected')){connectionPanel();$('error').textContent='Some connections could not be closed.'}
     else dialog.close();
   },'danger'));
-  $('actions').append(button('Add connection',()=>connectDialog(socket?(offline?'ble':'wled'):'ha'),'primary'));
+  $('actions').append(button('Add connection',addPicker,'primary'));
 }
 $('connect').onclick=connectionPanel;
 
@@ -335,7 +363,7 @@ function shortcutList(target){
 }
 
 function connectDialog(initial='ha',saved){
-  modal('Connect a source',`
+  modal('Manual setup',`
     <label>Integration<select id="provider"></select></label>
     <p id="guide"></p><div id="inputs"></div>
     <label class="check" id="monitorLabel"><input type="checkbox" id="monitor" checked>Monitor only · disable controls</label>
@@ -394,13 +422,14 @@ function connectDialog(initial='ha',saved){
       '<label class="check"><input id="tls" type="checkbox">Use HTTPS with a trusted certificate</label>'+
       (guest?'':'<label class="check"><input id="remember" type="checkbox">Remember address on this profile</label>')+
       (kind==='openhab'?'<label id="credential" hidden>openHAB token (optional)<input id="access" type="password" autocomplete="off"></label>':'');
+    $('tls').parentElement.hidden=kind==='speaker';
     $('tls').onchange=()=>{
       if(kind==='openhab'){
         $('credential').hidden=!$('tls').checked;
         if(!$('tls').checked)$('access').value='';
       }
     };
-    $('privacy').textContent='Reads this address only. '+(kind==='openhab'?'Uses ports 8080 or 8443. ':'Uses ports 80 or 443. ')+
+    $('privacy').textContent='Reads this address only. '+(kind==='speaker'?'Uses port 1400. ':kind==='openhab'?'Uses ports 8080 or 8443. ':'Uses ports 80 or 443. ')+
       'For protected hardware, use the matching Home Assistant integration. Keep device authentication enabled.';
   }
   $('provider').onchange=inputs;
@@ -411,15 +440,15 @@ function connectDialog(initial='ha',saved){
     $('tls').checked=saved.tls===true;
     $('tls').onchange();
     if(initial==='esp'){
-      $('component').value=saved.component;
-      $('entityName').value=saved.entity;
+      $('component').value=saved.component||'switch';
+      $('entityName').value=saved.entity||'';
     }
   }
 }
 
 $('refresh').onclick=async()=>{
   $('refresh').disabled=true;
-  const result=await Promise.allSettled([...sources].map(([key,s])=>key==='ha'?syncHA():s.device?readBluetooth(s):pollDirect(s)));
+  const result=await Promise.allSettled([...sources].map(([key,s])=>key==='ha'?syncHA():s.audio?null:s.device?readBluetooth(s):pollDirect(s)));
   $('refresh').disabled=!ready;
   notify(result.some(r=>r.status==='rejected')?'Some sources could not refresh. Check Connections.':'Device states refreshed.');
 };
@@ -475,6 +504,7 @@ async function command(d,service,args={}){
 }
 
 function filterRoom(id){
+  $('hubFilter').value='';
   $('search').value='';$('type').value='';$('origin').value='';onlyStars=false;
   $('filter').value=id;shown=60;renderDevices();
 }
@@ -488,51 +518,45 @@ function renderDevices(){
   $('refresh').hidden=!ready;
   $('addSource').hidden=!ready;
   const active=entities.filter(activeDevice).length, away=entities.filter(offlineDevice).length;
-  $('count').textContent=ready?entities.length+' entities   ·   '+active+' active   ·   '+away+' unavailable':'';
+  $('count').textContent=ready?entities.length+' items   ·   '+active+' active   ·   '+away+' unavailable':'';
   options($('filter'),[['','All rooms'],['none','Unassigned'],...rooms],$('filter').value);
   options($('origin'),[['','All sources'],...[...sources].map(([key,s])=>[key,s.name])],$('origin').value);
   $('origin').hidden=sources.size<2;
-  options($('type'),[['','All types'],...Array.from(new Set(entities.map(domain))).sort().map(k=>[k,k.replaceAll('_',' ')])],$('type').value);
+  const hubs=new Map();
+  for(const d of entities)if(d.attributes?.hub_id && d.attributes.hub)hubs.set(d.attributes.hub_id,d.attributes.hub);
+  options($('hubFilter'),[['','All hubs'],...hubs],$('hubFilter').value);
+  $('hubFilter').hidden=!hubs.size;
+  options($('type'),[['','All types'],...Array.from(new Set(entities.map(deviceType))).sort().map(k=>[k,k.replaceAll('_',' ')])],$('type').value);
   $('stars').classList.toggle('active',onlyStars);
   $('stars').setAttribute('aria-pressed',String(onlyStars));
   const q=$('search').value.trim().toLowerCase(),f=$('filter').value,k=$('type').value,src=$('origin').value;
   const ids=new Set(rooms.map(r=>r[0]));
   const items=entities.filter(d=>
     (!f||(f==='none'?!ids.has(assigned(d)):assigned(d)===f))&&
-    (!k||domain(d)===k)&&(!onlyStars||favourite(d))&&(!src||d.source===src)&&
-    (friendly(d)+' '+d.entity_id).toLowerCase().includes(q));
+    (!k||deviceType(d)===k)&&(!onlyStars||favourite(d))&&(!src||d.source===src)&&
+    (!$('hubFilter').value||(d.attributes?.hub && d.attributes.hub_id===$('hubFilter').value))&&
+    [friendly(d),d.entity_id,deviceType(d),d.attributes?.model,d.attributes?.hub,sources.get(d.source)?.provider].join(' ').toLowerCase().includes(q));
   const cards=$('cards');
   $('more').hidden=items.length<=shown;
+  if(ready&&!entities.length&&sources.has('audio')){cards.replaceChildren();return}
   if(!ready||!items.length){
     const empty=node('div','','empty');
     empty.innerHTML=icon('connection');
-    empty.append(node('h1',ready?'No matching entities':socket?'Connecting…':'Connect your home'));
+    empty.append(node('h1',ready?'No matching devices':socket?'Connecting…':'Connect your home'));
     if(!socket && !ready){
-      empty.append(node('p',offline?'Choose Home Assistant or Bluetooth. Open the desktop app for more local connections.':
-        'Choose a hub or device. Monitor only is on by default. You can enable controls when connecting.'));
       empty.classList.add('setup');
       empty.firstElementChild.remove();
-      const heading=empty.querySelector('h1');
-      heading.before(node('span',settings().name,'home-label'));
-      heading.textContent='Connect your home';
-      const tiles=node('div','','providers');
-      for(const [key,label] of Object.entries(names)){
-        if(offline && !['ha','ble'].includes(key))continue;
-        const tile=button(label,()=>connectDialog(key),'outlined');
-        tile.insertAdjacentHTML('afterbegin',icon(({ha:'cube',wled:'light',shelly:'switch',shelly1:'pulse',ble:'bluetooth',esp:'sensor',tasmota:'switch',openhab:'grid'})[key]));
-        tile.dataset.hue=hues[key];
-        tile.append(node('small',captions[key]));
-        tiles.append(tile);
-      }
+      empty.prepend(node('span',settings().name,'home-label'));
+      empty.append(node('p','Choose how to connect. You can review each device before enabling controls.'),connectionChoices());
       shortcutList(empty);
-      empty.append(tiles);
       const privacy=node('div','','privacy-line');
       privacy.innerHTML=icon('shield');
-      privacy.append(node('span','You choose each connection. Forma never scans your network.'));
+      privacy.append(node('span','Searches only when you ask. Access keys stay in memory.'));
       empty.append(privacy);
-      if(!offline){
+      {
         const foot=node('div','','setup-foot');
-        foot.append(guest?button('Guest · no saving',guestMenu):button('Security & sign-in',securityDialog),button('Open floor plan',()=>tab('plan')));
+        foot.append(manualButton());
+        if(!offline)foot.append(guest?button('Guest · no saving',guestMenu):button('Security & sign-in',securityDialog),button('Open floor plan',()=>tab('plan')));
         empty.append(foot);
       }
     }else if(ready)empty.append(button('Clear filters',()=>filterRoom(''),'outlined'));
@@ -542,9 +566,9 @@ function renderDevices(){
 }
 $('stars').onclick=()=>{onlyStars=!onlyStars;shown=60;renderDevices()};
 $('more').onclick=()=>{shown+=60;renderDevices()};
-$('addSource').onclick=()=>connectDialog(socket?(offline?'ble':'wled'):'ha');
-for(const id of ['search','filter','type','origin'])$(id).oninput=()=>{shown=60;renderDevices()};
-$('quiet').insertAdjacentHTML('afterbegin',icon('pulse'));
+$('addSource').onclick=addPicker;
+for(const id of ['search','filter','type','origin','hubFilter'])$(id).oninput=()=>{shown=60;renderDevices()};
+initActivity();
 prefs={...directPrefs};
 new ResizeObserver(draw).observe(canvas);
 function layoutMode(mode,save=false){
@@ -568,3 +592,13 @@ function startView(){
   return offline?'plan':'devices';
 }
 render();tab(startView());fit();combine();
+
+window.addEventListener('pagehide',()=>{
+  if(offline||guest||ended)return;
+  for(const [id,source] of sources){
+    if(source.device || source.audio || id==='ha')continue;
+    clearInterval(source.timer);
+    fetch('/api/device',{keepalive:true,credentials:'same-origin',method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',id,session:profile.session})}).catch(()=>{});
+  }
+});

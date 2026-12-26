@@ -73,6 +73,25 @@ const accents={Blue:'#0669d0',Violet:'#7043c6',Teal:'#04756f',Rose:'#b32c59',Cla
 const defaults={name:'My home',accent:'Blue',snap:.5,grid:true,labels:'Name',walls:'Full',gap:0};
 const settings=()=>({...defaults,...home.view});
 const metres=n=>Math.round(n*100)/100;
+// Work in whole decimetres so negative coordinates and shared boundaries
+// round identically even when a binary sum is slightly below its midpoint.
+const gridValue=(n,size=settings().snap)=>metres(Math.round(metres(n*10)/(size*10))*size);
+const onGrid=r=>['x','y','w','d'].every(k=>gridValue(r[k])===r[k]);
+$('alignRooms').onclick=()=>{
+ const spacing=settings().snap;
+ if(!confirm('Round room edges on this storey to the nearest '+spacing+' m? This can change dimensions. You can undo it.'))return;
+ try{
+   edit(()=>{
+     for(const r of floor().rooms){
+       const x=gridValue(r.x),y=gridValue(r.y);
+       r.w=Math.max(spacing,.5,metres(gridValue(r.x+r.w)-x));
+       r.d=Math.max(spacing,.5,metres(gridValue(r.y+r.d)-y));
+       r.x=x;r.y=y;
+     }
+   });
+   fit();notify('Rooms aligned to the '+spacing+' m grid.');
+ }catch(err){notify('Plan unchanged. '+err.message)}
+};
 function swatches(el,entries,current,choose){
  for(const [name,value] of entries){
    const b=button('',()=>{
@@ -149,6 +168,7 @@ function tab(name){
    b.classList.toggle('active',b.dataset.tab===name);
  }
  if(name==='devices')renderDevices();
+ if(name==='activity')filterEvents();
  if(name==='plan'){quickControls();draw()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
@@ -195,6 +215,8 @@ function render(){
  $('floors').replaceChildren(...home.floors.map((f,i)=>entry(f.name,i===level,()=>{
    level=i;selected='';stack=false;render();fit();
  },()=>floorForm(i))).reverse());
+ $('alignRooms').hidden=stack || floor().rooms.every(onGrid);
+ $('alignRooms').lastChild.textContent='Align to '+view.snap+' m grid';
  $('rooms').replaceChildren(...floor().rooms.map(r=>entry(r.name,selected===r.id,()=>{
    selected=r.id;setMode('select');fit();
  },()=>roomForm(r),r.color)));
@@ -259,7 +281,8 @@ function floorForm(i){
 }
 $('addFloor').onclick=()=>floorForm();
 function roomForm(r={}){
- const number=(id,text,min=-500)=>'<label>'+text+' (m)<input type="number" required id="'+id+'" min="'+min+'" step=".1" max="500"></label>';
+ const spacing=settings().snap;
+ const number=(id,text,min=-500)=>'<label>'+text+' (m)<input type="number" required id="'+id+'" min="'+(min>0?Math.max(min,spacing):min)+'" step="'+spacing+'" max="500"></label>';
  modal(r.id?'Edit room':'New room',nameField+'<div class="row">'+number('w','Width',.5)+number('d','Depth',.5)+'</div><div class="row">'+number('x','X')+number('y','Y')+'</div><div class="row"><label>Floor finish<select id="finish"><option>Plain</option><option>Boards</option><option>Tiles</option></select></label><label>Custom colour<input type="color" id="color"></label></div><div class="swatches" id="palette"></div>','Save room',()=>{
    edit(()=>{
      const data={id:r.id||uid(),name:$('name').value.trim(),color:$('color').value,finish:$('finish').value};
@@ -273,8 +296,17 @@ function roomForm(r={}){
  $('name').value=r.name||'';
  $('name').placeholder='Room name';
  $('w').value=r.w??4;$('d').value=r.d??3;
- $('x').value=r.x??Math.max(0,...floor().rooms.map(a=>metres(a.x+a.w)));
+ const right=Math.max(0,...floor().rooms.map(a=>metres(a.x+a.w)));
+ $('x').value=r.x??metres(Math.ceil(metres(right/spacing))*spacing);
  $('y').value=r.y??0;
+ if(r.id)for(const k of ['x','y','w','d']){
+   // Existing off-grid dimensions are preserved when only the name changes.
+   if(gridValue(r[k])!==r[k]){
+     const input=$(k);
+     input.step='.1';if(k==='w'||k==='d')input.min=.5;
+     input.onchange=()=>{if(input.value && input.valueAsNumber!==r[k])input.value=gridValue(input.valueAsNumber)};
+   }
+ }
  $('finish').value=r.finish||'Plain';
  if(r.surface)$('finish').dataset.surface=r.surface;
  $('finish').onchange=()=>delete $('finish').dataset.surface;
