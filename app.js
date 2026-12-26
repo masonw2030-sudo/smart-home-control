@@ -208,7 +208,7 @@ function render(){
  if(r){
    $('selection').append(node('p',r.w+' × '+r.d+' m  ·  '+metres(r.w*r.d)+' m²'),
      button('View devices',()=>{tab('devices');filterRoom(r.id)},'outlined'),
-     button('Edit room',()=>roomForm(r)), node('div','','quick'));
+     button('Edit room',()=>roomForm(r)),button('Assign devices',()=>assignmentDialog(r),'assign'), node('div','','quick'));
    quickControls();
  }
  for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===mode);

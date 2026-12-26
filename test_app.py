@@ -152,7 +152,7 @@ def exercise():
         click('[data-tab="activity"]')
         assert "accepted" in page.inner_text("#events")
         click("#connect")
-        click("#actions .primary")
+        click("#links .danger")
         assert page.locator("article").count() == 0
         page.set_viewport_size({"width": 375, "height": 800})
         click('[data-tab="plan"]')
@@ -182,6 +182,7 @@ def exercise():
                 click("#profile")
                 click("text=Layout history")
                 click("#versions button")
+                page.wait_for_selector("dialog", state="hidden")
                 page.wait_for_selector("text=Saved on device")
                 assert page.locator("#rooms .entry").count() == 1
                 click("#profile")

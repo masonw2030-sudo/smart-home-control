@@ -1,238 +1,447 @@
-// Credentials are only used for the WebSocket handshake.
-let entities=[], socket=null, ready=false, seq=0, prefs={}, storage='', timeout;
-const pending=new Map(),busy=new Set();
-const domain=d=>d.entity_id.split('.')[0];
-const friendly=d=>d.attributes?.friendly_name||d.entity_id;
-const assigned=d=>prefs[d.entity_id]?.room||'';
-const favourite=d=>!!prefs[d.entity_id]?.star;
-function record(text){
- $('quiet')?.remove();
- const line=node('div','','row');
- line.append(node('time',new Date().toLocaleTimeString()),node('span',text));
- $('events').prepend(line);
- if($('events').childElementCount>150)$('events').lastChild.remove();
-}
-function connectionStatus(text){
- $('connect').classList.toggle('live',ready);
- $('connect').querySelector('span').textContent=text;
- $('refresh').disabled=!ready;
-}
-function disconnect(reason){
- clearTimeout(timeout);
- const old=socket;
- socket=null;
- old?.close();
- ready=false;
- for(const job of pending.values())job.reject(Error(reason));
- pending.clear();busy.clear();
- entities=[];prefs={};
- connectionStatus('Connect home');
- record(reason);notify(reason);renderDevices();draw();
-}
-function request(type,data={}){
- const ws=socket;
- return new Promise((resolve,reject)=>{
-   if(!ws||ws.readyState!==WebSocket.OPEN)return reject(Error('Disconnected'));
-   const id=++seq;
-   const timer=setTimeout(()=>{
-     pending.delete(id);
-     reject(Error('No response. Refresh to check the state.'));
-   },12000);
-   pending.set(id,{
-     resolve:value=>{clearTimeout(timer);resolve(value)},
-     reject:error=>{clearTimeout(timer);reject(error)}
-   });
-   ws.send(JSON.stringify({id,type,...data}));
- });
-}
-let revision=0;
-async function refresh(){
- const ws=socket, before=revision;
- const result=await request('get_states');
- if(ws!==socket)return;
- if(!Array.isArray(result))throw Error('Unexpected device list.');
- if(before===revision)entities=result.filter(d=>typeof d?.entity_id==='string');
- renderDevices();draw();
-}
-function openConnection(target,token){
- const ws=new WebSocket(target);
- socket=ws;
- connectionStatus('Connecting…');
- timeout=setTimeout(()=>disconnect('Connection timed out.'),20000);
- storage='forma.devices.'+target.href;
- try{prefs=JSON.parse(readLocal(storage))||{}}catch{prefs={}}
- ws.onclose=()=>{if(ws===socket)disconnect('Connection closed. Check your address and network.')};
- ws.onmessage=async event=>{
-   if(ws!==socket)return;
-   try{
-     const msg=JSON.parse(event.data);
-     switch(msg.type){
-       case 'auth_required':
-         ws.send(JSON.stringify({type:'auth',access_token:token}));
-         token='';
-         break;
-       case 'auth_invalid':disconnect('Authentication failed. Check your token.');break;
-       case 'auth_ok':
-         await request('subscribe_events',{event_type:'state_changed'});
-         if(ws!==socket)return;
-         await refresh();
-         if(ws!==socket)return;
-         clearTimeout(timeout);ready=true;connectionStatus('Connected');
-         record('Connected to '+target.host);renderDevices();tab('devices');
-         break;
-       case 'result':{
-         const job=pending.get(msg.id);
-         pending.delete(msg.id);
-         if(msg.success)job?.resolve(msg.result);
-         else job?.reject(Error(msg.error?.message||'Request rejected.'));
-         break;
-       }
-       case 'event':{
-         const {entity_id,new_state,old_state}=msg.event.data;
-         if(ready)revision++;
-         const index=entities.findIndex(d=>d.entity_id===entity_id);
-         if(!new_state){if(index>=0)entities.splice(index,1)}
-         else if(index<0)entities.push(new_state);
-         else entities[index]=new_state;
-         if(new_state?.state!==old_state?.state)record(entity_id+' → '+(new_state?.state??'removed'));
-         if(ready){scheduleCards();if(entity_id.startsWith('light.'))draw()}
-         break;
-       }
-     }
-   }catch(err){if(ws===socket)disconnect(err.message)}
- };
-}
-$('connect').onclick=()=>{
- if(socket){
-   modal('Home Assistant','<p id="server"></p>','Disconnect',()=>disconnect('Disconnected.'));
-   $('server').textContent=socket.url;
-   return;
- }
- modal('Connect Home Assistant',
-   '<p>Pair devices in Home Assistant first. Enter your own trusted server address and a long-lived access token from your profile.</p>'+
-   '<label>Server URL<input id="url" type="url" placeholder="https://your-home-server" required></label>'+
-   '<label>Access token<input type="password" autocomplete="off" id="token" required></label>'+
-   '<p>HTTPS recommended. HTTP sends your token unencrypted. Reloading disconnects this session.</p>',
-   'Connect',()=>{
-     const target=new URL($('url').value);
-     if(!['http:','https:'].includes(target.protocol)||target.username||target.password||target.search||target.hash)throw Error('Use a plain HTTP or HTTPS server URL.');
-     if(target.protocol==='http:'&&!confirm('HTTP exposes the token on your network. Continue on this trusted network?'))return false;
-     target.protocol=target.protocol==='https:'?'wss:':'ws:';
-     target.pathname=target.pathname.replace(/\/$/,'')+'/api/websocket';
-     const token=$('token').value.trim();
-     if(!token)throw Error('Enter a token.');
-     openConnection(target,token);
-     $('token').value='';
-   });
+// Keep the Home Assistant event stream and explicitly paired LAN sources independent.
+let entities=[], socket=null, haReady=false, ready=false, seq=0, prefs={}, storage='';
+let timeout, heartbeat, connecting=false, scheduled, roomVersion='', onlyStars=false, shown=60;
+const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
+const localKey='forma.devices.direct.v1';
+const names={ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
+const info={
+ ha:'Lights, switches, sensors, fans, scenes, media players and thermostats from your existing server.',
+ wled:'Connect an LED controller running WLED. Controls global power, brightness and main segment colour.',
+ shelly:'Power and brightness for supported Shelly Gen 2+ devices. Available power, voltage and sensor readings appear separately.',
+ tasmota:'Read individual relay states and switch outputs using the Tasmota HTTP API.',
+ esp:'Connect a single component by its exact name on an ESPHome device with the web server enabled.',
+ openhab:'Connect switches, dimmers and readings exposed by your openHAB REST API.'
 };
-$('refresh').onclick=()=>refresh().catch(e=>notify(e.message));
-function savePref(d,data){
- prefs[d.entity_id]={...prefs[d.entity_id],...data};
- try{saveLocal(storage,JSON.stringify(prefs))}
- catch{notify('Browser storage unavailable. Changes apply to this session only.')}
- renderDevices();draw();
+const directPrefs=loadPreferences(localKey);
+function loadPreferences(key){
+  try{
+    const saved=JSON.parse(readLocal(key));
+    return saved && typeof saved==='object'&&!Array.isArray(saved)?saved:{};
+  } catch {return {}}
 }
-async function command(d,service,extra={}){
- const id=d.entity_id,ws=socket;
- if(!ready||busy.has(id))return;
- const latest=entities.find(item=>item.entity_id===id);
- if(!latest||latest.state!==d.state){notify("State changed. Check the device and retry.");renderDevices();return}
- busy.add(id);renderDevices();
- try{
-   await request('call_service',{domain:domain(d),service,service_data:{entity_id:id,...extra}});
-   if(ws===socket){record(id+' · '+service+' accepted');await refresh()}
- }catch(err){if(ws===socket)notify(err.message)}
- finally{if(ws===socket){busy.delete(id);renderDevices()}}
+
+function record(text,type='connection'){
+  $('quiet')?.remove();
+  const line=node('div','','row event');
+  line.dataset.category=type;
+  line.innerHTML=icon(type);
+  line.append(node('time',new Date().toLocaleTimeString()),node('span',text));
+  $('events').prepend(line);
+  if($('events').childElementCount>150)$('events').lastChild.remove();
+  filterEvents();
 }
-function quickControls(){
- const panel=$('selection').querySelector('.quick');
- if(!panel||!ready||!selected){panel?.replaceChildren();return}
- const devices=entities.filter(d=>assigned(d)===selected);
- panel.replaceChildren(...devices.slice(0,4).map(d=>card(d,true)));
- if(devices.length>4)panel.append(node('p','View devices for all '+devices.length+' entities.'));
+
+function filterEvents(){
+  const query=$('eventSearch').value.toLowerCase(), type=$('eventType').value;
+  let visible=0;
+  for(const row of $('events').children){
+    row.hidden=!!row.dataset.category && ((type && row.dataset.category!==type)|| !row.textContent.toLowerCase().includes(query));
+    if(!row.hidden)visible++;
+  }
+  $('noEvents').hidden=visible>0;
 }
-function card(d,compact=false){
- const id=d.entity_id,kind=domain(d),on=d.state==='on',a=d.attributes||{};
- const box=node('article','',on?'on':'');
- const row=node('div','','row');
- const star=button('',()=>savePref(d,{star:!favourite(d)}),favourite(d)?'active':'');
- star.innerHTML=icon('star');star.title='Favourite '+friendly(d);
- star.setAttribute('aria-pressed',String(favourite(d)));
- row.append(node('small',kind.replaceAll('_',' ')),star);
- const state=node('div','','row');
- state.append(node('span',d.state+' '+(a.unit_of_measurement||'')));
- box.append(row,node('strong',friendly(d)),node('small',id),state);
- const power=['light','switch','fan','input_boolean','humidifier'].includes(kind);
- const blocked=busy.has(id)||!ready||['unavailable','unknown'].includes(d.state);
- if(power&&['on','off'].includes(d.state)){
-   const toggle=button(busy.has(id)?'Sending…':on?'Turn off':'Turn on',()=>command(d,on?'turn_off':'turn_on'),'outlined');
-   toggle.disabled=blocked;state.append(toggle);
- }
- if(kind==='scene'){
-   const run=button('Activate',()=>{if(confirm('Activate '+friendly(d)+'?'))command(d,'turn_on')},'outlined');
-   run.disabled=!ready||busy.has(id)||d.state==='unavailable';state.append(run);
- }
- function slider(text,value,service,field){
-   const label=node('label',''),caption=node('span',text+' · '+value+'%'),input=node('input','');
-   input.type='range';input.min=1;input.max=100;input.value=value;
-   input.disabled=blocked;
-   input.oninput=()=>caption.textContent=text+' · '+input.value+'%';
-   input.onchange=()=>command(d,service,{[field]:+input.value});
-   label.append(caption,input);box.append(label);
- }
- if(kind==='light'&&on&&Number.isFinite(a.brightness))slider('Brightness',Math.round(a.brightness/2.55),'turn_on','brightness_pct');
- if(kind==='fan'&&on&&Number.isFinite(a.percentage)&&(a.supported_features&1))slider('Speed',a.percentage,'set_percentage','percentage');
- if(compact)return box;
- const select=node('select','');
- select.setAttribute('aria-label','Room for '+friendly(d));
- options(select,[['','Unassigned'],...roomOptions()],assigned(d));
- select.onchange=()=>savePref(d,{room:select.value});
- box.append(select);
- return box;
+$('eventSearch').oninput=filterEvents;
+$('eventType').onchange=filterEvents;
+$('clearEvents').onclick=()=>{
+  $('events').replaceChildren();
+  $('eventSearch').value='';$('eventType').value='';
+  filterEvents();
+};
+
+function combine(){
+  byId.clear();
+  for(const [key,source] of sources)for(const d of source.items){
+    d.source=key;
+    byId.set(d.entity_id,d);
+  }
+  entities=Array.from(byId.values());
+  ready=sources.size>0;
+  const active=[...sources.values()].filter(s=>!s.error).length;
+  $('connect').classList.toggle('live',active>0);
+  $('connect').querySelector('span').textContent=connecting?'Connecting…':active?active+' connected':ready?'Check connections':'Connect home';
+  $('refresh').disabled=!ready;
+  renderDevices();draw();
 }
-const roomOptions=()=>home.floors.flatMap(f=>f.rooms.map(r=>[r.id,f.name+' / '+r.name]));
-let onlyStars=false,scheduled,shown=60;
+
+function message(ws,type,data={}){
+  return new Promise((resolve,reject)=>{
+    if(ws!==socket||!ws||ws.readyState!==WebSocket.OPEN)return reject(Error('Not connected.'));
+    const id=++seq;
+    const timer=setTimeout(()=>{
+      pending.delete(id);
+      reject(Error('No response. Check the device before trying again.'));
+    },12000);
+    pending.set(id,{
+      resolve:value=>{clearTimeout(timer);resolve(value)},
+      reject:error=>{clearTimeout(timer);reject(error)}
+    });
+    try {ws.send(JSON.stringify({id,type,...data}))}
+    catch(err){pending.get(id).reject(err);pending.delete(id)}
+  });
+}
+
+function stopHA(reason){
+  clearTimeout(timeout);
+  clearInterval(heartbeat);
+  const old=socket;
+  socket=null;haReady=false;connecting=false;
+  old?.close();
+  for(const job of pending.values())job.reject(Error(reason));
+  pending.clear();
+  for(const d of sources.get('ha')?.items||[])busy.delete(d.entity_id);
+  sources.delete('ha');
+  prefs={...directPrefs};
+  record(reason);notify(reason);combine();
+}
+
+function disconnect(reason){
+  // Session expiry is also enforced on the server.
+  for(const [key,source] of sources)if(key!=='ha')clearInterval(source.timer);
+  sources.clear();busy.clear();
+  stopHA(reason);
+}
+
+function validEntity(d){
+  return d && typeof d.state==='string' && /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(d.entity_id);
+}
+function mergeEvent(map,id,value){
+  if(!value)map.delete(id);
+  else if(validEntity(value)&&value.entity_id===id)map.set(id,value);
+}
+async function syncHA(){
+  const ws=socket;
+  if(!ws)return;
+  if(ws.syncing){
+    await ws.syncing;
+    if(socket!==ws)return;
+    if(ws.syncing)return ws.syncing;
+  }
+  // Buffer changes while get_states is in flight. A busy sensor should never
+  // prevent an unrelated light from receiving its refreshed state.
+  ws.buffer=new Map();
+  ws.syncing=(async()=>{
+    const states=await message(ws,'get_states');
+    if(socket!==ws)return;
+    if(!Array.isArray(states))throw Error('Unexpected Home Assistant response.');
+    const next=new Map();
+    for(const d of states)if(validEntity(d))next.set(d.entity_id,d);
+    for(const [id,d] of ws.buffer){
+      const stamp=next.get(id)?.last_updated;
+      if(d && stamp && d.last_updated && Date.parse(stamp)>Date.parse(d.last_updated))continue;
+      mergeEvent(next,id,d);
+    }
+    ws.states=next;
+    sources.set('ha',{name:'Home Assistant',provider:'Home Assistant',items:[...next.values()]});
+    combine();
+  })();
+  try{await ws.syncing}finally{ws.buffer=null;ws.syncing=null}
+}
+
+function openConnection(target,token){
+  if(socket)throw Error('Home Assistant already connected.');
+  const ws=new WebSocket(target);
+  socket=ws;connecting=true;
+  ws.states=new Map();
+  combine();
+  timeout=setTimeout(()=>{if(ws===socket)stopHA('Connection timed out.')},20000);
+  storage='forma.devices.'+target.href;
+  prefs={...directPrefs,...loadPreferences(storage)};
+  ws.onclose=()=>{if(ws===socket)stopHA('Home Assistant disconnected. Check your network or reconnect.')};
+  ws.onmessage=async event=>{
+    if(ws!==socket)return;
+    try{
+      const msg=JSON.parse(event.data);
+      switch(msg.type){
+        case 'auth_required':
+          if(token)ws.send(JSON.stringify({type:'auth',access_token:token}));
+          token='';break;
+        case 'auth_invalid':stopHA('Authentication failed. Check your Home Assistant token.');break;
+        case 'auth_ok':
+          await message(ws,'subscribe_events',{event_type:'state_changed'});
+          if(ws!==socket)return;
+          await syncHA();
+          if(ws!==socket)return;
+          clearTimeout(timeout);haReady=true;connecting=false;
+          heartbeat=setInterval(async()=>{
+            if(document.hidden||ws!==socket)return;
+            try{await message(ws,'ping')}catch{if(ws===socket)stopHA('No response from Home Assistant. Reconnect to refresh.') }
+          },30000);
+          record('Connected to '+target.host);
+          combine();tab('devices');break;
+        case 'pong':
+        case 'result':{
+          const job=pending.get(msg.id);
+          pending.delete(msg.id);
+          if(msg.success||msg.type==='pong')job?.resolve(msg.result);
+          else job?.reject(Error(msg.error?.message||'Request rejected.'));
+          break;
+        }
+        case 'event':{
+          const {entity_id:id,new_state:d,old_state:old}=msg.event.data;
+          if(ws.buffer)ws.buffer.set(id,d);
+          mergeEvent(ws.states,id,d);
+          if(d?.state!==old?.state)record((d?friendly(d):id)+' → '+(d?stateLabel(d):'removed'),'pulse');
+          if(!haReady)return;
+          if(d&&validEntity(d)){d.source='ha';byId.set(id,d)}else byId.delete(id);
+          scheduleCards();
+          break;
+        }
+      }
+    }catch(err){if(ws===socket)stopHA(err.message)}
+  };
+}
+
 function scheduleCards(){
- if(scheduled)return;
- scheduled=setTimeout(()=>{
-   scheduled=null;
-   if(document.activeElement.matches('article input:active,article select:focus'))scheduleCards();
-   else renderDevices();
- },250);
+  if(scheduled)return;
+  scheduled=setTimeout(()=>{
+    scheduled=null;
+    if(!haReady)return;
+    if(document.activeElement?.matches('article input:active,article select:focus')){
+      scheduleCards();return;
+    }
+    sources.get('ha').items=[...socket.states.values()];
+    combine();
+  },150);
 }
+
+async function addDirect(data){
+  const result=await api('device',{action:'connect',...data});
+  if(ended)return;
+  const {id,name,items,provider}=result;
+  if(items.some(d=>byId.has(d.entity_id))){
+    await api('device',{action:'disconnect',id});
+    throw Error('Already connected to this device.');
+  }
+  const source={id,name,items,provider,error:'',polling:false};
+  source.timer=setInterval(()=>{
+    if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
+  },15000);
+  sources.set(id,source);
+  record('Connected · '+name+' ('+provider+')');
+  combine();tab('devices');
+}
+
+async function pollDirect(source,cmd){
+  if(source.polling){
+    if(!cmd)return source.polling;
+    try{await source.polling}catch{throw Error('Check the device before sending a command.')}
+  }
+  const id=source.id;
+  if(!sources.has(id))return;
+  source.polling=(async()=>{
+    try{
+      const response=await api('device',{id,action:cmd?'send':'read',...cmd});
+      if(!sources.has(id))return;
+      if(source.error)record(source.name+' reconnected');
+      for(const d of response.items){
+        const previous=byId.get(d.entity_id);
+        if(previous && !source.error && previous.state!==d.state)record(friendly(d)+' → '+stateLabel(d),'pulse');
+      }
+      source.items=response.items;
+      source.error='';
+    }catch(err){
+      if(!sources.has(id))return;
+      if(err.status===401){endSession();return}
+      if(!source.error)record(source.name+' · '+err.message,'warning');
+      source.error=err.message;
+      source.items=source.items.map(d=>({...d,state:'unavailable'}));
+      throw err;
+    }finally{
+      source.polling=null;
+      if(sources.has(id))combine();
+    }
+  })();
+  return source.polling;
+}
+
+async function removeSource(key){
+  if(key==='ha'){stopHA('Home Assistant disconnected.');return}
+  const source=sources.get(key);
+  if(!source)return;
+  await api('device',{action:'disconnect',id:key});
+  clearInterval(source.timer);
+  sources.delete(key);
+  record(source.name+' disconnected.');
+  combine();
+}
+
+function connectionPanel(){
+  if(!ready && !socket)return connectDialog();
+  modal('Connections','<div id="links"></div><p>Connections last for this tab session. Commands are never replayed automatically.</p>');
+  const links=[...sources];
+  if(socket && !haReady)links.push(['ha',{name:'Home Assistant',items:[],error:'Connecting…'}]);
+  for(const [key,source] of links){
+    const line=node('div','','row version');
+    const info=node('div',source.name);
+    info.append(node('small',source.error||source.items.length+' entities · '+source.provider));
+    const b=button('Disconnect',async()=>{
+      b.disabled=true;
+      try{await removeSource(key);dialog.close()}catch(err){$('error').textContent=err.message;b.disabled=false}
+    },'danger');
+    line.append(info,b);$('links').append(line);
+  }
+  if(!offline || !socket)$('actions').append(button('Add connection',()=>connectDialog(socket?'wled':'ha'),'primary'));
+}
+$('connect').onclick=connectionPanel;
+
+function connectDialog(initial='ha'){
+  modal('Connect a source',`
+    <label>Integration<select id="provider"></select></label>
+    <p id="guide"></p><div id="inputs"></div>
+    <small id="privacy"></small>`,'Connect',async()=>{
+    const kind=$('provider').value;
+    if(kind==='ha'){
+      const target=new URL($('url').value);
+      if(!['http:','https:'].includes(target.protocol)||target.username||target.password||target.search||target.hash)
+        throw Error('Use a plain HTTP or HTTPS server URL.');
+      if(target.protocol==='http:'&&!confirm('HTTP sends the access token unencrypted. Only continue on a trusted network.'))return false;
+      target.protocol=target.protocol==='https:'?'wss:':'ws:';
+      target.pathname=target.pathname.replace(/\/$/,'')+'/api/websocket';
+      const token=$('token').value.trim();
+      if(!token)throw Error('Enter an access token.');
+      openConnection(target,token);
+      $('token').value='';
+    }else{
+      const data={provider:kind,address:$('ip').value.trim(),name:$('alias').value.trim(),
+        tls:$('tls').checked,entity:$('entityName')?.value,component:$('component')?.value,access:$('access')?.value};
+      if(!data.tls&&!confirm('This connection uses unencrypted HTTP to '+data.address+'. Only continue if you trust this device and network.'))return false;
+      await addDirect(data);
+    }
+  });
+  options($('provider'),Object.entries(names).filter(([kind])=>kind==='ha'?!socket:!offline),initial);
+  function inputs(){
+    const kind=$('provider').value;
+    $('guide').textContent=info[kind];
+    if(kind==='ha'){
+      $('inputs').innerHTML=`
+        <label>Server URL<input id="url" type="url" placeholder="https://your-home-server" required></label>
+        <label>Long-lived access token<input id="token" type="password" autocomplete="off" required></label>`;
+      $('privacy').textContent='Use your trusted Home Assistant URL and a token from your profile. Prefer HTTPS. Tokens are not saved.'+
+        (offline?' Run server.py for additional LAN integrations.':'');
+      return;
+    }
+    $('inputs').innerHTML=`
+      <label>Device name (optional)<input id="alias" maxlength="48" placeholder="e.g. Desk lamp"></label>
+      <label>Private IPv4 address<input id="ip" inputmode="decimal" required placeholder="192.168.1.42"></label>`+
+      (kind==='esp'?'<div class="row"><label>Component<select id="component"><option>switch</option><option>light</option><option>sensor</option><option>binary_sensor</option></select></label><label>Entity name<input id="entityName" required maxlength="100"></label></div>':'')+
+      '<label class="check"><input id="tls" type="checkbox">Use HTTPS with a trusted certificate</label>'+
+      (kind==='openhab'?'<label id="credential" hidden>openHAB token (optional)<input id="access" type="password" autocomplete="off"></label>':'');
+    $('tls').onchange=()=>{
+      if(kind==='openhab'){
+        $('credential').hidden=!$('tls').checked;
+        if(!$('tls').checked)$('access').value='';
+      }
+    };
+    $('privacy').textContent='Reads this address only. '+(kind==='openhab'?'Uses ports 8080 or 8443. ':'Uses ports 80 or 443. ')+
+      'For protected hardware, use the matching Home Assistant integration. Keep device authentication enabled.';
+  }
+  $('provider').onchange=inputs;
+  inputs();
+}
+
+$('refresh').onclick=async()=>{
+  $('refresh').disabled=true;
+  const result=await Promise.allSettled([...sources].map(([key,s])=>key==='ha'?syncHA():pollDirect(s)));
+  $('refresh').disabled=!ready;
+  notify(result.some(r=>r.status==='rejected')?'Some sources could not refresh. Check Connections.':'Device states refreshed.');
+};
+
+function savePreferences(){
+  const ha={};
+  for(const [key,val] of Object.entries(prefs)){
+    if(key.includes(':'))directPrefs[key]=val;
+    else ha[key]=val;
+  }
+  if(haReady)saveLocal(storage,JSON.stringify(ha));
+  if(Object.keys(directPrefs).length)saveLocal(localKey,JSON.stringify(directPrefs));
+  renderDevices();draw();
+}
+function savePref(d,data){
+  prefs[d.entity_id]={...prefs[d.entity_id],...data};
+  savePreferences();
+}
+
+async function command(d,service,args={}){
+  const id=d.entity_id, key=d.source, source=sources.get(key);
+  if(!ready||ended||busy.has(id)||!source)return;
+  const latest=byId.get(id);
+  if(!latest||latest.source!==key||latest.state!==d.state||offlineDevice(latest)){
+    notify('Device changed. Check the latest state and try again.');renderDevices();return;
+  }
+  busy.add(id);renderDevices();
+  try{
+    if(key==='ha'){
+      const ws=socket;
+      await message(ws,'call_service',{domain:domain(d),service,service_data:{entity_id:id,...args}});
+      if(ws!==socket)return;
+      record(friendly(d)+' · '+service.replaceAll('_',' ')+' accepted','check');
+      try{await syncHA()}catch{notify('Command accepted. Refresh to verify the state.')}
+    }else{
+      await pollDirect(source,{entity:id,service,args});
+      if(sources.has(key))record(friendly(d)+' · '+service.replaceAll('_',' ')+' sent','check');
+    }
+  }catch(err){
+    if(sources.has(key)){
+      record(friendly(d)+' · '+err.message,'warning');
+      notify(err.message);
+    }
+  }finally{
+    busy.delete(id);renderDevices();
+  }
+}
+
 function filterRoom(id){
- $('search').value='';$('type').value='';onlyStars=false;
- $('filter').value=id;renderDevices();
+  $('search').value='';$('type').value='';$('origin').value='';onlyStars=false;
+  $('filter').value=id;shown=60;renderDevices();
 }
 function renderDevices(){
- quickControls();
- $('count').textContent=ready?entities.length+' entities from Home Assistant':'';
- document.querySelector('.filters').hidden=!ready;
- $('refresh').hidden=!ready;
- options($('filter'),[['','All rooms'],['none','Unassigned'],...roomOptions()],$('filter').value);
- options($('type'),[['','All types'],...Array.from(new Set(entities.map(domain))).sort().map(k=>[k,k])],$('type').value);
- $('stars').classList.toggle('active',onlyStars);
- const q=$('search').value.toLowerCase(),f=$('filter').value,k=$('type').value;
- const ids=new Set(allRooms().map(r=>r.id));
- const items=entities.filter(d=>
-   (!f||(f==='none'?!ids.has(assigned(d)):assigned(d)===f))&&
-   (!k||domain(d)===k)&&(!onlyStars||favourite(d))&&
-   (friendly(d)+' '+d.entity_id).toLowerCase().includes(q));
- const cards=$('cards');
- cards.replaceChildren();
- if(!ready||!items.length){
-   const empty=node('div','','empty');
-   empty.innerHTML=icon('grid');
-   empty.append(node('h1',ready?'No matching entities':socket?'Connecting…':'Connect your home'));
-   if(!socket)empty.append(node('p','Link Home Assistant to see your devices and assign them to rooms.'),button('Connect Home Assistant',()=>$('connect').click(),'primary'));
-   else if(ready)empty.append(button('Clear filters',()=>filterRoom(''),'outlined'));
-   cards.append(empty);return;
- }
- cards.append(...items.slice(0,shown).map(d=>card(d)));
- if(items.length>shown)cards.append(button('Show more',()=>{shown+=60;renderDevices()},'outlined'));
+  const rooms=roomOptions();
+  roomVersion=JSON.stringify(rooms);
+  quickControls();
+  document.querySelector('.filters').hidden=!ready;
+  $('refresh').hidden=!ready;
+  $('addSource').hidden=!ready || (offline && !!socket);
+  const active=entities.filter(activeDevice).length, away=entities.filter(offlineDevice).length;
+  $('count').textContent=ready?entities.length+' entities   ·   '+active+' active   ·   '+away+' unavailable':'';
+  options($('filter'),[['','All rooms'],['none','Unassigned'],...rooms],$('filter').value);
+  options($('origin'),[['','All sources'],...[...sources].map(([key,s])=>[key,s.name])],$('origin').value);
+  $('origin').hidden=sources.size<2;
+  options($('type'),[['','All types'],...Array.from(new Set(entities.map(domain))).sort().map(k=>[k,k.replaceAll('_',' ')])],$('type').value);
+  $('stars').classList.toggle('active',onlyStars);
+  $('stars').setAttribute('aria-pressed',String(onlyStars));
+  const q=$('search').value.trim().toLowerCase(),f=$('filter').value,k=$('type').value,src=$('origin').value;
+  const ids=new Set(rooms.map(r=>r[0]));
+  const items=entities.filter(d=>
+    (!f||(f==='none'?!ids.has(assigned(d)):assigned(d)===f))&&
+    (!k||domain(d)===k)&&(!onlyStars||favourite(d))&&(!src||d.source===src)&&
+    (friendly(d)+' '+d.entity_id).toLowerCase().includes(q));
+  const cards=$('cards');
+  $('more').hidden=items.length<=shown;
+  if(!ready||!items.length){
+    const empty=node('div','','empty');
+    empty.innerHTML=icon('connection');
+    empty.append(node('h1',ready?'No matching entities':socket?'Connecting…':'Connect your home'));
+    if(!socket && !ready){
+      empty.append(node('p',offline?'Link Home Assistant or run the local server for direct LAN connections.':
+        'Choose your hub or a local device. The first connection only reads its current state.'));
+      const tiles=node('div','','providers');
+      for(const [key,label] of Object.entries(names)){
+        if(offline && key!=='ha')continue;
+        const tile=button(label,()=>connectDialog(key),'outlined');
+        tile.insertAdjacentHTML('afterbegin',icon(({ha:'cube',wled:'light',shelly:'switch',esp:'sensor',tasmota:'pulse',openhab:'grid'})[key]));
+        tiles.append(tile);
+      }
+      empty.append(tiles);
+    }else if(ready)empty.append(button('Clear filters',()=>filterRoom(''),'outlined'));
+    cards.replaceChildren(empty);return;
+  }
+  paintCards(cards,items.slice(0,shown));
 }
-$('stars').onclick=()=>{onlyStars=!onlyStars;renderDevices()};
-for(const id of ['search','filter','type'])$(id).oninput=renderDevices;
+$('stars').onclick=()=>{onlyStars=!onlyStars;shown=60;renderDevices()};
+$('more').onclick=()=>{shown+=60;renderDevices()};
+$('addSource').onclick=()=>connectDialog(socket?'wled':'ha');
+for(const id of ['search','filter','type','origin'])$(id).oninput=()=>{shown=60;renderDevices()};
 $('quiet').insertAdjacentHTML('afterbegin',icon('pulse'));
+prefs={...directPrefs};
 new ResizeObserver(draw).observe(canvas);
-connectionStatus('Connect home');render();tab('plan');fit();
+render();tab('plan');fit();combine();

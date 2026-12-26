@@ -53,12 +53,13 @@
   </section>
 </main>
 <section id="devices" hidden class="page">
-  <div class="row"><h1>Devices</h1><button id="refresh" data-icon="redo">Refresh</button></div>
+  <div class="row"><h1>Devices</h1><div class="row"><button id="refresh" data-icon="redo">Refresh</button><button id="addSource" data-icon="plus" class="primary" hidden>Connect</button></div></div>
   <p id="count"></p>
-  <div class="filters"><input type="search" id="search" placeholder="Search names or entity IDs" aria-label="Search devices"><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
-  <div id="cards"></div>
+  <div class="filters"><input type="search" id="search" placeholder="Search names or entity IDs" aria-label="Search devices"><select id="origin" aria-label="Source"></select><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
+  <div id="cards"></div><button id="more" class="outlined" hidden>Show more</button>
 </section>
-<section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div id="events"><div class="empty" id="quiet"><h2>No activity yet</h2><p>Connections and device changes will appear here.</p></div></div></section>
+<section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div class="filters"><input type="search" aria-label="Search activity" id="eventSearch" placeholder="Search activity"><select id="eventType" aria-label="Event type"><option value="">All events</option><option value="connection">Connections</option><option value="check">Controls</option><option value="pulse">State changes</option><option value="warning">Errors</option></select><button id="clearEvents">Clear history</button></div>
+<p hidden id="noEvents">No events to show.</p><div id="events"><div class="empty" id="quiet"><h2>No activity yet</h2><p>Connections and device changes will appear here.</p></div></div></section>
 <dialog aria-labelledby="title"><form id="form"><div class="row"><h1 id="title"></h1><button type="button" id="close" aria-label="Close">✕</button></div>
 <div id="fields"></div><p id="error" role="alert"></p><div class="row" id="actions"></div></form></dialog>
 <div id="toast" role="status" hidden></div>

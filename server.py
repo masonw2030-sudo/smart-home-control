@@ -1,5 +1,6 @@
 """Local-only Forma server. All state lives under the current user's home directory."""
 import argparse
+import bridges
 import hashlib
 import hmac
 import json
@@ -159,6 +160,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         now = time.time()
         s.sessions = {k: v for k, v in s.sessions.items() if v[1] > now}
+        s.bridges = {k:v for k,v in s.bridges.items() if k in s.sessions}
         return s.sessions.get(sid, (None, None, None))
 
     def get(self, sid):
@@ -237,6 +239,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(404, "Sign-in method unavailable.")
         s.attempts.pop()
         s.sessions.pop(sid, None)
+        s.bridges = {k:v for k,v in s.bridges.items() if k in s.sessions}
         self.cookie = secrets.token_urlsafe(32)
         tag = secrets.token_urlsafe(24)
         s.sessions[self.cookie] = (uid, time.time() + SESSION_SECONDS, tag)
@@ -251,6 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(401, "Session changed. Export your plan and reload.")
         if self.path == "/api/logout":
             del s.sessions[sid]
+            s.bridges.pop(sid,None)
             self.cookie = ""
             return {}
         if self.path == "/api/home":
@@ -273,6 +277,10 @@ class Handler(BaseHTTPRequestHandler):
             sid = cookies["forma"].value if "forma" in cookies else ""
             if self.command == "POST":
                 body = self.request_body(host)
+                if self.path == "/api/device":
+                    status, result = bridges.dispatch(self.server, sid, body)
+                    self.reply(status, result)
+                    return
                 with self.server.lock:
                     result = self.post(sid, body)
             else:
@@ -282,6 +290,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, result, mime or "application/octet-stream")
             else:
                 self.reply(200, result)
+        except bridges.DeviceError as exc:
+            self.reply(400, {"error":str(exc)})
         except Problem as exc:
             self.reply(exc.code, {"error": str(exc)})
         except (CookieError, ValueError, RecursionError):
@@ -309,6 +319,7 @@ def create_server(data=DATA, port=8050):
     """)
     server.lock = RLock()
     server.sessions = {}
+    server.bridges = {}
     server.attempts = []
     return server
 
