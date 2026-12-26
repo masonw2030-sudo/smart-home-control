@@ -41,7 +41,8 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
     click=page.click
     def screen(name):
         Path('previews').mkdir(exist_ok=True)
-        page.screenshot(path='previews/'+name+'.png',full_page=True)
+        page.wait_for_timeout(350)
+        page.screenshot(animations='disabled',path='previews/'+name+'.png',full_page=True)
     def section(title):click('#homeViews button:text-is("'+title+'")')
     try:
         page.goto(f'http://localhost:{app.server_port}/')
@@ -67,6 +68,17 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.evaluate("""() => {const d=byId.get('sensor.power'); d.state='640';formaHome.update()}""")
         click('#homeViews button:text-is("Insights")')
         page.wait_for_selector('.h-chart canvas');click('#homeBody button:text-is("Monthly")');screen('energy')
+        # A new controller may expose an identical entity ID. Keep both charts selectable.
+        page.evaluate('''() => {
+          const d=byId.get('sensor.power');
+          d.source='second';
+          sources.set('second',{provider:'Second hub',items:[d]});
+        }''')
+        click('#homeBody button:text-is("Track reading")');page.select_option('#trackChoice','sensor.power');click('#actions .primary')
+        assert page.input_value('#meterChoice')=='1'
+        page.select_option('#meterChoice','0')
+        assert 'Paused' in page.locator('#homeBody').inner_text()
+        page.evaluate("() => {byId.get('sensor.power').source='ha';sources.delete('second')}")
         section('Routines');click('#homeBody button:text-is("New scene")')
         page.fill('#ruleName','Evening');page.select_option('#steps select:first-child','light.desk')
         page.select_option('#steps select:nth-child(2)','turn_on');click('#actions .primary')
@@ -88,12 +100,17 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.locator('#homeBody button:text-is("Video app")').first.click()
         page.wait_for_timeout(400);assert commands[-1]=='select_source'
         section('Security');screen('security23')
-        page.select_option('#visitorAccess','monitor');click('button:text-is("Save guest access")')
+        page.select_option('#visitorAccess','monitor')
+        page.evaluate("() => formaHome.render()")
+        assert page.input_value('#visitorAccess')=='monitor'
+        click('button:text-is("Save guest access")')
         page.wait_for_selector('#toast:has-text("Guest access saved")')
         page.set_viewport_size({'width':375,'height':812})
         for name in ['Security','Network','Media','Insights','Routines','Overview']:
             section(name)
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),name
+        assert page.evaluate('Array.from(document.querySelectorAll("#homeViews button")).every(b=>b.getBoundingClientRect().right<=innerWidth)')
+        page.wait_for_selector('#toast',state='hidden')
         screen('home-mobile')
         page.wait_for_selector('text=Saved on device',state='attached')
         page.reload();click('[data-tab=overview]');section('Routines')

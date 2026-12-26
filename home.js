@@ -2,7 +2,7 @@
 window.formaHome=(()=>{
   'use strict';
   const root=$('homeBody'), sections=['Overview','Routines','Insights','Network','Media','Security'];
-  let view=0,nearby=[],registryInfo=new Map(),registrySocket,edit=false,refresh,scope='day',meter='',searchNetwork='';
+  let view=0,nearby=[],registryInfo=new Map(),registrySocket,edit=false,refresh,scope='day',meter=null,searchNetwork='',visitorDraft=null;
   const key='forma.dashboard.v1';
   let config={};
   try{config=JSON.parse(readLocal(key)||'{}')||{}}catch{}
@@ -38,9 +38,9 @@ window.formaHome=(()=>{
   function render(){
     if(ended||$('overview').hidden)return;
     $('homeName').textContent=settings().name;
-    $('homeViews').replaceChildren(...sections.map((name,i)=>{
-      const b=button(name,()=>go(i));b.setAttribute('aria-pressed',String(i===view));return b;
-    }));
+    const tabs=$('homeViews');
+    if(!tabs.childElementCount)sections.forEach((name,i)=>tabs.append(button(name,()=>go(i))));
+    Array.from(tabs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===view)));
     root.replaceChildren();
     [overview,routines,insights,network,media,security][view]();
   }
@@ -48,10 +48,12 @@ window.formaHome=(()=>{
     if(refresh||$('overview').hidden)return;
     refresh=setTimeout(()=>{
       refresh=null;
-      if(!edit&&!root.querySelector('input:focus,select:focus,details[open],button:active'))render();
+      if(!edit&&!root.querySelector('input:focus,select:focus,details[open],button:active,button:focus-visible'))render();
     },320);
   }
   const widgets={favourites:'Favourites',batteries:'Batteries',scenes:'Scenes',activity:'Recent activity',power:'Power now',rooms:'Rooms',media:'Now playing'};
+  const widgetIcons={favourites:['star','gold'],batteries:['battery','mint'],scenes:['play','purple'],
+    activity:['pulse','coral'],power:['bolt','orange'],rooms:['layers','blue'],media:['music','pink']};
   function overview(){
     const online=entities.filter(d=>!offlineDevice(d)).length;
     const stats=make('h-stats');
@@ -74,7 +76,7 @@ window.formaHome=(()=>{
     const grid=make('h-grid');
     for(const [index,k] of state.widgets.entries()){
       if(!Object.hasOwn(widgets,k))continue;
-      const c=card(widgets[k]);c.dataset.widget=k;c.classList.toggle('wide',state.wide.includes(k));
+      const c=card(widgets[k]);c.firstChild.prepend(glyph(...widgetIcons[k]));c.dataset.widget=k;c.classList.toggle('wide',state.wide.includes(k));
       if(edit){
         const move=delta=>{const [v]=state.widgets.splice(index,1);state.widgets.splice(index+delta,0,v);save();render()};
         const prev=link('Earlier',()=>move(-1)),next=link('Later',()=>move(1));
@@ -136,7 +138,7 @@ window.formaHome=(()=>{
     if(!state.rules.length)list.append(empty('Combine lights and playback in a scene, or use a time or device change to run it.','Create a scene',()=>ruleForm()));
     for(const r of state.rules){
       const details=r.trigger==='manual'?'Manual scene':r.trigger==='time'?'Daily at '+r.time:r.watch.name+' '+r.op+' '+r.value;
-      const row=make('h-rule',label(r.name,details+' · '+r.steps.length+' actions'+(r.condition?' · If '+r.condition.name+' is '+r.equals:'')));
+      const row=make('h-rule',label(r.name,details+' · '+r.steps.length+(r.steps.length===1?' action':' actions')+(r.condition?' · If '+r.condition.name+' is '+r.equals:'')));
       const bar=make('h-controls',link('Edit',()=>ruleForm(r)),link('Run now',()=>run(r)));
       if(r.trigger!=='manual')bar.append(button(armed.has(r.id)?'Pause':'Enable',()=>{
         if(armed.has(r.id))armed.delete(r.id);
@@ -228,7 +230,7 @@ window.formaHome=(()=>{
         if(!await command(d,s.action==='mute'?'volume_mute':s.action,s.action==='mute'?{is_volume_muted:true}:{}))break;
         done++;
       }
-      const ok=done===r.steps.length,msg=r.name+' · '+done+' of '+r.steps.length+' actions accepted';
+      const ok=done===r.steps.length,msg=r.name+' · '+done+' of '+r.steps.length+(r.steps.length===1?' action':' actions')+' accepted';
       if(!ended){record(msg,ok?'check':'warning');notify(msg)}
     }finally{running.delete(r.id);updateView()}
   }
@@ -324,17 +326,18 @@ window.formaHome=(()=>{
       const d=byId.get($('trackChoice').value);
       if(!d||numeric(d)===null||state.tracks.length>=12)throw Error('Reconnect the reading or remove a track. Limit 12.');
       const h={...reference(d),unit:d.attributes?.unit_of_measurement||'',points:[],days:{}};
-      state.tracks.push(h);meter=h.id;sample();save();render();
+      state.tracks.push(h);meter=h;sample();save();render();
     });
     options($('trackChoice'),available.map(d=>[d.entity_id,friendly(d)+' · '+stateLabel(d)]),'');
   }
   function insights(){
     root.append(line(node('h2','Reading history'),button('Track reading',trackForm,'primary')));
-    const h=state.tracks.find(t=>t.id===meter)||state.tracks[0];
+    const h=state.tracks.includes(meter)?meter:state.tracks[0];
     if(!h)root.append(empty('Choose a meter for energy totals or a numeric reading for a history graph.','Choose reading',trackForm));
     else{
-      const select=pick(state.tracks.map(t=>[t.id,t.name+' · '+t.unit]),h.id,'meterChoice');
-      select.onchange=()=>{meter=select.value;render()};
+      const select=pick(state.tracks.map((t,i)=>[String(i),t.name+' · '+t.unit+(resolve(t)?'':' · Paused')]),String(state.tracks.indexOf(h)),'meterChoice');
+      select.setAttribute('aria-label','Tracked reading');
+      select.onchange=()=>{meter=state.tracks[select.selectedIndex];render()};
       const detail=card('Latest readings',select);
       detail.append(caption(resolve(h)?'Connected · '+stateLabel(resolve(h)):'Paused · reconnect the source'));
       detail.append(chart(h.points.map(p=>p[1]),h.points.map(p=>when(p[0])),h.unit,false));
@@ -463,7 +466,7 @@ window.formaHome=(()=>{
   }
   function network(){
     root.append(line(node('h2','Connection map'),make('h-controls',link('Matter',matter),button('Find Wi-Fi devices',wifiPicker,'outlined'))));
-    const map=make('h-tree',line(glyph('home23'),label('Forma',sources.size+' connected sources')));
+    const map=make('h-tree',line(glyph('home23'),label('Forma',sources.size+(sources.size===1?' connected source':' connected sources'))));
     const query=node('input','');query.type='search';query.placeholder='Filter devices, manufacturers or protocols';query.value=searchNetwork;query.setAttribute('aria-label',query.placeholder);
     const branches=make('h-branches');
     function draw(){
@@ -517,9 +520,11 @@ window.formaHome=(()=>{
       const a=d.attributes||{},c=card(friendly(d),caption([stateLabel(d),a.media_title,a.media_artist].filter(Boolean).join(' · ')));
       const buttons=make('h-controls',link(isTV(d)?'Open remote':'Controls',()=>openDevice(d.entity_id)));
       for(const [action,title] of actions(d)){
-        if(action==='mute'&&a.is_volume_muted)continue;
-        buttons.append(link(title,()=>command(d,action==='mute'?'volume_mute':action,action==='mute'?{is_volume_muted:true}:{})));
+        if(action==='mute')buttons.append(link(a.is_volume_muted?'Unmute':'Mute',()=>command(d,'volume_mute',{is_volume_muted:!a.is_volume_muted})));
+        else buttons.append(link(title,()=>command(d,action)));
       }
+      if(canAct(d)&&(a.supported_features&16))buttons.append(link('Previous',()=>command(d,'media_previous_track')));
+      if(canAct(d)&&(a.supported_features&32))buttons.append(link('Next',()=>command(d,'media_next_track')));
       if(groupable(d))buttons.append(link('Group',()=>groupForm(d)));
       c.append(buttons);
       if(canAct(d)&&Number.isFinite(a.volume_level)&&(a.supported_features&4)){
@@ -551,9 +556,10 @@ window.formaHome=(()=>{
     if(!offline&&!guest){
       access.append(link('Household profiles',householdPicker));
       if(profile.main){
-        const guestMode=pick([['control','Full control'],['monitor','Monitor only'],['none','No device connections']],profile.guestAccess,'visitorAccess');
+        const guestMode=pick([['control','Full control'],['monitor','Monitor only'],['none','No device connections']],visitorDraft??profile.guestAccess,'visitorAccess');
+        guestMode.onchange=()=>{visitorDraft=guestMode.value};
         access.append(field('Signed-out guest access',guestMode),link('Save guest access',async()=>{
-          try{profile.guestAccess=(await api('guest-access',{access:guestMode.value})).access;notify('Guest access saved. Active guest tabs are signed out.')}
+          try{profile.guestAccess=(await api('guest-access',{access:guestMode.value})).access;if(visitorDraft===guestMode.value)visitorDraft=null;notify('Guest access saved. Active guest tabs are signed out.')}
           catch(e){notify(e.message)}
         }));
       }

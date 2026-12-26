@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, forma-studio]
-    paths: ['.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
+    paths: ['home.js', 'home.css', 'updates.py', 'server.py', '.github/workflows/desktop.yml', 'tools/desktop_build.py', 'desktop.py']
 permissions:
   contents: read
 jobs:

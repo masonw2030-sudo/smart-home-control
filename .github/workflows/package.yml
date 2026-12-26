@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, forma-studio]
-    paths: ['.github/workflows/package.yml', 'tools/package.py', 'tools/test_distribution.py']
+    paths: ['home.js', 'home.css', 'updates.py', 'server.py', '.github/workflows/package.yml', 'tools/package.py', 'tools/test_distribution.py']
 permissions:
   contents: read
   actions: read
