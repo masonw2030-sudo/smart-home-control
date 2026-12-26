@@ -5,6 +5,7 @@ const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
 const readOnly = d => !!sources.get(d.source)?.monitor;
 const localKey='forma.devices.direct.v1';
 const names={ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
+const hues={ha:'sky',ble:'blue',wled:'gold',shelly:'mint',shelly1:'orange',esp:'purple',tasmota:'pink',openhab:'coral'};
 const captions={ha:'Home hub',wled:'LED lighting',shelly:'Lights & sensors',shelly1:'Relays & meters',ble:'Nearby sensors',
   tasmota:'Relay outputs',esp:'DIY electronics',openhab:'Home hub'};
 const info={
@@ -64,7 +65,8 @@ function combine(){
   ready=sources.size>0;
   const active=[...sources.values()].filter(s=>!s.error).length;
   $('connect').classList.toggle('live',active>0);
-  $('connect').querySelector('span').textContent=connecting?'Connecting…':active?active+' connected':ready?'Check connections':'Connect home';
+  $('connect').setAttribute('aria-label',ready?'Manage connections':'Connect home');
+  $('connect').querySelector('span').textContent=connecting?'Connecting…':active?active+' connected':ready?'Check links':'Connect';
   $('refresh').disabled=!ready;
   if(!ready || !$('devices').hidden)renderDevices();
   if(!$('plan').hidden){quickControls();draw()}
@@ -293,6 +295,7 @@ function connectionPanel(){
     },'danger');
     line.append(info,b);$('links').append(line);
   }
+  shortcutList($('fields'));
   if(links.length>1)$('actions').append(button('Disconnect all',async()=>{
     const results=await Promise.allSettled(links.map(([key])=>removeSource(key)));
     if(results.some(r=>r.status==='rejected')){connectionPanel();$('error').textContent='Some connections could not be closed.'}
@@ -302,7 +305,36 @@ function connectionPanel(){
 }
 $('connect').onclick=connectionPanel;
 
-function connectDialog(initial='ha'){
+const savedKey='forma.sources.v1';
+const savedLinks=offline?{}:loadPreferences(savedKey);
+function rememberLink({provider,address,tls,name,component,entity}){
+  // Explicit allowlist. Never persist tokens or permission to issue commands.
+  const id=[provider,address,component,entity].join(':');
+  savedLinks[id]={provider,address,tls,name,component,entity};
+  saveLocal(savedKey,JSON.stringify(savedLinks));
+}
+function shortcutList(target){
+  if(!Object.keys(savedLinks).length)return;
+  const list=node('div','','shortcuts');
+  list.append(node('h2','Saved addresses'));
+  for(const [key,item] of Object.entries(savedLinks)){
+    if(!item||!Object.hasOwn(names,item.provider)||['ha','ble'].includes(item.provider))continue;
+    const row=node('div','','row');
+    const open=button(item.name||item.entity||names[item.provider],()=>connectDialog(item.provider,item));
+    open.append(node('small',names[item.provider]+' · '+item.address));
+    const remove=button('Forget',()=>{
+      if(!confirm('Forget this address on this profile?'))return;
+      delete savedLinks[key];saveLocal(savedKey,JSON.stringify(savedLinks));
+      row.remove();
+      if(!list.querySelector('.row'))list.remove();
+      renderDevices();
+    },'danger');
+    row.append(open,remove);list.append(row);
+  }
+  target.append(list);
+}
+
+function connectDialog(initial='ha',saved){
   modal('Connect a source',`
     <label>Integration<select id="provider"></select></label>
     <p id="guide"></p><div id="inputs"></div>
@@ -325,7 +357,9 @@ function connectDialog(initial='ha'){
       const data={provider:kind,monitor,address:$('ip').value.trim(),name:$('alias').value.trim(),
         tls:$('tls').checked,entity:$('entityName')?.value,component:$('component')?.value,access:$('access')?.value};
       if(!data.tls&&!confirm('This connection uses unencrypted HTTP to '+data.address+'. Only continue if you trust this device and network.'))return false;
+      const remember=$('remember').checked;
       await addDirect(data);
+      if(remember && !ended)rememberLink(data);
     }
   });
   options($('provider'),Object.entries(names).filter(([kind])=>kind==='ha'?!socket:kind==='ble'||!offline),initial);
@@ -358,6 +392,7 @@ function connectDialog(initial='ha'){
       <label>Private IPv4 address<input id="ip" inputmode="decimal" required placeholder="192.168.1.42"></label>`+
       (kind==='esp'?'<div class="row"><label>Component<select id="component"><option>switch</option><option>light</option><option>sensor</option><option>binary_sensor</option></select></label><label>Entity name<input id="entityName" required maxlength="100"></label></div>':'')+
       '<label class="check"><input id="tls" type="checkbox">Use HTTPS with a trusted certificate</label>'+
+      '<label class="check"><input id="remember" type="checkbox">Remember address on this profile</label>'+
       (kind==='openhab'?'<label id="credential" hidden>openHAB token (optional)<input id="access" type="password" autocomplete="off"></label>':'');
     $('tls').onchange=()=>{
       if(kind==='openhab'){
@@ -370,6 +405,16 @@ function connectDialog(initial='ha'){
   }
   $('provider').onchange=inputs;
   inputs();
+  if(saved){
+    $('ip').value=saved.address;
+    $('alias').value=saved.name||'';
+    $('tls').checked=saved.tls===true;
+    $('tls').onchange();
+    if(initial==='esp'){
+      $('component').value=saved.component;
+      $('entityName').value=saved.entity;
+    }
+  }
 }
 
 $('refresh').onclick=async()=>{
@@ -438,6 +483,8 @@ function renderDevices(){
   roomVersion=JSON.stringify(rooms);
   quickControls();
   document.querySelector('.filters').hidden=!ready;
+  $('deviceHeading').hidden=!ready;
+  $('count').hidden=!ready;
   $('refresh').hidden=!ready;
   $('addSource').hidden=!ready;
   const active=entities.filter(activeDevice).length, away=entities.filter(offlineDevice).length;
@@ -464,15 +511,25 @@ function renderDevices(){
       empty.append(node('p',offline?'Choose Home Assistant or Bluetooth. Open the desktop app for more local connections.':
         'Choose a hub or device. Monitor only is on by default. You can enable controls when connecting.'));
       empty.classList.add('setup');
+      empty.firstElementChild.remove();
+      const heading=empty.querySelector('h1');
+      heading.before(node('span',settings().name,'home-label'));
+      heading.textContent='Connect your home';
       const tiles=node('div','','providers');
       for(const [key,label] of Object.entries(names)){
         if(offline && !['ha','ble'].includes(key))continue;
         const tile=button(label,()=>connectDialog(key),'outlined');
         tile.insertAdjacentHTML('afterbegin',icon(({ha:'cube',wled:'light',shelly:'switch',shelly1:'pulse',ble:'bluetooth',esp:'sensor',tasmota:'switch',openhab:'grid'})[key]));
+        tile.dataset.hue=hues[key];
         tile.append(node('small',captions[key]));
         tiles.append(tile);
       }
+      shortcutList(empty);
       empty.append(tiles);
+      const privacy=node('div','','privacy-line');
+      privacy.innerHTML=icon('shield');
+      privacy.append(node('span','You choose each connection. Forma never scans your network.'));
+      empty.append(privacy);
       if(!offline){
         const foot=node('div','','setup-foot');
         foot.append(button('Security & sign-in',securityDialog),button('Open floor plan',()=>tab('plan')));
@@ -490,6 +547,19 @@ for(const id of ['search','filter','type','origin'])$(id).oninput=()=>{shown=60;
 $('quiet').insertAdjacentHTML('afterbegin',icon('pulse'));
 prefs={...directPrefs};
 new ResizeObserver(draw).observe(canvas);
+function layoutMode(mode,save=false){
+  $('cards').classList.toggle('list-view',mode==='rows');
+  for(const key of ['tiles','rows'])$(key).setAttribute('aria-pressed',String(mode===key));
+  if(save)saveLocal('forma.cards',mode);
+}
+for(const key of ['tiles','rows'])$(key).onclick=()=>layoutMode(key,true);
+try{layoutMode(readLocal('forma.cards')==='rows'?'rows':'tiles')}catch{layoutMode('tiles')}
+window.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!dialog.open&&ready&&!ended){
+    e.preventDefault();
+    tab('devices');$('search').focus();$('search').select();
+  }
+});
 function startView(){
   try{
     const choice=readLocal('forma.start');

@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{color-scheme:light;--base:#f6f8fc;--panel:#fff;--line:#e2e7ef;--accent:#2854dc;--ink:#15233e;--muted:#607089;--wash:color-mix(in srgb,var(--accent) 8%,white);--shadow:0 8px 24px #334c7c0c,0 2px 4px #334c7c0b}
+:root{color-scheme:light;--base:#f5f5f7;--panel:#fff;--line:#e5e6ea;--accent:#0669d0;--ink:#1d1d1f;--muted:#666b73;--wash:color-mix(in srgb,var(--accent) 8%,white);--shadow:0 3px 12px #18223108,0 1px 3px #1922340c}
 body{margin:0;background:var(--base);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 button,input,select{font:inherit;color:inherit;border-radius:10px;border:1px solid transparent;min-height:38px;padding:8px 12px;min-width:0}
 button{cursor:pointer;display:inline-flex;justify-content:center;align-items:center;gap:8px;background:transparent;color:#47566e;font-weight:600;transition:box-shadow .16s,transform .16s}
@@ -217,3 +217,12 @@ input[type=range]{border:0}
  #stage .tools{box-shadow:0 5px 16px #25406818}
 }
 @media(max-width:380px){nav button{font-size:12px}#connect{padding:6px;font-size:11px}.actions{gap:4px}.brand{gap:3px}}
+body{-webkit-font-smoothing:antialiased;letter-spacing:-.012em}
+button,input,select{letter-spacing:inherit}
+.cover{background:linear-gradient(155deg,#fafbfe 6%,#ebf1ff 63%,#e3edfc);border:0}
+.cover .brand{font-size:26px;gap:10px}
+#signin .primary{border-radius:15px;box-shadow:0 2px 6px #0362d416}
+#signin input{background:#f6f6f8;border-color:#edeef1;border-radius:14px;box-shadow:none}
+#signin input:focus{background:white}
+#signin h1{font-size:38px;letter-spacing:-.045em}
+#signin label{color:#44474c}

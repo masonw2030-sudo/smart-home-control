@@ -180,7 +180,8 @@ class Source:
                     ("current","A","Current"),("tC","°C","Temperature"),("rh","%","Humidity"),("lux","lx","Light")
                 ):
                     if isinstance(props.get(prop),(int,float)):
-                        add("sensor",key+":"+prop,label+" · "+text,props[prop],unit_of_measurement=unit)
+                        title = label if kind in ("temperature","humidity","illuminance") else label+" · "+text
+                        add("sensor",key+":"+prop,title,props[prop],unit_of_measurement=unit)
         elif self.provider == "shelly1":
             data = self.request("/status")
             # Never treat two linked shutter channels as independent switches.

@@ -1,5 +1,5 @@
 """Smoke-test both release archives against private, ephemeral accounts."""
-import os
+
 from pathlib import Path
 import subprocess
 import sys
@@ -58,6 +58,7 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
             assert page.locator('.samples button').count()==38
             page.click('.samples button:first-child')
             page.wait_for_function('Array.from(document.querySelectorAll(".samples img")).slice(0,6).every(el=>el.complete && el.naturalWidth>0)')
+            page.locator(".samples").scroll_into_view_if_needed()
             page.screenshot(path=str(Path(sys.argv[2])/'materials.png'))
             page.click('text=Inspect surface')
             page.wait_for_selector('.sample-detail canvas',timeout=30000)

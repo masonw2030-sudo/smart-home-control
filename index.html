@@ -53,9 +53,13 @@
   </section>
 </main>
 <section id="devices" hidden class="page">
-  <div class="row"><h1>Devices</h1><div class="row"><button id="refresh" data-icon="redo">Refresh</button><button id="addSource" data-icon="plus" class="primary" hidden>Connect</button></div></div>
-  <p id="count"></p>
-  <div class="filters"><input type="search" id="search" placeholder="Search names or entity IDs" aria-label="Search devices"><select id="origin" aria-label="Source"></select><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
+  <div class="row" id="deviceHeading"><div><small id="deviceHome"></small><h1>Devices</h1></div><div class="row">
+    <div class="density">
+      <button id="tiles" data-icon="grid" aria-label="Card view" title="Card view"></button>
+      <button id="rows" data-icon="list" aria-label="List view" title="List view"></button>
+    </div><button id="refresh" data-icon="redo">Refresh</button><button id="addSource" data-icon="plus" class="primary" hidden>Connect</button></div></div>
+  <p id="count" aria-live="polite"></p>
+  <div class="filters"><input type="search" id="search" placeholder="Search devices" title="Search devices (⌘K or Ctrl+K)" aria-label="Search devices"><select id="origin" aria-label="Source"></select><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
   <div id="cards"></div><button id="more" class="outlined" hidden>Show more</button>
 </section>
 <section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div class="filters"><input type="search" aria-label="Search activity" id="eventSearch" placeholder="Search activity"><select id="eventType" aria-label="Event type"><option value="">All events</option><option value="connection">Connections</option><option value="check">Controls</option><option value="pulse">State changes</option><option value="warning">Errors</option></select><button id="clearEvents">Clear history</button></div>

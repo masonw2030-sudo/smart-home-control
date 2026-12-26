@@ -230,6 +230,7 @@ def exercise():
                 click("#signin .primary")
                 page.wait_for_selector(".providers button")
                 assert page.locator(".providers button").count()==8
+                assert not page.is_visible('#toast')
                 capture("connections")
                 page.set_viewport_size({"width":375,"height":850})
                 assert page.evaluate("document.body.scrollWidth<=innerWidth")
@@ -288,6 +289,7 @@ def exercise():
                     page.select_option("#provider", "wled")
                     page.fill("#ip", "192.168.1.42")
                     assert page.is_checked("#monitor")
+                    page.check("#remember")
                     capture("pair")
                     click("#actions .primary")
                     page.wait_for_selector("#cards article")
@@ -295,9 +297,9 @@ def exercise():
                     assert page.locator("#cards .card-state button").count()==0
                     click("#connect")
                     click("#links .danger")
-                    click("#connect")
-                    page.select_option("#provider", "wled")
-                    page.fill("#ip", "192.168.1.42")
+                    click(".setup .shortcuts button:first-child")
+                    assert page.input_value("#ip")=="192.168.1.42"
+                    assert page.is_checked("#monitor")
                     page.uncheck("#monitor")
                     page.fill("#alias","Studio lights")
                     click("#actions .primary")
@@ -332,6 +334,16 @@ def exercise():
                     assert page.locator("#cards article:has-text('-1.25 °C')").count()==1
                     assert page.locator("#cards article:has-text('45.15 %')").count()==1
                     capture("devices")
+                    click("#rows")
+                    assert page.get_attribute("#rows","aria-pressed")=="true"
+                    capture("list")
+                    page.set_viewport_size({"width":375,"height":860})
+                    assert page.evaluate("document.body.scrollWidth<=innerWidth")
+                    click("#tiles")
+                    assert page.evaluate("document.body.scrollWidth<=innerWidth")
+                    page.set_viewport_size({"width":1340,"height":820})
+                    page.keyboard.press("Control+k")
+                    assert page.locator("#search").evaluate("el => document.activeElement===el")
                     click("#refresh")
                     page.wait_for_selector("#cards article:has-text('83 %')")
                     click("#connect")
@@ -342,6 +354,7 @@ def exercise():
                     page.wait_for_selector("#cards article:has-text('83 %')",state="detached")
                     assert page.locator("#cards article").count()==4
                     click('[data-tab="activity"]')
+                    page.wait_for_selector("#toast",state="hidden")
                     capture("activity")
                     click("#connect")
                     click("#actions .danger")

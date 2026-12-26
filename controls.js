@@ -1,6 +1,9 @@
 /* UI controls use the entity capabilities advertised by the connected HA server.
    Only explicit interactions issue commands. No service runs during refresh. */
 Object.assign(paths, {
+  shield:'M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zm-4 10 3 3 5-6',
+  battery:'M4 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM23 10v4M5 9v6m3-6v6m3-6v6',
+  bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
   bluetooth:'M5 5l14 14-7 4V1l7 5L5 19',
   light:'M9 18v-1c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9v1zm1 4h4',
   switch:'M12 2v10M6 5a9 9 0 1 0 12 0',
@@ -45,16 +48,28 @@ function card(d, compact=false) {
   star.innerHTML=icon('star');
   star.title='Favourite '+friendly(d);
   star.setAttribute('aria-pressed',String(favourite(d)));
-  const badge=node('span',kind.replaceAll('_',' '),'kind');
-  badge.insertAdjacentHTML('afterbegin',icon(symbolFor(d)));
+  const unit=a.unit_of_measurement;
+  const symbol=kind==='sensor'?
+    /battery/i.test(friendly(d))?'battery':unit==='%'?'humidifier':
+    ['°C','°F','K'].includes(unit)?'climate':['W','kW','V','A'].includes(unit)?'bolt':'sensor':symbolFor(d);
+  box.dataset.kind=kind;
+  box.dataset.hue=({light:'gold',battery:'mint',climate:'orange',humidifier:'sky',switch:'blue',sensor:'purple',bolt:'mint',media_player:'pink'})[symbol]||'blue';
+  const provider=sources.get(d.source)?.provider;
+  const badge=node('span',provider||kind.replaceAll('_',' '),'kind');
+  badge.insertAdjacentHTML('afterbegin',icon(symbol));
   row.append(badge,star);
   const state=node('div','','row card-state');
   const value=node('span',busyNow?'Sending…':stateLabel(d));
   state.append(value);
-  box.append(row,node('strong',friendly(d)),node('small',id,'identifier'),state);
+  const title=node('strong',friendly(d));
+  title.title=id;
+  const details=node('details','','identifier');
+  details.append(node('summary','Details'),node('span',id));
+  box.append(row,title,state);
+  if(!compact)box.append(details);
 
   if (readOnly(d) || offlineDevice(d)) {
-    if(readOnly(d))state.append(node('small','Monitor only'));
+    if(readOnly(d))state.append(node('small','Monitor only','readonly'));
     if(!compact)box.append(roomSelect(d));
     return box;
   }
@@ -79,7 +94,11 @@ function card(d, compact=false) {
 
   if (['light','switch','fan','input_boolean','humidifier'].includes(kind) &&
       ['on','off'].includes(d.state)) {
-    state.append(action(on?'Turn off':'Turn on',on?'turn_off':'turn_on'));
+    const toggle=action(on?'Turn off':'Turn on',on?'turn_off':'turn_on',{},'toggle');
+    toggle.setAttribute('role','switch');
+    toggle.setAttribute('aria-checked',String(on));
+    toggle.setAttribute('aria-label',(on?'Turn off ':'Turn on ')+friendly(d));
+    state.append(toggle);
   }
   if (kind==='scene' && !offlineDevice(d)) {
     const run=action('Activate','turn_on');

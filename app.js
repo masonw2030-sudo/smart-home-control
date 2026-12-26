@@ -4,6 +4,7 @@ const paths = {
  tune:'M3 6h4m4 0h10M3 18h10m4 0h4M9 3v6m6 6v6M3 12h18',
  floor:'M2 12 12 6l10 6-10 6z',
  cube:'M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10',
+ list:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  pulse:'M2 12h5l3-9 4 18 3-9h5', save:'M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6',
  plus:'M12 4v16M4 12h16',minus:'M4 12h16',undo:'M9 4 3 10l6 6M4 10h10a7 7 0 0 1 7 7',
@@ -68,7 +69,7 @@ function modal(title,html,action,submit){
  $('fields').querySelector('input:not([type="file"]),select')?.focus();
 }
 const colors=['#84afff','#7ad5bc','#c29df2','#f4be80','#f2a1b8','#bdcf83','#a0afc4'];
-const accents={Blue:'#2854dc',Violet:'#7043c6',Teal:'#04756f',Rose:'#b32c59',Clay:'#a44a22',Graphite:'#2c3954'};
+const accents={Blue:'#0669d0',Violet:'#7043c6',Teal:'#04756f',Rose:'#b32c59',Clay:'#a44a22',Graphite:'#2c3954'};
 const defaults={name:'My home',accent:'Blue',snap:.5,grid:true,labels:'Name',walls:'Full',gap:0};
 const settings=()=>({...defaults,...home.view});
 const metres=n=>Math.round(n*100)/100;
@@ -113,7 +114,7 @@ function validate(obj){
  }
  return obj;
 }
-try{home=validate(JSON.parse(readLocal(key))||home)}
+try{const raw=readLocal(key);if(raw!=null)home=validate(JSON.parse(raw))}
 catch{notify('Could not load the saved plan. Check browser storage.')}
 let level=0,selected='',mode='draw',stack=false;
 const floor=()=>home.floors[level];
@@ -175,6 +176,7 @@ function entry(label,active,click,change,color){
 }
 function render(){
  const view=settings();
+ $('deviceHome').textContent=view.name;
  document.documentElement.style.setProperty('--accent',accents[view.accent]);
  $('homeTitle').textContent=view.name;
  $('gridToggle').classList.toggle('active',view.grid);
