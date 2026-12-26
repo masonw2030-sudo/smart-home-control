@@ -18,6 +18,7 @@ FILES = (
     "devices.js", "bluetooth.js", "surfaces.js", "server.py", "bridges.py", "check_connection.py",
     "smart_home.py", "nearby.py", "speaker.py", "mac_audio.py", "vendor.py",
     "audio.js", "nearby.js", "connect.css", "docs/accounts.webp", "docs/appliances.webp",
+    "docs/home23.webp", "docs/mobile-home23.webp", "docs/network23.webp", "docs/routine23.webp",
     "docs/activity.webp", "docs/connections.webp", "docs/devices.webp",
     "docs/history.webp", "docs/inspect.webp", "docs/levels.webp",
     "docs/list.webp", "docs/login.webp", "docs/materials.webp",

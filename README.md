@@ -4,7 +4,7 @@
 
 Pick from **84 device types**, control a TV, check a wash cycle or play your own audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
 
-![A TV, speakers, appliances and lighting in the Forma dashboard](docs/appliances.webp)
+![Home overview with favourites, scenes, power readings and recent activity](docs/home23.webp)
 
 *Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
 
@@ -23,7 +23,15 @@ Pick from **84 device types**, control a TV, check a wash cycle or play your own
 
 [Home Assistant Matter](https://www.home-assistant.io/integrations/matter/) · [WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) · [Speaker groups](https://www.home-assistant.io/actions/media_player.join/) · [Media sources](https://www.home-assistant.io/actions/media_player.select_source/)
 
+| Connection map | Routine editor |
+| --- | --- |
+| ![A Matter light, a meter and two speakers connected through a controller](docs/network23.webp) | ![A power reading triggers a light command](docs/routine23.webp) |
+
 ## Earlier releases
+
+### What’s new in 2.2.13
+
+A single-file update adds retry checks when connectivity returns and prepares the update panel for app patches. The next interface release includes these changes too.
 
 ### What’s new in 2.2.12
 
@@ -35,11 +43,11 @@ The Bluetooth type is a physical label, not permission to invent controls: suppo
 
 Refined Forma wordmark spacing on startup and in the header. Compatible interface updates now install automatically in the main profile, after pending saves and commands finish. Only verified changed interface files download.
 
-If you are using 2.2.0 or 2.2.1, install the latest compatible release once through **Profile → Updates → Install and reload** to enable automatic installation. This applies to the 2.2 release series only.
+If you use the original 2.2.0 or 2.2.1 interface, install the latest compatible release once through **Profile → Updates → Install and reload** to enable automatic installation.
 
 ## What’s new in 2.2.1
 
-**Already on 2.2.0?** Open your main profile and choose **Updates → Check for updates → Install and reload**. This also works in Full. The material library stays on your computer. Download the new desktop package only if you want the new icon in Finder or Windows too.
+The original 2.2.1 packages introduced the new icon. Later quick updates work with the same installation, including Full.
 
 | Opening Forma | Identifying a Wi-Fi switch |
 | --- | --- |
@@ -108,9 +116,11 @@ Open **Updates** from sign-in or the profile menu. At startup Forma checks the l
 
 For a compatible interface update, sign in to the main profile. Forma automatically installs by default after startup or a periodic check, once pending saves and device commands finish. If you turn off automatic updates, choose **Install and reload** manually. Forma checks each interface file against the release manifest, downloads only changed files from the specified repository commit and verifies size and SHA-256. It stores verified overrides in a separate local SQLite transaction and confirms the installed version before reloading. **Restore bundled interface** returns to the original files and turns off automatic updates to prevent immediately reinstalling the patch. A failed download leaves the current interface available. Close other tabs before installing. Live connections must be reopened.
 
-The updater trusts this project's stable GitHub release and GitHub HTTPS. It does not run downloaded Python, replace signed executables or patch new native dependencies. A release that changes the engine or lacks compatible update metadata requires the matching package. Versions before 2.2 need a one-time download of a new edition. The portable Full material library stays untouched during interface updates.
+The updater trusts this project's stable GitHub release and GitHub HTTPS. It does not run downloaded Python, replace signed executables or patch new native dependencies. An engine change can ship as a separate offline patch or a matching package. Only user-initiated patches can change the installed application. Versions before 2.2 need a one-time download of a new edition. The portable Full material library stays untouched during interface updates.
 
 ## Take a look
+
+![A TV, speakers, appliances and lighting in the Forma dashboard](docs/appliances.webp)
 
 ![Device picker with nearby connections, accounts and a guide by device type](docs/connections.webp)
 
@@ -128,6 +138,7 @@ The updater trusts this project's stable GitHub release and GitHub HTTPS. It doe
 The screenshots below show a phone-size browser window. The desktop companion stays private to the computer running it.
 
 <p>
+  <img src="docs/mobile-home23.webp" width="255" alt="Home dashboard with six visible navigation tabs">
   <img src="docs/mobile-launch.webp" width="255" alt="Narrow launch screen">
   <img src="docs/mobile-identify.webp" width="255" alt="Narrow switch setup screen">
 </p>
