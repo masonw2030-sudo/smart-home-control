@@ -382,7 +382,7 @@ def exercise():
                     click('#actions .primary')
                     page.wait_for_selector('#tvTarget')
                     click('#actions .primary')
-                    click('.target-list button')
+                    click('#identityOptions [data-type=tv]')
                     page.wait_for_selector('.dpad')
                     assert tv.send.call_count==0
                     capture('remote')
