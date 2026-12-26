@@ -5,11 +5,12 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import server
 import updates
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error
 
 with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,online=True) as app:
     files=app.updates.base.copy()
@@ -52,7 +53,16 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
             available=True
             app.updates.last=0
             page.reload()
-            page.wait_for_function("getComputedStyle(document.body).getPropertyValue('--forma-auto-test')==='verified'")
+            deadline=time.monotonic()+20
+            while time.monotonic()<deadline:
+                try:
+                    if page.evaluate("getComputedStyle(document.body).getPropertyValue('--forma-auto-test')")== 'verified':
+                        break
+                except Error:
+                    pass  # The old document may be navigating after verification.
+                page.wait_for_timeout(100)
+            else:
+                raise AssertionError(f'Automatic update did not reload: {app.updates.state()}, {errors}')
             page.wait_for_selector('#profile')
             assert downloads==['style.css']
             assert app.updates.current==version

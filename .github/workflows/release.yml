@@ -7,7 +7,7 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'ad4931c3425325462bab7ce567c12f8fd293972e'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'fc6694e3cd51f743fd3727e7fe4d052e2636c927'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

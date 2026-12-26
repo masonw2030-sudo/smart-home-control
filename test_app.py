@@ -3,7 +3,8 @@ import json
 import os
 from pathlib import Path
 import threading
-from playwright.sync_api import sync_playwright
+import time
+from playwright.sync_api import sync_playwright, Error
 from websockets.sync.server import serve
 import tempfile
 from server import create_server
@@ -621,7 +622,16 @@ def exercise():
                 assert page.locator(".providers button").count()==4
                 assert not page.is_visible('#toast')
                 # The main profile now downloads and installs automatically.
-                page.wait_for_function("getComputedStyle(document.body).getPropertyValue('--test-patch') === 'installed'")
+                deadline=time.monotonic()+20
+                while time.monotonic()<deadline:
+                    try:
+                        if page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")=='installed':
+                            break
+                    except Error:
+                        pass
+                    page.wait_for_timeout(100)
+                else:
+                    raise AssertionError(f'Automatic update did not reload: {app.updates.state()}')
                 page.wait_for_selector('.providers button')
                 assert len(downloads)==1 and downloads[0].endswith('/style.css')
                 assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")=='installed'
