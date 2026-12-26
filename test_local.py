@@ -127,13 +127,13 @@ class UpdateTests(unittest.TestCase):
         manager.online=True
         self.content=manager.base.copy()
         self.content['style.css']+=b'/* updated */'
-        self.manifest=dict(engine=updates.ENGINE,version='2.2.1',source='7'*40,files=updates.describe(self.content))
+        self.manifest=dict(engine=updates.ENGINE,version='2.2.2',source='7'*40,files=updates.describe(self.content))
         self.requests=[]
         def fetch(host,path,limit):
             self.requests.append((host,path))
             if host=='api.github.com':
                 body=updates.MARKER+json.dumps(self.manifest)+updates.END
-                return json.dumps(dict(body=body,tag_name='v2.2.1')).encode()
+                return json.dumps(dict(body=body,tag_name='v2.2.2')).encode()
             if host!='raw.githubusercontent.com':raise AssertionError(host)
             return self.content[path.split('/')[-1]]
         manager.fetch=fetch
@@ -153,7 +153,7 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(result['installed'])
         self.assertEqual(self.requests[1:],[('raw.githubusercontent.com','/'+updates.REPO+'/'+'7'*40+'/style.css')])
         self.assertEqual(self.call('/style.css'),self.content['style.css'])
-        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.2.1')
+        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.2.2')
         again=updates.Manager(manager.data,server.ROOT,set(manager.base))
         self.assertEqual(again.files,self.content)
         self.call('/api/updates',dict(auth,action='restore'))
@@ -182,7 +182,7 @@ class UpdateTests(unittest.TestCase):
         self.call('/api/updates',dict(action='auto'))
         self.assertEqual(self.requests,[])
         self.assertTrue(self.call('/api/updates',dict(action='check'))['manual'])
-        result=self.call('/api/updates',dict(auth,action='install',version='2.2.1'))
+        result=self.call('/api/updates',dict(auth,action='install',version='2.2.2'))
         self.assertTrue(result['error'])
         self.assertFalse(manager.db.exists())
 

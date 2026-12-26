@@ -156,7 +156,7 @@ def exercise():
 
         def capture(name):
             if os.getenv("FORMA_SCREENSHOTS"):
-                page.screenshot(animations="disabled", path=f"previews/{name}.png", full_page=True)
+                page.screenshot(animations="disabled", path=f"previews/{name}.png", full_page=not page.locator("dialog[open]").count())
 
         capture("empty")
         assert page.locator("#rooms .entry").count() == 0
@@ -307,8 +307,8 @@ def exercise():
                 files=app.updates.base.copy()
                 files['style.css']+=b'\n:root{--test-patch:installed}'
                 if host=='api.github.com':
-                    metadata=dict(version='2.2.1',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
-                    return json.dumps(dict(tag_name='v2.2.1',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
+                    metadata=dict(version='2.2.2',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
+                    return json.dumps(dict(tag_name='v2.2.2',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
                 downloads.append(path)
                 return files[path.rsplit('/',1)[1]]
             app.updates.fetch=release
@@ -491,6 +491,7 @@ def exercise():
                 click('[data-choice="bluetooth"]')
                 click('.bt-name summary')
                 page.fill('#sensorName','Out')
+                capture('bluetooth')
                 click('.bt-name button')
                 click('#identityOptions [data-type=temperature]')
                 page.wait_for_selector('#panelMain:has-text("19.25 °C")')
