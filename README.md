@@ -12,7 +12,7 @@ Find lights on Wi-Fi, check a wash cycle, control a TV or play audio on connecte
 
 | Download | Launch |
 | --- | --- |
-| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on macOS 26 ARM64. |
+| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
 | [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
 | [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
 | [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |

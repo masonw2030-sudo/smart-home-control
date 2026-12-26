@@ -30,16 +30,25 @@ jobs:
           path: materials
       - if: steps.cache.outcome != 'success'
         run: python tools/materials.py
-      - name: Build and check the archives
+      - name: Prepare thumbnail tools
+        timeout-minutes: 4
         run: |
           if ! command -v convert && ! command -v magick; then
             sudo apt-get update
             sudo apt-get install -y imagemagick
           fi
-          python tools/package.py --assets materials
+      - name: Assemble and verify Core and Full
+        timeout-minutes: 5
+        run: python -u tools/package.py --assets materials
+      - name: Install browser for packaged checks
+        timeout-minutes: 5
+        run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
-          python tools/test_distribution.py
+      - name: Open and test both extracted editions
+        timeout-minutes: 5
+        run: |
+          python -u tools/test_distribution.py
           cd dist
           sha256sum --check *.sha256
       - name: Save both editions
