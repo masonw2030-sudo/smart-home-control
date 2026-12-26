@@ -80,7 +80,7 @@ class ProfileTests(unittest.TestCase):
         self.call('/api/login',dict(account,password='not-the-right-password'),401)
         self.call('/api/login',account)
         self.assertEqual(self.call('/api/home')['name'],'Visitor+Home@Example.org')
-        self.call('/api/register',dict(account,name='Guest Studio'))
+        self.call('/api/register',dict(account,name='Guest Studio'),409)
         self.call('/api/register',dict(account,name='x@'),400)
 
     def test_accounts(self):
@@ -97,7 +97,10 @@ class ProfileTests(unittest.TestCase):
         self.call("/api/logout", first)
         self.call("/api/home", expected=401)
         self.call("/api/login", dict(self.user, password="wrong-password"), 401)
-        self.call("/api/register", dict(self.user, name="other"))
+        self.call("/api/register", dict(self.user, name="other"),409)
+        sign=self.call('/api/login',self.user)
+        person=self.call('/api/people',dict(sign,name="other",colour="rose"))['people'][1]
+        self.call('/api/switch',dict(sign,id=person['id']))
         self.assertEqual(self.call("/api/home")["data"], {})
         self.call("/api/home", first, 401)
         self.call("/api/login", self.user)
@@ -119,7 +122,8 @@ class ProfileTests(unittest.TestCase):
         version = before[0]["version"]
         previous = self.call("/api/revision", dict(state, version=version))
         self.assertEqual(json.loads(previous["layout"])["floors"][0]["rooms"][0]["name"], str(version-1))
-        self.call("/api/register", dict(self.user, name="sandy"))
+        person=self.call('/api/people',dict(state,name="sandy",colour="blue"))['people'][1]
+        self.call('/api/switch',dict(state,id=person['id']))
         second = self.call("/api/home")
         self.assertEqual(self.call("/api/revisions", second)["items"], [])
         self.call("/api/revision", dict(second, version=version), 404)

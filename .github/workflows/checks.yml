@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - run: python -m pip install -r requirements-local.txt -r requirements-tv.txt
       - run: python -m unittest -v test_server test_bridges test_connections
       - run: for script in *.js; do node --check "$script"; done
   browser:
@@ -32,7 +33,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install playwright 'websockets>=14' -r requirements-google.txt
+      - run: python -m pip install playwright -r requirements-local.txt -r requirements-tv.txt -r requirements-google.txt
       - run: python -m playwright install --with-deps "$FORMA_ENGINE"
       - run: mkdir previews && FORMA_SCREENSHOTS=1 python test_app.py
       - uses: actions/upload-artifact@v6

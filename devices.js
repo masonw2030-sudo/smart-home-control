@@ -175,7 +175,8 @@ async function syncHA(){
   try{await ws.syncing}finally{ws.buffer=null;ws.syncing=null}
 }
 
-function openConnection(target,token,monitor){
+function openConnection(target,token,monitor,saveFor=''){
+  let pendingCredential=saveFor?{url:saveFor,provider:'ha',access:token}:null;
   const chosenType=pendingType;
   if(socket)throw Error('Home Assistant already connected.');
   const ws=new WebSocket(target);
@@ -205,6 +206,7 @@ function openConnection(target,token,monitor){
             if(document.hidden||ws!==socket)return;
             try{await message(ws,'ping')}catch{if(ws===socket)stopHA('No response from Home Assistant. Reconnect to refresh.') }
           },30000);
+          if(pendingCredential){saveDeviceKey(pendingCredential);pendingCredential=null}
           record('Connected to '+target.host);
           combine();tab('devices');if(chosenType&&!dialog.open)finishType(chosenType,sources.get('ha'));break;
         case 'pong':
@@ -382,19 +384,26 @@ function connectDialog(initial='ha',saved){
       if(!['http:','https:'].includes(target.protocol)||target.username||target.password||target.search||target.hash)
         throw Error('Use a plain HTTP or HTTPS server URL.');
       if(target.protocol==='http:'&&!confirm('HTTP sends the access token unencrypted. Only continue on a trusted network.'))return false;
+      const endpoint=target.href;
       target.protocol=target.protocol==='https:'?'wss:':'ws:';
       target.pathname=target.pathname.replace(/\/$/,'')+'/api/websocket';
-      const token=$('token').value.trim();
+      const store=$('saveKey')?.checked,field=$('token');
+      const token=$('useSaved')?.checked?(await api('vault',{action:'use',provider:'ha',url:endpoint})).access:field.value.trim();
+      if(!field.isConnected||!dialog.open||new URL($('url').value).href!==endpoint)return false;
       if(!token)throw Error('Enter an access token.');
-      openConnection(target,token,monitor);
+      openConnection(target,token,monitor,store?endpoint:'');
       $('token').value='';
     }else{
       const data={provider:kind,monitor,address:$('ip').value.trim(),name:$('alias').value.trim(),
         tls:$('tls').checked,entity:$('entityName')?.value,component:$('component')?.value,access:$('access')?.value};
       if(!data.tls&&!confirm('This connection sends unencrypted traffic to '+data.address+'. Only continue if you trust this device and network.'))return false;
       const remember=!guest && $('remember').checked;
+      const save=kind==='openhab'&&data.tls&&$('saveKey')?.checked;
+      if(kind==='openhab'&&data.tls)data.saved=!!$('useSaved')?.checked;
+      if(save&&!data.access)throw Error('Enter a token first.');
       if(await addDirect(data)===false)return false;
       if(remember && !ended)rememberLink(data);
+      if(save&&!data.saved&&!ended)await saveDeviceKey(data);
     }
   });
   options($('provider'),Object.entries(names).filter(([kind])=>kind==='ha'?!socket:kind==='ble'||!offline),initial);
@@ -418,7 +427,17 @@ function connectDialog(initial='ha',saved){
       $('inputs').innerHTML=`
         <label>Server URL<input id="url" type="url" placeholder="https://your-home-server" required></label>
         <label>Long-lived access token<input id="token" type="password" autocomplete="off" required></label>`;
-      $('privacy').textContent='Use your trusted Home Assistant URL and a token from your profile. Prefer HTTPS. Tokens are not saved.'+
+      $('url').oninput=()=>{
+        $('keyOptions')?.remove();
+        $('token').closest('label').hidden=$('token').disabled=false;
+        try{
+          const url=new URL($('url').value);
+          if(url.protocol==='https:'&&!url.username&&!url.password&&!url.hash&&!url.search)keyOptions($('token').closest('label'),'ha',url.href);
+        }catch{}
+      };
+      const previous=profile?.keys?.find(x=>x.provider==='ha');
+      if(previous){$('url').value=previous.endpoint;$('url').oninput()}
+      $('privacy').textContent='Use your trusted Home Assistant URL. Saving a token requires HTTPS.'+
         (offline?' Run server.py for additional LAN integrations.':'');
       return;
     }
@@ -432,10 +451,14 @@ function connectDialog(initial='ha',saved){
     $('tls').parentElement.hidden=['wiz','speaker'].includes(kind);
     $('tls').onchange=()=>{
       if(kind==='openhab'){
+        $('keyOptions')?.remove();
+        $('access').disabled=false;
         $('credential').hidden=!$('tls').checked;
+        if($('tls').checked)keyOptions($('credential'),'openhab',$('ip').value.trim());
         if(!$('tls').checked)$('access').value='';
       }
     };
+    if(kind==='openhab')$('ip').oninput=$('tls').onchange;
     $('privacy').textContent='Reads this address only. '+(kind==='wiz'?'Uses UDP port 38899. ':kind==='speaker'?'Uses port 1400. ':kind==='openhab'?'Uses ports 8080 or 8443. ':'Uses ports 80 or 443. ')+
       'For protected hardware, use the matching Home Assistant integration. Keep device authentication enabled.';
   }
@@ -561,7 +584,7 @@ function renderDevices(){
       empty.append(manualShelf());
       const privacy=node('div','','privacy-line');
       privacy.innerHTML=icon('shield');
-      privacy.append(node('span','Searches only when you ask. Access keys stay in memory.'));
+      privacy.append(node('span','Device discovery starts when you ask. Saving keys is optional.'));
       empty.append(privacy);
       {
         const foot=node('div','','setup-foot');

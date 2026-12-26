@@ -1,6 +1,7 @@
 """Local-only Forma server. All state lives under the current user's home directory."""
 import argparse
 import bridges
+import household
 import hashlib
 import hmac
 import json
@@ -21,7 +22,7 @@ DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 STATIC = {
     "mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js",
-    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css",
+    "account.js", "login.js", "studio.js", "studio.css", "controls.js", "surfaces.js", "bluetooth.js", "nearby.js", "audio.js", "connect.css", "catalogue.js", "panels.js", "panels.css", "household.js", "household.css",
 }
 PLAN = "forma.plan.v1"
 MAX_BODY = 2_000_000
@@ -116,6 +117,7 @@ def sweep_sessions(s):
     s.sessions = {sid: value for sid, value in s.sessions.items()
                   if value[1] > now and s.inactivity.get(sid, (0, now+1))[1] > now}
     s.inactivity = {k:v for k,v in s.inactivity.items() if k in s.sessions}
+    s.unlocked={k:v for k,v in s.unlocked.items() if k in s.sessions}
     # Keep the per-session registry live for requests waiting on device I/O.
     # Replacing the inner dict could detach a pending disconnect or rollback.
     cutoff = time.monotonic() - bridges.IDLE_LIMIT
@@ -198,7 +200,8 @@ class Handler(BaseHTTPRequestHandler):
         with s.lock:
             user, expiry, tag = self.session(sid)
             if self.path == "/api/config":
-                return {"client": CLIENT, "desktop": s.desktop}
+                return {"client": CLIENT, "desktop": s.desktop, "configured":household.configured(s.db),
+                        "remembered":household.remembered(s.db)}
             if self.path == "/api/materials" or self.path.startswith("/materials/"):
                 if not user:
                     raise Problem(401, "Sign in again.")
@@ -215,8 +218,11 @@ class Handler(BaseHTTPRequestHandler):
                     return {"session": tag, "expires": expiry}
                 name, data, version = s.db.execute(
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
-                return dict(owner=user, name=name, data=json.loads(data), version=version, session=tag,
-                            provider=user.split(":")[0], expires=expiry,
+                root=household.owner(s.db,user)
+                return dict(people=household.people(s.db,root),main=root==user,
+                            keys=household.saved(s.db,user),vault=bool(s.unlocked.get(sid) and household.AESGCM),
+                            owner=user, name=name, data=json.loads(data), version=version, session=tag,
+                            provider=root.split(":")[0], expires=expiry,
                             idle=s.inactivity.get(sid,(0,0))[0],materials=len(s.materials),desktop=s.desktop)
         filename = self.path[1:]
         if self.path == "/guest":
@@ -234,11 +240,14 @@ class Handler(BaseHTTPRequestHandler):
         if len(s.attempts) >= 12:
             raise Problem(429, "Too many attempts. Wait one minute.")
         s.attempts.append(now)
+        vault_key=None
         if self.path == "/api/google" and CLIENT:
             try:
                 uid, name = google_identity(body.get("credential"), CLIENT)
             except Exception:
                 raise Problem(401, "Google verification failed. Check setup and try again.") from None
+            if household.configured(s.db) and not s.db.execute("SELECT 1 FROM profiles WHERE id=?",(uid,)).fetchone():
+                raise Problem(409,"This computer has a main account. Sign in with it to add a profile.")
             with s.db:
                 s.db.execute("INSERT OR IGNORE INTO profiles(id,name) VALUES(?,?)", (uid, name))
         elif self.path in ("/api/register", "/api/login", "/api/password"):
@@ -259,20 +268,26 @@ class Handler(BaseHTTPRequestHandler):
             password = body.get("password")
             if not isinstance(password, str) or not 12 <= len(password) <= 256:
                 raise Problem(400, "Use a password of 12–256 characters.")
+            if self.path == "/api/register" and household.configured(s.db):
+                raise Problem(409,"This computer already has a main account. Sign in and choose Household profiles.")
             if self.path != "/api/register":
                 row = s.db.execute("SELECT salt,hash FROM profiles WHERE id=?", (uid,)).fetchone()
                 digest = password_hash(password, row[0] if row else secrets.token_bytes(16))
                 if not row or not hmac.compare_digest(row[1], digest):
                     raise Problem(401, "Incorrect username or password.")
+                salt=row[0]
             if change:
                 new = body.get("newPassword")
                 if not isinstance(new, str) or not 12 <= len(new) <= 256 or new == password:
                     raise Problem(400, "Choose a different password of 12–256 characters.")
-                salt = secrets.token_bytes(16)
+                old=household.derive(password,salt)
+                salt=secrets.token_bytes(16)
+                vault_key=household.derive(new,salt)
                 with s.db:
+                    household.rotate(s.db,uid,old,vault_key)
                     s.db.execute("UPDATE profiles SET salt=?, hash=? WHERE id=?",
                                  (salt, password_hash(new, salt), uid))
-                s.sessions = {k: v for k, v in s.sessions.items() if v[0] != uid}
+                s.sessions = {k: v for k, v in s.sessions.items() if household.owner(s.db,v[0]) != uid}
             elif self.path == "/api/register":
                 salt = secrets.token_bytes(16)
                 try:
@@ -281,6 +296,9 @@ class Handler(BaseHTTPRequestHandler):
                                      (uid, name, salt, password_hash(password, salt)))
                 except sqlite3.IntegrityError:
                     raise Problem(409, "Username already registered.") from None
+            if not change:
+                vault_key=household.derive(password,salt)
+                household.remember(s.db,uid,body.get("remember") is True)
         else:
             raise Problem(404, "Sign-in method unavailable.")
         s.attempts.pop()
@@ -289,11 +307,14 @@ class Handler(BaseHTTPRequestHandler):
         self.cookie = secrets.token_urlsafe(32)
         tag = secrets.token_urlsafe(24)
         s.sessions[self.cookie] = (uid, time.time() + SESSION_SECONDS, tag)
+        if vault_key:
+            s.unlocked[self.cookie]=vault_key
         row=s.db.execute("SELECT minutes FROM security WHERE owner=?", (uid,)).fetchone()
         idle = row[0] if row else DEFAULT_IDLE_MINUTES
         if idle:
             s.inactivity[self.cookie]=(idle,time.time()+60*idle)
-        return {"session": tag, "expires": s.sessions[self.cookie][1], "idle": idle}
+        return {"session": tag, "expires": s.sessions[self.cookie][1], "idle": idle,
+                "choose":len(household.people(s.db,uid))>1}
 
     def post(self, sid, body):
         s = self.server
@@ -314,14 +335,35 @@ class Handler(BaseHTTPRequestHandler):
         user, _, tag = self.session(sid)
         if not user or tag != body.get("session"):
             raise Problem(401, "Session changed. Export your plan and reload.")
+        if self.path == "/api/people":
+            return household.edit(s.db,user,body)
+        if self.path == "/api/switch":
+            root=household.owner(s.db,user)
+            target=body.get("id")
+            if not any(p["id"]==target for p in household.people(s.db,root)):
+                raise Problem(403,"Choose a profile in this household.")
+            # Rotate both browser and request capabilities. Old tabs lose write and control access.
+            self.cookie=secrets.token_urlsafe(32)
+            new_tag=secrets.token_urlsafe(24)
+            s.sessions[self.cookie]=(target,s.sessions[sid][1],new_tag)
+            if sid in s.inactivity:
+                s.inactivity[self.cookie]=s.inactivity[sid]
+            if sid in s.unlocked:
+                s.unlocked[self.cookie]=s.unlocked.pop(sid)
+            del s.sessions[sid]
+            sweep_sessions(s)
+            return {"session":new_tag}
+        if self.path == "/api/vault":
+            return household.vault(s.db,user,s.unlocked.get(sid),body)
         if self.path == "/api/idle":
+            user=household.owner(s.db,user)
             minutes=body.get("minutes")
             if not integer(minutes) or minutes not in (0,5,15,30,60):
                 raise Problem(400,"Choose an available lock time.")
             with s.db:
                 s.db.execute("INSERT OR REPLACE INTO security VALUES(?,?)",(user,minutes))
             for key,record in s.sessions.items():
-                if record[0]!=user:
+                if household.owner(s.db,record[0])!=user:
                     continue
                 if minutes:
                     s.inactivity[key]=(minutes,time.time()+60*minutes)
@@ -335,6 +377,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if self.path == "/api/quit" and s.desktop:
             s.sessions.clear()
+            s.unlocked.clear()
             for links in s.bridges.values():
                 bridges.release_links(links)
             s.bridges.clear()
@@ -344,6 +387,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if self.path == "/api/logout":
             del s.sessions[sid]
+            s.unlocked.pop(sid,None)
             bridges.release_links(s.bridges.pop(sid,{}))
             s.inactivity.pop(sid,None)
             if user != "guest":
@@ -392,6 +436,10 @@ class Handler(BaseHTTPRequestHandler):
                         user, _, tag=self.session(sid)
                         if not user or tag != body.get("session"):
                             raise Problem(401,"Session changed.")
+                        if body.get("saved") is True:
+                            if user=="guest" or body.get("action") not in ("connect","catalog"):
+                                raise Problem(403,"Sign in to use a saved key.")
+                            body.update(household.read(self.server.db,user,self.server.unlocked.get(sid),body))
                         if body.get("action") in ("connect","catalog","identify","discover","output","tvcheck"):
                             if len(self.server.connections)>=20:
                                 raise Problem(429,"Too many new device connections. Wait a minute.")
@@ -423,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, result, mime or "application/octet-stream")
             else:
                 self.reply(200, result)
-        except bridges.DeviceError as exc:
+        except (household.HouseholdError,bridges.DeviceError) as exc:
             self.reply(400, {"error":str(exc)})
         except Problem as exc:
             self.reply(exc.code, {"error": str(exc)})
@@ -452,6 +500,8 @@ def create_server(data=DATA, port=8050):
         );
     """)
     server.lock = RLock()
+    household.setup(server.db)
+    server.unlocked={}
     server.sessions = {}
     server.bridges = {}
     server.inactivity = {}

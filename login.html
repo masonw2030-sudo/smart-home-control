@@ -6,6 +6,7 @@
 <title>Sign in · Forma</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="household.css">
 </head>
 <body>
 <main class="login">
@@ -23,6 +24,7 @@
   <small id="nameHint" hidden>Choose a username with 3–32 characters or use an email as your local name. No email is sent.</small>
   <label for="password">Password</label>
   <div class="secret"><input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="256" required placeholder="At least 12 characters" id="password"><button type="button" id="reveal" aria-pressed="false">Show</button></div>
+  <label class="remember-main"><input id="rememberName" type="checkbox">Remember my username on this computer</label>
   <small id="caps" hidden>Caps Lock is on.</small>
   <p id="error" role="alert"></p>
   <button class="primary">Sign in</button>

@@ -14,7 +14,7 @@ $('switch').onclick=()=>{
   document.querySelector('h1').textContent=submit.textContent=signup?'Create account':'Sign in';
   $('switch').textContent=signup?'Sign in':'Create account';
   $('prompt').textContent=signup?'Already registered?':'New to Forma?';
-  $('intro').textContent=signup?'Create a local profile. Choose a password you can remember. There is no password reset.':'Open a profile saved on this computer.';
+  $('intro').textContent=signup?'Create the main account for this computer. Add household profiles after signing in. There is no password reset.':'Open a profile saved on this computer.';
   $('nameHint').hidden=!signup;
   reveal(false);
   $('password').value='';
@@ -43,7 +43,7 @@ async function login(path,body){
     if(!check.ok||(await check.json()).session!==result.session){
       throw Error((path==='register'?'Account created. ':'')+'Allow cookies for localhost and sign in again, or continue as guest.');
     }
-    location.replace('/');
+    location.replace(result.choose?'/#profiles':'/');
   }catch(err){
     $('error').textContent=err instanceof TypeError?'Could not reach Forma. Check that the app is still running.':err.message;
     submit.disabled=$('switch').disabled=false;
@@ -65,10 +65,18 @@ $('signin').onsubmit=e=>{
     $('password').focus();
     return;
   }
-  login(signup?'register':'login',{name,password});
+  login(signup?'register':'login',{name,password,remember:$('rememberName').checked});
 };
 async function googleButton(){
-  const {client,desktop}=await (await fetch('/api/config')).json();
+  const {client,desktop,configured,remembered}=await (await fetch('/api/config')).json();
+  if(configured){
+    $('switch').closest('.join').hidden=true;
+    $('intro').textContent='Sign in to open your household profiles.';
+  }
+  if(remembered&&!$('username').value&&!signup){
+    $('username').value=remembered;
+    $('rememberName').checked=true;
+  }
   if(desktop)setInterval(()=>fetch("/api/config").catch(()=>{}),45000);
   if(!client)return;
   const script=document.createElement('script');

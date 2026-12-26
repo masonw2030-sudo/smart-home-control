@@ -131,19 +131,21 @@ function vendorForm(provider){
     '<label>'+keyLabel+'<input type="password" autocomplete="off" id="access" spellcheck="false" required maxlength="8192"></label>'+
     (provider==='switchbot'?'<label>Secret<input type="password" id="secret" autocomplete="off" required maxlength="8192"></label>':'')+
     '<label hidden id="pickDevice">Device or group<select id="choice"></select></label>'+watchChoice+
-    '<p class="token-note">Sent to this provider through your local Forma app. Credentials stay in memory for the session.</p>',
+    '<p class="token-note">Sent to this provider through your local Forma app. Keys stay in memory unless you choose to save them.</p>',
     select?'Find devices':'Connect',async()=>{
       const field=$('access'),secret=$('secret'),choice=$('choice');
-      const data={provider,access:field.value.trim(),secret:secret?.value.trim(),monitor:$('monitor').checked,tls:true};
+      const data={provider,saved:!!$('useSaved')?.checked,access:field.value.trim(),secret:secret?.value.trim(),monitor:$('monitor').checked,tls:true};
       if(select && !choice.value){
         const {items}=await api('device',{action:'catalog',...data});
-        if(!field.isConnected || !dialog.open || data.access!==field.value.trim() || data.secret!==secret?.value.trim())return false;
+        if(!field.isConnected || !dialog.open || data.saved!==!!$('useSaved')?.checked || data.access!==field.value.trim() || data.secret!==secret?.value.trim())return false;
         options(choice,items.map(d=>[d.id,d.name]),items[0].id);
         $('pickDevice').hidden=false;
         $('actions').querySelector('.primary').textContent='Connect';
         choice.focus();return false;
       }
-      await addDirect({...data,choice:choice.value});
+      const save=!!$('saveKey')?.checked;
+      if(await addDirect({...data,choice:choice.value})===false)return false;
+      if(save&&!data.saved&&!ended)await saveDeviceKey(data);
       field.value='';if(secret)secret.value='';
     });
   if(provider==='homeconnect'){
@@ -152,9 +154,11 @@ function vendorForm(provider){
   }
   const link=node('a','Setup ↗');Object.assign(link,{target:'_blank',rel:'noopener noreferrer',href:url});
   $('vendorHelp').append(instructions+' ',link);
-  if(select)for(const input of $('fields').querySelectorAll('input[type=password]'))input.oninput=()=>{
+  const reset=()=>{
     $('choice').replaceChildren();$('pickDevice').hidden=true;
     $('actions').querySelector('.primary').textContent='Find devices';
   };
+  if(select)for(const input of $('fields').querySelectorAll('input[type=password]'))input.oninput=reset;
+  keyOptions(($('secret')||$('access')).closest('label'),provider,'',select?reset:null);
   backTo(accountPicker);
 }

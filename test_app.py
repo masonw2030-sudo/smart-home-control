@@ -318,7 +318,9 @@ def exercise():
                 # One paired control channel, with no physical network or vendor account.
                 import television
                 from unittest.mock import Mock
+                closed=threading.Event()
                 tv=Mock()
+                tv.close.side_effect=closed.set
                 tv.state.name='OPEN'
                 def pair(remote):
                     remote.socket=tv
@@ -344,7 +346,7 @@ def exercise():
                     click('#close')
                     click('#connect')
                     click('#links .danger')
-                assert tv.close.call_count==1
+                assert closed.wait(2) and tv.close.call_count==1
                 with patch("nearby.discover",return_value=[dict(provider="wled",name="Bench light",label="Lighting",symbol="light",address="192.168.1.9")]), patch.object(Source,'request',return_value={'on':True,'bri':148}):
                     click('[data-choice="wifi"]')
                     click('#nearby button')
@@ -464,6 +466,7 @@ def exercise():
                 click("#signin .primary")
                 page.wait_for_selector("#error:has-text('12 characters')")
                 page.fill("#username", "tester")
+                page.check("#rememberName")
                 page.fill("#password", "for-testing-only")
                 click("#signin .primary")
                 page.wait_for_selector(".providers button")
@@ -474,6 +477,19 @@ def exercise():
                 assert page.evaluate("document.body.scrollWidth<=innerWidth")
                 capture("mobile-connections")
                 page.set_viewport_size({"width":1340,"height":820})
+                with patch.object(Vendor,'request',return_value=samsung_fixture()):
+                    click('[data-choice="accounts"]')
+                    click('[data-provider=smartthings]')
+                    page.fill('#access','fixture-for-key-persistence')
+                    page.check('#saveKey')
+                    click('#actions .primary')
+                    page.wait_for_selector('#cards article')
+                    page.wait_for_selector('dialog',state='hidden')
+                    assert 'fixture-for-key-persistence' not in page.evaluate('JSON.stringify(profile)')
+                    click('#connect')
+                    click('#links .danger')
+                    page.wait_for_selector('#cards article',state='detached')
+                    if page.is_visible('dialog'):click('#close')
                 click('[data-tab="plan"]')
                 click("#addRoom")
                 page.fill("#name", "Saved studio")
@@ -507,7 +523,9 @@ def exercise():
                 page.wait_for_selector("dialog", state="hidden")
                 click("#profile")
                 click("#signOut")
-                page.fill("#username", "tester")
+                page.wait_for_selector('#username')
+                page.wait_for_selector('#rememberName:checked')
+                assert page.input_value('#username')=='tester'
                 page.fill("#password", "a-wrong-password-for-tests")
                 click("#signin .primary")
                 page.wait_for_selector("#error:has-text('Incorrect')")
@@ -516,6 +534,22 @@ def exercise():
                 page.wait_for_selector(".providers button")
                 click('[data-tab="plan"]')
                 page.wait_for_selector("text=Saved studio")
+                with patch.object(Vendor,'request',return_value=samsung_fixture()):
+                    click('#connect')
+                    click('dialog [data-choice="accounts"]')
+                    click('[data-provider=smartthings]')
+                    assert page.is_checked('#useSaved') and page.input_value('#access')==''
+                    click('#actions .primary')
+                    page.wait_for_selector('#cards article')
+                    click('#connect')
+                    click('#links .danger')
+                    page.wait_for_selector('#cards article',state='detached')
+                    if page.is_visible('dialog'):click('#close')
+                    click('#profile')
+                    click('.accountActions button:has-text("Saved device keys")')
+                    click('#keyList .danger')
+                    page.wait_for_selector('#keyList .danger',state='detached')
+                    click('#close')
                 # Send browser requests through Forma and stub only the physical device transport.
                 status={"on": True,"bri": 128,"seg":[{"id":0,"col":[[85,137,249]]}]}
                 def device(path, body=None, **kwargs):
@@ -615,12 +649,16 @@ def exercise():
                 other.goto(f"http://localhost:{app.server_port}/")
                 other.wait_for_selector('#profile')
                 other.click('#profile')
-                other.click('#signOut')
-                other.click('#switch')
-                other.fill('#username','different')
-                other.fill('#password','new-account-password')
-                other.click('#signin .primary')
-                other.wait_for_selector('#profile')
+                other.click('.accountActions button:has-text("Household profiles")')
+                other.click('.new-person')
+                other.fill('#personName','Taylor')
+                other.click('#actions .primary')
+                other.wait_for_selector('.person:has-text("Taylor")')
+                if os.getenv("FORMA_SCREENSHOTS"):
+                    other.screenshot(animations="disabled",path="previews/household.png")
+                other.click('.person:has-text("Taylor")')
+                other.wait_for_selector('#profile:text-is("T")')
+                assert other.evaluate('profile.name')=='Taylor' and other.locator('#rooms .entry').count()==0
                 click('dialog[open] button:has-text("Download layout")')
                 page.wait_for_selector('text=Sign in to the original profile first.')
                 other.click('#profile')
@@ -628,6 +666,7 @@ def exercise():
                 other.fill('#username','tester')
                 other.fill('#password','a-new-password-for-tests')
                 other.click('#signin .primary')
+                other.click('.person:has-text("Main profile")')
                 other.wait_for_selector('#profile')
                 with page.expect_download() as recovered:
                     click('dialog[open] button:has-text("Download layout")')

@@ -181,9 +181,11 @@ function accountMenu() {
   $('method').textContent = (profile.provider === 'local' ? 'Local account' : 'Google sign-in') +
     ' · Data stored on this computer';
   const list = document.querySelector('.accountActions');
+  list.append(button('Household profiles', householdPicker, 'outlined'));
+  list.append(button('Saved device keys', keyMenu, 'outlined'));
   list.append(button('Security & sign-in', securityDialog, 'outlined'));
   list.append(button('Layout history', showRevisions, 'outlined'));
-  if (profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
+  if (profile.main && profile.provider === 'local') list.append(button('Change password', passwordDialog, 'outlined'));
   const exit = button('Sign out', () => signOut(), 'danger');
   exit.id = 'signOut';
   list.append(exit);
@@ -199,7 +201,7 @@ function securityDialog() {
       <option value="30">30 minutes</option><option value="60">1 hour</option>
     </select></label>
     <p>Automatic sign-out disconnects controls. Background sensor updates do not count as interaction.</p>
-    <small>Device connections are held in memory. Your plan and preferences are saved locally in SQLite. Protect this computer and its backups.</small>`,
+    <small>Connections end on sign-out. Optional encrypted keys stay on this computer. Your plan and preferences are saved locally in SQLite. Protect this computer and its backups.</small>`,
     'Save settings',async()=>{
       const result=await api('idle',{minutes:Number($('idle').value)});
       profile.idle=result.idle;
@@ -293,7 +295,7 @@ async function start() {
     setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
-  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','devices.js'];
+  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','household.js','devices.js'];
   await Promise.all(scripts.map(src => {
     return new Promise((resolve,reject) => {
       const script = document.createElement('script');
@@ -304,6 +306,10 @@ async function start() {
       document.body.append(script);
     });
   }));
+  if(!guest&&!offline&&location.hash==='#profiles'){
+    history.replaceState(null,'','/');
+    householdPicker();
+  }
   document.body.classList.remove('booting');
 }
 

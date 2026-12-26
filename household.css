@@ -1,0 +1,27 @@
+#signin .remember-main{display:flex;gap:9px;align-items:center;font-size:13px;font-weight:500;color:var(--muted);margin:14px 0 0}
+#signin .remember-main input{width:16px;height:16px;min-height:0;accent-color:var(--accent);padding:0;margin:0}
+dialog:has(#household){width:min(620px,94vw);text-align:center;padding:34px 28px 24px}
+dialog:has(#household) #title{font-size:29px;letter-spacing:-1px;flex:1;padding-left:35px}
+#household{display:grid;grid-template-columns:repeat(auto-fit,minmax(114px,1fr));gap:16px 8px;max-width:500px;margin:24px auto}
+#household .person{flex-direction:column;gap:4px;line-height:1.28;min-height:155px;min-width:0;border-radius:21px;padding:12px 8px}
+.person b{max-width:100%;overflow-wrap:anywhere;font-size:16px;letter-spacing:-.3px;color:var(--ink)}
+.person small{font-weight:400;display:block;margin:0;font-size:12px}
+[data-colour=blue]{--start:#66bafc;--end:#215dc5}
+[data-colour=mint]{--start:#55dcc3;--end:#10827a}
+[data-colour=violet]{--start:#b2a2fc;--end:#7652c4}
+[data-colour=rose]{--start:#ff9d98;--end:#cd3f73}
+[data-colour=sky]{--start:#5de0f7;--end:#2676b5}
+[data-colour=gold]{--start:#ffcd63;--end:#d86721}
+.portrait,#peopleColours button{display:grid;place-content:center;width:76px;height:76px;border-radius:28%;background:linear-gradient(145deg,var(--start),var(--end));box-shadow:inset 0 1px #ffffff3b,0 5px 12px #13284712;color:white;font-size:31px;letter-spacing:-1px;font-weight:650;transition:transform .22s;margin:0 0 7px}
+.new-person .portrait{background:#e9edf3;color:#616a78;box-shadow:none;font-size:33px;font-weight:400}
+.person:hover .portrait{transform:translateY(-3px)}
+.person[aria-pressed=true] .portrait,#peopleColours button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:3px}
+#peopleColours{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+#peopleColours button{width:39px;height:39px}
+#form .edit-person{display:flex;margin:10px 0;width:100%}
+.key-item{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:15px;background:#eff2f7;margin:8px 0}
+.key-item span{overflow-wrap:anywhere;min-width:0}
+.key-item small{display:block}
+.vault-options{padding:1px 14px;border-radius:14px;background:var(--wash);margin:14px 0}
+.vault-options label.check{margin:10px 0}
+@media(max-width:480px){dialog:has(#household){padding:18px}#household{grid-template-columns:1fr 1fr}}
