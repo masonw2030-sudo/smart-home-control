@@ -308,8 +308,8 @@ def exercise():
                 files=app.updates.base.copy()
                 files['style.css']+=b'\n:root{--test-patch:installed}'
                 if host=='api.github.com':
-                    metadata=dict(version='2.2.13',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
-                    return json.dumps(dict(tag_name='v2.2.13',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
+                    metadata=dict(version='2.2.14',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
+                    return json.dumps(dict(tag_name='v2.2.14',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
                 downloads.append(path)
                 return files[path.rsplit('/',1)[1]]
             app.updates.fetch=release
