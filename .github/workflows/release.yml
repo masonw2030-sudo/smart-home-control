@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '5e12d94cce285a0d843ef25cb340cecda1a0c155'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '17ca5dffee395c5f8fdc636baedd34a3e2035046'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -18,10 +18,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE: 2dffd0c90297a345a2c4e7338c566df9f086e4fc
-      CHECKS: 51921807144
-      PORTABLE: 51921807147
-      DESKTOP: 51921807154
+      SOURCE: 5a25092faa1e03f2be754ce967776496c47f9a5d
+      CHECKS: 51928658753
+      PORTABLE: 51928658788
+      DESKTOP: 51928658734
     steps:
       - name: Verify the source commit and all three completed workflows
         run: |
@@ -55,7 +55,7 @@ jobs:
           from pathlib import Path
           metadata=json.loads(Path('Forma-UI.json').read_text())
           assert set(metadata)=={'version','engine','files'}
-          assert metadata['version']==metadata['engine']=='2.2.0'
+          assert metadata['version']=='2.2.1' and metadata['engine']=='2.2.0'
           assert len(metadata['files'])==24
           for edition in ['Core','Full']:
               with zipfile.ZipFile('Forma-'+edition+'.zip') as archive:
@@ -74,25 +74,25 @@ jobs:
           set -euo pipefail
           cd dist
           cat > notes.md <<'NOTES'
-          **Choose your device** from 84 types. Select a connected accessory or choose a compatible source. The TV remote, washing machine panel, lighting presets, appliances and sensor histories adapt to the available controls.
+          **Already on Forma 2.2.0?** Open the main profile and choose **Updates → Check for updates → Install and reload**. This works in Mac, Windows, Core and Full. Only the changed interface files download. Your saved rooms and Full material library stay in place. Reconnect live devices after reload.
 
-          - Open **Devices → TV → Samsung TV over Wi-Fi** to pair a compatible Tizen TV. Confirm the address and approve Forma on the television. SmartThings supports channel entry and input selection where reported. Home Assistant can link supported remote entities.
-          - Sign in to the main account, then use **Household profiles** to add up to 11 more people. Keep separate plans and device preferences. Shared profiles are for trusted household members.
-          - Save supported provider keys with encryption on this computer by choice. Browser resume is optional and respects auto-lock. Guest work disappears when the tab reloads or closes.
-          - Check **Updates** for compatible future interface patches. Only changed UI files are downloaded. Installation is verified before reloading. Engine changes require a new package.
+          - The new house logo appears on opening and reload for at least three seconds while your home loads. Reduced motion keeps the logo still.
+          - When a connected device has no clear type, Forma asks what it is. Choose a supported layout or use **Change type** later. A hub with several unknown devices opens a single searchable list.
+          - Wi-Fi can remember supported addresses by choice. Computer names such as MacBook are skipped during setup. A switch controlling a lamp still has power controls only.
+          - Bluetooth LE supports name-based selection for sensors that omit service details. Compatible sensors can also send live readings. Choose a main reading to group related values. Audio output stays in **Speakers & headphones**.
 
-          **First upgrade from 2.1 and earlier** — Download one ZIP below. Extract the Mac (Apple silicon) or Windows (x64) archive and open Forma. The desktop builds include the new remote and local key storage. These community builds have no Apple notarisation or Windows publisher certificate. Your existing data stays under `~/.forma` for the same computer user.
+          **New install, an older version or a new desktop icon?** Extract the Mac (Apple silicon) or Windows (x64) download below. These independent builds have no Apple notarisation or Windows publisher certificate. Existing local accounts use the same data folder under `~/.forma`.
 
-          Core and Full require Python 3.11+ with scrypt. Full adds 38 offline surface materials. For the Samsung Wi-Fi remote, encrypted keys and resume in a portable edition, install `requirements-tv.txt` and `requirements-local.txt` in your Python environment before launching.
+          Core and Full require Python 3.11+ with scrypt. Full adds 38 offline surface materials. Install `requirements-tv.txt` and `requirements-local.txt` for the optional Samsung Wi-Fi remote, encrypted keys and browser resume in a portable edition.
 
-          Device support varies by model and permissions. The automated tests use simulated equipment. No sample credentials or products ship with Forma.
+          Hardware support depends on model, browser and permissions. Automated tests use simulated smart devices and a real 2.2.0 installation with simulated download transport. No sample devices are added to your home.
 
           [Setup, screenshots and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
           NOTES
           printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c --arg source "$SOURCE" '. + {source:$source}' Forma-UI.json)" >> notes.md
-          gh release create v2.2.0 --target "$GITHUB_SHA" --title "Forma 2.2 · TV remotes and household profiles" \
+          gh release create v2.2.1 --target "$GITHUB_SHA" --title "Forma 2.2.1 · New house logo and guided device setup" \
             --notes-file notes.md Forma-{Mac,Windows,Core,Full}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/tags/v2.2.0" > release.json
+          gh api "repos/$GH_REPO/releases/tags/v2.2.1" > release.json
           jq -e '.draft == false and (.assets|length) == 8 and all(.assets[]; .state == "uploaded")' release.json
           jq -e --arg source "$SOURCE" '(.body | contains("<!-- forma-ui-v1 ")) and (.body | contains($source))' release.json
           jq -r '.assets[] | [.name,.size,.browser_download_url] | @tsv' release.json
@@ -101,3 +101,51 @@ jobs:
             jq -e --arg filename "$file" --arg hash "sha256:$expected" '
               any(.assets[]; .name == $filename and .digest == $hash)' release.json
           done
+
+  verify-update:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 17ca5dffee395c5f8fdc636baedd34a3e2035046
+          persist-credentials: false
+      - name: Install the public interface through the previous release and reopen it
+        run: |
+          python3 - <<'PY'
+          from contextlib import nullcontext
+          from pathlib import Path
+          import tempfile, time
+          import server, updates
+
+          assert updates.BASE=='2.2.0'
+          paths=server.STATIC|{'index.html','login.html'}
+          # No credentials. Use the original client's HTTPS requests and verify
+          # the downloaded bytes without executing any downloaded scripts.
+          for delay in (0, 12, 25, 45):
+              time.sleep(delay)
+              with tempfile.TemporaryDirectory() as tmp:
+                  folder=Path(tmp)
+                  client=updates.Manager(folder,server.ROOT,paths,online=True)
+                  state=client.run({'action':'auto'},nullcontext)
+                  if state.get('latest')!='2.2.1':
+                      print('Waiting for the latest public release.',state['error'],flush=True)
+                      continue
+                  assert not state['manual'] and 0<state['count']<len(paths)
+                  assert client.latest['source']=='5a25092faa1e03f2be754ce967776496c47f9a5d'
+                  result=client.run({'action':'install','version':'2.2.1'},nullcontext)
+                  if not result.get('installed'):
+                      print('Retrying delivery.',result['error'],flush=True)
+                      continue
+                  restored=updates.Manager(folder,server.ROOT,paths)
+                  assert restored.current==client.current=='2.2.1' and restored.files==client.files
+                  assert b'launch-mark' in restored.files['index.html'] and b'launch-mark' in restored.files['login.html']
+                  assert b'What is this device?' in restored.files['catalogue.js']
+                  print('Upgrade verified from the public release:',state['count'],'files,',state['size'],'bytes.')
+                  break
+          else:
+              raise RuntimeError('Could not confirm a complete public interface download.')
+          PY
