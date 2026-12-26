@@ -15,6 +15,7 @@ import nearby
 import speaker
 import vendor
 import mac_audio
+import television
 
 PROVIDERS = {
     "wiz": "WiZ", "wled": "WLED", "shelly": "Shelly", "esp": "ESPHome",
@@ -389,10 +390,20 @@ def identify(address):
         raise DeviceError("No supported API recognised. Try manual setup or the manufacturer’s account.") from None
 
 
+def release(source):
+    if isinstance(source,television.Remote):
+        source.close()
+
+
+def release_links(links):
+    for source in links.values():
+        release(source)
+
+
 def dispatch(server,sid,body):
     try:
         return dispatch_action(server,sid,body)
-    except (vendor.VendorError,speaker.SpeakerError) as exc:
+    except (vendor.VendorError,speaker.SpeakerError,television.TVError) as exc:
         raise DeviceError(str(exc)) from None
     except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError,IndexError,RecursionError):
         raise DeviceError("Unexpected device response. Check the selected connection.") from None
@@ -404,7 +415,7 @@ def dispatch_action(server, sid, body):
     with server.lock:
         if not authorised(server,sid,body):
             return 401, {"error":"Sign in again."}
-    if action in ("discover","catalog","identify","outputs","output"):
+    if action in ("discover","catalog","identify","outputs","output","tvcheck"):
         if action=="discover":
             if not server.browse_lock.acquire(blocking=False):
                 raise DeviceError("A search is running. Try again in a few seconds.")
@@ -433,6 +444,9 @@ def dispatch_action(server, sid, body):
             result=vendor.Vendor(body).catalog()
         elif action=="identify":
             result=identify(body.get("address"))
+        elif action=="tvcheck":
+            _,fingerprint=television.certificate(body.get("address"))
+            result={"fingerprint":fingerprint}
         elif action=="outputs":
             result={"items":mac_audio.outputs()}
         else:
@@ -448,7 +462,7 @@ def dispatch_action(server, sid, body):
         links = server.bridges.setdefault(sid,{})
         for key in list(links):
             if time.monotonic()-links[key].last_used>IDLE_LIMIT:
-                links.pop(key)
+                release(links.pop(key))
         if action=="connect":
             candidate=None
             if body.get("ref"):
@@ -456,7 +470,8 @@ def dispatch_action(server, sid, body):
                 if (not candidate or time.monotonic()>=expiry or candidate["address"]!=body.get("address")
                         or body.get("provider")!="speaker"):
                     raise DeviceError("Search again to refresh this speaker.")
-            source=(vendor.Vendor(body) if body.get("provider") in vendor.HOSTS
+            source=(television.Remote(body) if body.get("provider")=="samsung" else
+                    vendor.Vendor(body) if body.get("provider") in vendor.HOSTS
                     else Source.from_form(body,candidate))
             if len(links)>=MAX_LINKS:
                 raise DeviceError("Disconnect an unused source first.")
@@ -469,7 +484,7 @@ def dispatch_action(server, sid, body):
                 return 410, {"error":"Connection expired. Connect the device again."}
             source=links[key]
         if action=="disconnect":
-            del links[source.key]
+            release(links.pop(source.key))
             return 200, {}
     def check_connection():
         with server.lock:
@@ -480,6 +495,9 @@ def dispatch_action(server, sid, body):
     try:
         with source.lock:
             check_connection()
+            if action=="connect" and isinstance(source,television.Remote):
+                source.pair()
+                check_connection()
             if action=="send":
                 source.send(body)
                 check_connection()
@@ -488,10 +506,12 @@ def dispatch_action(server, sid, body):
             result=source.snapshot()
             check_connection()
             return 200,result
-    except (DeviceError,speaker.SpeakerError,vendor.VendorError,ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
+    except (DeviceError,speaker.SpeakerError,vendor.VendorError,television.TVError,ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
         if action=="connect":
             with server.lock:
-                links.pop(source.key,None)
-        if isinstance(exc,(DeviceError,speaker.SpeakerError,vendor.VendorError)):
+                release(links.pop(source.key,None))
+                if isinstance(source,television.Remote) and not source.closed:
+                    source.close()
+        if isinstance(exc,(DeviceError,speaker.SpeakerError,vendor.VendorError,television.TVError)):
             raise
         raise DeviceError("Unexpected device response. Check the selected integration.") from None

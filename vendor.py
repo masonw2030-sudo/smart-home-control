@@ -382,7 +382,7 @@ class Vendor:
                     kind="appliance"
                 if restricted:
                     kind="appliance"
-                if not restricted and ("audioVolume" in caps or "mediaPlayback" in caps or "tvChannel" in caps):
+                if not restricted and ("audioVolume" in caps or "mediaPlayback" in caps or "tvChannel" in caps or "mediaInputSource" in caps):
                     kind="media_player"
                     state="off" if power=="off" else val("mediaPlayback","playbackStatus") or state or "idle"
                     flags=0
@@ -404,7 +404,16 @@ class Vendor:
                     if "mediaTrackControl" in caps:
                         flags|=16|32
                         cmds.update(media_next_track=("mediaTrackControl","nextTrack"), media_previous_track=("mediaTrackControl","previousTrack"))
+                    if "mediaInputSource" in caps:
+                        inputs=val("mediaInputSource","supportedInputSources")
+                        if isinstance(inputs,list):
+                            choices=[x for x in inputs if isinstance(x,str) and re.fullmatch(r"[a-zA-Z0-9 _.+-]{1,64}",x)][:60]
+                            if choices:
+                                attrs.update(source_list=choices,source=val("mediaInputSource","inputSource"))
+                                cmds["select_source"]=("mediaInputSource","setInputSource",choices)
                     if "tvChannel" in caps:
+                        attrs["channel"]=val("tvChannel","tvChannel")
+                        cmds["set_channel"]=("tvChannel","setTvChannel")
                         cmds.update(channel_up=("tvChannel","channelUp"),channel_down=("tvChannel","channelDown"))
                     attrs["supported_features"]=flags
                 if not state and readings:
@@ -421,9 +430,18 @@ class Vendor:
     def write_smartthings(self,uid,comp,action,args,allowed):
         if action in ("level","rgb"):
             raise VendorError("Choose a supported control.")
-        cap,method=allowed[action]
+        cap,method=allowed[action][:2]
         params=[]
-        if action=="turn_on" and args:
+        if action=="set_channel":
+            channel=args.get("channel")
+            if set(args)!={"channel"} or not isinstance(channel,str) or not re.fullmatch(r"[0-9]{1,5}(?:[.-][0-9]{1,3})?",channel):
+                raise VendorError("Enter a TV channel number.")
+            params=[channel]
+        elif action=="select_source":
+            if set(args)!={"source"} or args["source"] not in allowed[action][2]:
+                raise VendorError("Choose an input reported by this TV.")
+            params=[args["source"]]
+        elif action=="turn_on" and args:
             mode,value=light_args(action,args)
             if mode=="brightness" and "level" in allowed:
                 cap,method=allowed["level"]

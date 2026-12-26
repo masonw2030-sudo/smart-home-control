@@ -17,7 +17,7 @@ function saveStatus(message, error = false) {
 
 async function api(path, data) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), data?.provider==='samsung'?45000:15000);
   try {
     const response = await fetch('/api/' + path, {
       cache:'no-store', signal:controller.signal, credentials:guest?'omit':'same-origin',
@@ -293,7 +293,7 @@ async function start() {
     setInterval(checkSession,15000);
     window.addEventListener('pageshow', e => {if (e.persisted) location.reload()});
   } else saveStatus('Local file · no account');
-  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','devices.js'];
+  const scripts=['app.js','surfaces.js','model.js','studio.js','controls.js','bluetooth.js','audio.js','nearby.js','catalogue.js','panels.js','devices.js'];
   await Promise.all(scripts.map(src => {
     return new Promise((resolve,reject) => {
       const script = document.createElement('script');

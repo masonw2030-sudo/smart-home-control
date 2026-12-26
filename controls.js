@@ -59,7 +59,7 @@ Object.assign(paths,{
 });
 const deviceIcons=['tv','speaker','headphones','hub','washer','dryer','dishwasher','oven','fridge','vacuum','fan','climate','humidifier','light','plug','switch','shade','lock','smoke','camera','garage','sensor','battery','bolt','coffee'];
 const deviceColours=['blue','sky','mint','gold','orange','coral','pink','purple'];
-function deviceType(d){
+function inferredDeviceType(d){
   const a=d.attributes||{};
   if(deviceIcons.includes(a.symbol))return a.symbol;
   const kind=domain(d);
@@ -82,15 +82,21 @@ function symbolFor(d){
     if(['°C','°F','K'].includes(unit))return 'climate';
     if(['W','kW','V','A'].includes(unit))return 'bolt';
   }
-  return Object.hasOwn(paths,kind)?kind:'cube';
+  return typeIcon(kind)||(Object.hasOwn(paths,kind)?kind:'cube');
 }
 function customiseDevice(d){
   const prior=prefs[d.entity_id]||{};
   let symbol=prior.symbol||'',hue=prior.hue||'';
   modal('Device appearance','<label>Display name<input id="deviceAlias" maxlength="64"></label><h2>Icon</h2><div id="glyphs"></div><h2>Colour</h2><div id="tints"></div>','Save',()=>{
     if(byId.get(d.entity_id)?.source!==d.source)throw Error('Device disconnected.');
-    savePref(d,{alias:$('deviceAlias').value.trim(),symbol,hue});
+    const deviceType=$('deviceProfile').value;
+    const reset=deviceType!==(prior.deviceType||'')?{remoteMode:'',alert:null,watchChange:false}:{};
+    savePref(d,{alias:$('deviceAlias').value.trim(),symbol,hue,deviceType,...reset});
   });
+  const select=node('select','');select.id='deviceProfile';
+  const label=node('label','Device type');label.append(select);
+  $('deviceAlias').parentElement.after(label);
+  options(select,[['','Automatic · '+typeLabel(detectedType(d))],...[...typeLibrary.values()].filter(p=>fitsType(d,p)).map(p=>[p.key,p.title])],prior.deviceType||'');
   $('deviceAlias').placeholder=d.attributes?.friendly_name||d.entity_id;
   $('deviceAlias').value=prior.alias||'';
   for(const [list,choices] of [[$('glyphs'),deviceIcons],[$('tints'),deviceColours]]){
@@ -129,9 +135,8 @@ function deviceInfo(box,d){
 }
 function card(d, compact=false) {
   const id=d.entity_id, kind=domain(d), a=d.attributes || {};
-  const on=activeDevice(d), flags=a.supported_features || 0;
+  const on=activeDevice(d);
   const busyNow=busy.has(id);
-  const blocked=busyNow || !ready || offlineDevice(d) || (d.state==='unknown' && kind!=='scene');
   const box=node('article','',on ? 'on' : offlineDevice(d) ? 'unavailable' : '');
   box.dataset.entity=id;
   const row=node('div','','row card-top');
@@ -159,7 +164,17 @@ function card(d, compact=false) {
   const details=node('details','','identifier');
   details.append(node('summary','Details'),node('span',id));
   box.append(row,title,state);
-  if(!compact){box.append(details);deviceInfo(box,d)}
+  if(!compact){
+    const profile=typeFor(d);
+    if(profile){
+      box.dataset.profile=profile.key;
+      if(!deviceColours.includes(prefs[id]?.hue))box.dataset.hue=profile.hue;
+    }
+    const view=button(isTV(d)?'Open remote':profile?.headline||'View details',()=>showPanel(byId.get(id)||d),'open-panel');
+    view.insertAdjacentHTML('afterbegin',icon(isTV(d)?'remote':symbol));
+    view.setAttribute('aria-label',view.textContent+' for '+friendly(d));
+    box.append(view,details);deviceInfo(box,d)
+  }
 
   if (readOnly(d) || offlineDevice(d) || a.controllable===false) {
     if(a.controllable===false && !readOnly(d))state.append(node('small','Read only','readonly'));
@@ -167,6 +182,13 @@ function card(d, compact=false) {
     if(!compact)box.append(roomSelect(d));
     return box;
   }
+  populateControls(box,state,d,compact);
+  if(!compact)box.append(roomSelect(d));
+  return box;
+}
+function populateControls(box,state,d,compact=false){
+  const id=d.entity_id,kind=domain(d),a=d.attributes||{},on=activeDevice(d),flags=a.supported_features||0;
+  const blocked=busy.has(id)||!ready||offlineDevice(d)||(d.state==='unknown'&&kind!=='scene');
   function action(label,service,data={},cls='outlined') {
     const b=button(label,()=>command(d,service,data),cls);
     b.disabled=blocked;
@@ -338,8 +360,6 @@ function card(d, compact=false) {
       slider('Volume',Math.round(100*a.volume_level),0,100,1,'%','volume_set',n=>({volume_level:n/100}));
     }
   }
-  if(!compact)box.append(roomSelect(d));
-  return box;
 }
 
 function roomSelect(d) {

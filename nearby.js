@@ -40,7 +40,8 @@ function connectionChoices(){
 }
 function addPicker(){
   modal('Add a device','<p>How does it connect?</p>');
-  $('fields').append(connectionChoices());
+  pendingType='';
+  $('fields').append(profileButton(),connectionChoices());
   shortcutList($('fields'));
   $('actions').append(manualButton());
 }
@@ -52,7 +53,7 @@ function wifiPicker(){
   }
   modal('Wi-Fi','<p id="discovery" role="status" class="looking">Looking for devices on this network…</p><div id="nearby"></div><small>Only compatible devices that announce themselves can appear. Select a result to review it.</small><div class="pick-foot"></div>');
   const list=$('nearby'),status=$('discovery');
-  $('fields').querySelector('.pick-foot').append(button('Enter an address',addressPicker),button('Use an account',accountPicker));
+  $('fields').querySelector('.pick-foot').append(button('Samsung TV',()=>{pendingType='tv';samsungPair()}),button('Enter an address',addressPicker),button('Use an account',accountPicker));
   const reload=button('Search again',wifiPicker,'outlined');
   reload.disabled=true;
   $('actions').append(reload);backTo(addPicker);
@@ -156,44 +157,4 @@ function vendorForm(provider){
     $('actions').querySelector('.primary').textContent='Find devices';
   };
   backTo(accountPicker);
-}
-
-// Guides show compatible routes only. They do not create devices or contacts.
-const deviceGuides=[
-  ['tv','TVs','Try Wi-Fi for volume and playback on network TVs. For Samsung controls or a TV hub, use SmartThings.',['wifi','smartthings','ha']],
-  ['speaker','Audio','Choose paired headphones, a Wi-Fi speaker or a group on your Sonos account.',['speakers','wifi','sonos','smartthings','ha']],
-  ['light','Lights','Search for supported lights on your network or use your existing lighting account.',['wifi','lifx','govee','switchbot','smartthings','ha','openhab']],
-  ['oven','Kitchen','Check ovens, cooktops, dishwashers, coffee machines, fridges and freezers. Availability depends on the model.',['smartthings','homeconnect','ha']],
-  ['washer','Laundry','See washer and dryer progress. Some running SmartThings cycles can be paused or stopped.',['smartthings','homeconnect','ha']],
-  ['climate','Climate','Find fans, thermostats, air conditioners, humidifiers and air quality readings.',['ha','smartthings','switchbot','bluetooth','openhab']],
-  ['plug','Power','Find supported plugs, relays, dimmers and energy meters. Check what each switch powers before enabling controls.',['wifi','smartthings','switchbot','govee','ha','openhab']],
-  ['sensor','Sensors','Check temperature, humidity, battery, movement and doors. Use a home hub for proprietary wireless sensors.',['bluetooth','wifi','smartthings','switchbot','ha','openhab']],
-  ['shade','Shades','Adjust compatible blinds, shades and curtains through Home Assistant. SmartThings can show their status.',['ha','smartthings']],
-  ['vacuum','Cleaning','Use Home Assistant to control a compatible vacuum or an appliance account to read its status.',['ha','smartthings','homeconnect']],
-  ['hub','Hubs','Connect existing devices through a supported Samsung TV or home hub. Pair accessories in the hub app first.',['smartthings','ha','openhab']]
-];
-function guideBar(){
-  const bar=node('div','','guides');
-  const heading=node('h2','Browse by device');
-  const list=node('div','','guide-grid');
-  for(const [symbol,name,description,choices] of deviceGuides){
-    const b=button(name,()=>{
-      modal(name,'<p id="routeHelp"></p>');
-      $('routeHelp').textContent=description;
-      for(const key of choices){
-        let tile;
-        if(['wifi','speakers','bluetooth'].includes(key)){
-          tile=connectionChoices().querySelector('[data-choice="'+key+'"]');
-        }else if(['ha','openhab'].includes(key)){
-          tile=choiceRow(names[key],key==='ha'?'Home hub':'Local network','hub','sky',()=>key==='ha'&&socket?connectionPanel():connectDialog(key));
-        }else{
-          const [brand,caption,,,,iconName,hue]=accountTypes[key];
-          tile=choiceRow(brand,caption,iconName,hue,()=>vendorForm(key));
-        }
-        $('fields').append(tile);
-      }
-    });
-    b.insertAdjacentHTML('afterbegin',icon(symbol));list.append(b);
-  }
-  bar.append(heading,list);return bar;
 }

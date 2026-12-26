@@ -23,6 +23,7 @@ def samsung_fixture():
                     parentDeviceId=parent,health={"state":"ONLINE"})
     return {"items":[
         device('tv','Living room TV',{'switch':{'switch':'on'},'tvChannel':{'tvChannel':12},
+                'mediaInputSource':{'inputSource':'HDMI1','supportedInputSources':['HDMI1','HDMI2','digitalTv']},
                 'audioVolume':{'volume':23},'audioMute':{'mute':'unmuted'}}),
         device('desk','Reading lamp',{'switch':{'switch':'on'},'switchLevel':{'level':58}},'tv'),
         device('wash','Washing machine',{'washerOperatingState':{'machineState':'run','washerJobState':'rinse',

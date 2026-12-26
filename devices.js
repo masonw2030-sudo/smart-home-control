@@ -91,7 +91,9 @@ function combine(){
   $('connect').setAttribute('aria-label',ready?'Manage connections':'Connect home');
   $('connect').querySelector('span').textContent=connecting?'Connecting…':active?active+' connected':ready?'Check links':'Connect';
   $('refresh').disabled=!ready;
+  sampleDevices();
   if(!ready || !$('devices').hidden)renderDevices();
+  else refreshPanel();
   if(!$('plan').hidden){quickControls();draw()}
 }
 
@@ -174,6 +176,7 @@ async function syncHA(){
 }
 
 function openConnection(target,token,monitor){
+  const chosenType=pendingType;
   if(socket)throw Error('Home Assistant already connected.');
   const ws=new WebSocket(target);
   socket=ws;connecting=true;
@@ -203,7 +206,7 @@ function openConnection(target,token,monitor){
             try{await message(ws,'ping')}catch{if(ws===socket)stopHA('No response from Home Assistant. Reconnect to refresh.') }
           },30000);
           record('Connected to '+target.host);
-          combine();tab('devices');break;
+          combine();tab('devices');if(chosenType&&!dialog.open)finishType(chosenType,sources.get('ha'));break;
         case 'pong':
         case 'result':{
           const job=pending.get(msg.id);
@@ -241,6 +244,7 @@ function scheduleCards(){
 }
 
 async function addDirect(data){
+  const chosenType=pendingType;
   const panel=$('fields').firstElementChild;
   const result=await api('device',{action:'connect',...data});
   if(ended||!dialog.open||!panel?.isConnected){
@@ -259,6 +263,7 @@ async function addDirect(data){
   sources.set(id,source);
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
+  if(chosenType)finishType(chosenType,source);
 }
 
 async function pollDirect(source,cmd){
@@ -283,7 +288,7 @@ async function pollDirect(source,cmd){
     }catch(err){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
-      if(err.status===410 || (source.cloud && err.message.startsWith('Access denied')))clearInterval(source.timer);
+      if(source.provider==='Samsung Wi-Fi'||err.status===410 || (source.cloud && err.message.startsWith('Access denied')))clearInterval(source.timer);
       if(!source.error)record(source.name+' · '+err.message,'warning');
       source.error=err.message;
       source.items=source.items.map(d=>({...d,state:'unavailable'}));
@@ -488,7 +493,7 @@ async function command(d,service,args={}){
       await message(ws,'call_service',{domain:domain(d),service,service_data:{entity_id:id,...args}});
       if(ws!==socket)return;
       record(friendly(d)+' · '+service.replaceAll('_',' ')+' accepted','check');
-      try{await syncHA()}catch{notify('Command accepted. Refresh to verify the state.')}
+      if(service!=='send_command')try{await syncHA()}catch{notify('Command accepted. Refresh to verify the state.')}
     }else{
       await pollDirect(source,{entity:id,before:d.state,service,args});
       if(sources.has(key))record(friendly(d)+' · '+service.replaceAll('_',' ')+' sent','check');
@@ -498,6 +503,7 @@ async function command(d,service,args={}){
     if(sources.has(key)){
       if(!source.error)record(friendly(d)+' · '+err.message,'warning');
       notify(err.message);
+      if($('panelFeedback'))$('panelFeedback').textContent=err.message;
     }
   }finally{
     busy.delete(id);renderDevices();
@@ -510,6 +516,7 @@ function filterRoom(id){
   $('filter').value=id;shown=60;renderDevices();
 }
 function renderDevices(){
+  refreshPanel();
   const rooms=roomOptions();
   roomVersion=JSON.stringify(rooms);
   quickControls();
@@ -527,7 +534,7 @@ function renderDevices(){
   for(const d of entities)if(d.attributes?.hub_id && d.attributes.hub)hubs.set(d.attributes.hub_id,d.attributes.hub);
   options($('hubFilter'),[['','All hubs'],...hubs],$('hubFilter').value);
   $('hubFilter').hidden=!hubs.size;
-  options($('type'),[['','All types'],...Array.from(new Set(entities.map(deviceType))).sort().map(k=>[k,k.replaceAll('_',' ')])],$('type').value);
+  options($('type'),[['','All types'],...Array.from(new Set(entities.map(deviceType))).sort().map(k=>[k,typeLabel(k)])],$('type').value);
   $('stars').classList.toggle('active',onlyStars);
   $('stars').setAttribute('aria-pressed',String(onlyStars));
   const q=$('search').value.trim().toLowerCase(),f=$('filter').value,k=$('type').value,src=$('origin').value;
@@ -536,7 +543,7 @@ function renderDevices(){
     (!f||(f==='none'?!ids.has(assigned(d)):assigned(d)===f))&&
     (!k||deviceType(d)===k)&&(!onlyStars||favourite(d))&&(!src||d.source===src)&&
     (!$('hubFilter').value||(d.attributes?.hub && d.attributes.hub_id===$('hubFilter').value))&&
-    [friendly(d),d.entity_id,deviceType(d),d.attributes?.model,d.attributes?.hub,sources.get(d.source)?.provider].join(' ').toLowerCase().includes(q));
+    [friendly(d),d.entity_id,deviceType(d),typeLabel(deviceType(d)),d.attributes?.model,d.attributes?.hub,sources.get(d.source)?.provider].join(' ').toLowerCase().includes(q));
   const cards=$('cards');
   $('more').hidden=items.length<=shown;
   if(ready&&!entities.length&&sources.has('audio')){cards.replaceChildren();return}
@@ -548,9 +555,9 @@ function renderDevices(){
       empty.classList.add('setup');
       empty.firstElementChild.remove();
       empty.prepend(node('span',settings().name,'home-label'));
-      empty.append(node('p','Choose how to connect. You can review each device before enabling controls.'),connectionChoices());
+      empty.append(node('p','Choose your device or connect a whole home account.'),profileButton(),connectionChoices());
       shortcutList(empty);
-      if(!offline)empty.append(guideBar());
+      empty.append(manualShelf());
       const privacy=node('div','','privacy-line');
       privacy.innerHTML=icon('shield');
       privacy.append(node('span','Searches only when you ask. Access keys stay in memory.'));

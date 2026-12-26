@@ -23,6 +23,40 @@ def silent_audio():
 from unittest.mock import patch
 
 
+CHECK_PANELS = """() => {
+  const mock={items:[],provider:'Home Assistant',name:'Browser fixture',monitor:false};
+  sources.set('ha',mock);
+  let count=0;
+  for(const p of typeLibrary.values()){
+    let kind=p.domains[0];
+    if(p.face==='utility')kind=p.focus.split(' ')[0];
+    const d={entity_id:kind+'.sample',state:'on',source:'ha',attributes:{friendly_name:p.title,device_class:'blind',
+      supported_features:16777215,source_list:['TV','HDMI'],source:'TV',sound_mode_list:['Music','Movie'],volume_level:0.26,
+      brightness:124,supported_color_modes:['rgb','color_temp'],rgb_color:[40,80,100],effect_list:['Normal','Glow'],
+      current_temperature:23,temperature:22,min_temp:15,max_temp:32,hvac_modes:['heat','cool','auto'],fan_modes:['auto'],
+      preset_modes:['sleep','breeze','normal'],percentage:43,humidity:56,min_humidity:25,max_humidity:80,current_humidity:53,
+      current_position:50,options:['Test','Weekend'],min:0,max:100,step:1,readings:[['Stage','Active']],actions:[]}};
+    if(kind==='sensor'||kind==='number')d.state='42';
+    if(kind==='timer')d.state='idle';
+    if(kind==='vacuum')d.state='cleaning';
+    if(!fitsType(d,p)||!Object.hasOwn(paths,p.icon))throw Error('Missing configuration for '+p.key);
+    mock.items=[d];prefs[d.entity_id]={deviceType:p.key};combine();showPanel(d);
+    if(!$('panelMain')||!$('panelMain').innerText.includes(p.title)||!document.querySelector('.panel-body').children.length)
+      throw Error('Empty panel for '+p.key);
+    if(document.querySelector('.physical [data-key="ok"]') && kind!=='remote')throw Error('Unbound direction key');
+    if(p.face==='lighting'){
+      mock.monitor=true;refreshPanel(true);
+      if($('panelMain').querySelector('.panel-presets,.toggle'))throw Error('Monitor can send');
+      mock.monitor=false;
+    }
+    count++;
+    dialog.close();delete prefs[d.entity_id];
+  }
+  sources.delete('ha');combine();
+  if(count!==typeLibrary.size)throw Error('Missing controls');
+}"""
+
+
 BLUETOOTH = """() => {
   const sensor = window.testSensor = new EventTarget();
   let charge = 85;
@@ -101,7 +135,7 @@ def exercise():
         )
         context = browser.new_context(viewport={"width": 1340, "height": 820})
         page = context.new_page()
-        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on("pageerror", lambda exc: (errors.append(str(exc)),print("UI error",exc)))
         page.on("dialog", lambda dialog: dialog.accept())
         page.set_default_timeout(9000)
         page.goto(Path("index.html").resolve().as_uri())
@@ -256,6 +290,49 @@ def exercise():
                 page.wait_for_selector(".providers button")
                 assert page.inner_text("#profile")=="Guest"
                 assert page.context.cookies()==[]
+                # Manual selection never creates a device or starts discovery on its own.
+                click('.catalogue-start')
+                count=page.locator('#typeResults [data-type]').count()
+                assert count>=50
+                print("Manual profiles",count)
+                capture('catalogue')
+                page.fill('#findType','washing')
+                assert page.locator('#typeResults [data-type]').count()==1
+                click('#typeResults [data-type=washer]')
+                assert page.locator('.target-list button').count()==0
+                click('#close')
+                assert page.evaluate('!sources.size')
+                page.evaluate(CHECK_PANELS)
+                # One paired control channel, with no physical network or vendor account.
+                import television
+                from unittest.mock import Mock
+                tv=Mock()
+                tv.state.name='OPEN'
+                def pair(remote):
+                    remote.socket=tv
+                with patch.object(television,'certificate',return_value=('dummy','a'*64)), patch.object(television.Remote,'pair',pair):
+                    click('.short-type[data-type=tv]')
+                    click('dialog button:has-text("Samsung TV over Wi-Fi")')
+                    page.fill('#tvIP','192.168.1.86')
+                    page.fill('#tvName','Living room')
+                    click('#actions .primary')
+                    page.wait_for_selector('#tvTarget')
+                    click('#actions .primary')
+                    click('.target-list button')
+                    page.wait_for_selector('.dpad')
+                    assert tv.send.call_count==0
+                    capture('remote')
+                    page.set_viewport_size({"width":375,"height":850})
+                    assert page.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth")
+                    capture('mobile-remote')
+                    click('.dpad [data-key=ok]')
+                    page.wait_for_function("!busy.size")
+                    assert json.loads(tv.send.call_args.args[0])['params']['DataOfCmd']=='KEY_ENTER'
+                    page.set_viewport_size({"width":1340,"height":820})
+                    click('#close')
+                    click('#connect')
+                    click('#links .danger')
+                assert tv.close.call_count==1
                 with patch("nearby.discover",return_value=[dict(provider="wled",name="Bench light",label="Lighting",symbol="light",address="192.168.1.9")]), patch.object(Source,'request',return_value={'on':True,'bri':148}):
                     click('[data-choice="wifi"]')
                     click('#nearby button')
@@ -273,13 +350,17 @@ def exercise():
                 appliance={'haId':'123','type':'CoffeeMaker','name':'Coffee machine','brand':'Bosch'}
                 appliances={'data':{'homeappliances':[appliance]}}
                 with patch.object(Vendor,'request',side_effect=[appliances,appliances,{'data':{'status':[{'key':'BSH.Common.Status.OperationState','value':'Ready'}]}}]):
-                    click('.guide-grid button:text-is("Kitchen")')
+                    click('.catalogue-start')
+                    click('#typeResults [data-type=coffee]')
                     click('dialog button:has-text("Home Connect")')
                     assert page.is_disabled('#monitor')
                     page.fill('#access','fixture-only')
                     click('#actions .primary')
                     page.wait_for_selector('#choice')
                     click('#actions .primary')
+                    click('.target-list button')
+                    page.wait_for_selector('.cycle-hero.coffee')
+                    click('#close')
                     page.wait_for_selector('#cards article:has-text("Coffee machine")')
                     click('#connect')
                     click('#links .danger')
@@ -297,6 +378,25 @@ def exercise():
                     assert page.locator('article:has-text("Oven") .toggle').count()==0
                     assert page.locator('article:has-text("Washing machine") button:has-text("Pause cycle")').count()==1
                     capture('appliances')
+                    click('article:has-text("Washing machine") .open-panel')
+                    assert 'rinse' in page.inner_text('#panelMain').lower()
+                    assert page.locator('#panelMain .remote-key').count()==0
+                    capture('washer')
+                    click('#panelMain button:text-is("Pause cycle")')
+                    page.wait_for_function('!busy.size')
+                    assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['pause']
+                    click('#close')
+                    click('article:has-text("Living room TV") .open-panel')
+                    click('.digits button:text-is("7")')
+                    click('.digits button:text-is("2")')
+                    click('.enter-channel')
+                    page.wait_for_function('!busy.size')
+                    assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['72']
+                    page.select_option('#panelMain select[aria-label=Input]','HDMI2')
+                    click('#panelMain button:text-is("Apply")')
+                    page.wait_for_function('!busy.size')
+                    assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['HDMI2']
+                    click('#close')
                     page.set_viewport_size({"width":375,"height":820})
                     assert page.evaluate('document.body.scrollWidth<=innerWidth')
                     page.set_viewport_size({"width":1340,"height":820})

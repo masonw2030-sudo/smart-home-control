@@ -110,6 +110,7 @@ async function chooseBluetooth(picker,selectedDevice) {
     },30000);
     record('Connected · '+source.name+' (Bluetooth LE)');
     combine();tab('devices');
+    if(pendingType)finishType(pendingType,source);
   }finally{
     if(!sources.has(id))closeBluetooth(source);
   }
