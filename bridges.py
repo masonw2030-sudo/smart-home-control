@@ -17,7 +17,7 @@ import vendor
 import mac_audio
 
 PROVIDERS = {
-    "wled": "WLED", "shelly": "Shelly", "esp": "ESPHome",
+    "wiz": "WiZ", "wled": "WLED", "shelly": "Shelly", "esp": "ESPHome",
     "tasmota": "Tasmota", "openhab": "openHAB", "shelly1": "Shelly Gen 1", "speaker":"Wi-Fi speaker",
 }
 MAX_LINKS = 16
@@ -34,6 +34,10 @@ def endpoint(provider, address, tls):
     if not nearby.private(address):
         raise DeviceError("Enter the device’s private IPv4 address without a port or path.")
     ip = address
+    if provider == "wiz":
+        if tls:
+            raise DeviceError("WiZ uses the local network.")
+        return ip,nearby.WIZ_PORT
     if provider == "speaker":
         if tls:
             raise DeviceError("This speaker connection uses local HTTP.")
@@ -109,6 +113,24 @@ class Source:
     def identity(self):
         return self.provider, self.address, self.esp_kind, self.esp_name
 
+    def wiz(self,params=None):
+        method="getPilot" if params is None else "setPilot"
+        packet=nearby.WIZ_QUERY if params is None else json.dumps({"method":method,"params":params}).encode()
+        try:
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
+                udp.settimeout(1.5)
+                udp.connect((self.address,nearby.WIZ_PORT))
+                udp.send(packet)
+                raw=udp.recv(4097)
+            data=read_json(raw)
+            if len(raw)>4096 or data["method"]!=method or not isinstance(data["result"],dict):
+                raise DeviceError("Unexpected WiZ response.")
+            if params is not None and data["result"].get("success") is not True:
+                raise DeviceError("WiZ did not confirm the change. Check the device.")
+            return data["result"]
+        except (OSError,TypeError,KeyError):
+            raise DeviceError("No WiZ response. Check the device and its local communication setting.") from None
+
     def request(self, path, data=None, *, write=False, timeout=4):
         # A new connection for each device request. Never follow redirects, proxy
         # settings or hostnames supplied by an entity or an API response.
@@ -170,6 +192,18 @@ class Source:
             if self.player.name and self.name in ("Network player","Sonos speaker","Wi-Fi speaker"):
                 self.name=self.player.name
             add("media_player", "player", self.name, state, channel="player",symbol="speaker",**attrs)
+        elif self.provider=="wiz":
+            data=self.wiz()
+            if type(data.get("state")) is not bool:
+                raise DeviceError("WiZ did not report power status.")
+            attrs={}
+            level=data.get("dimming")
+            if type(level) is int and 0<=level<=100:
+                attrs.update(brightness=round(level*255/100),min_brightness=10)
+            rgb=[data.get(k) for k in "rgb"]
+            if all(type(v) is int and 0<=v<=255 for v in rgb):
+                attrs.update(rgb_color=rgb,supported_color_modes=["rgb"])
+            add("light" if attrs else "switch","power",self.name,power(data["state"]),channel="power",**attrs)
         elif self.provider == "wled":
             data = self.request("/json/state")
             if isinstance(data,dict) and isinstance(data.get("on"),bool) and isinstance(data.get("bri"),int):
@@ -281,7 +315,16 @@ class Source:
                     raise DeviceError("Invalid colour.")
             else:
                 raise DeviceError("Unsupported control.")
-        if self.provider=="wled":
+        if self.provider=="wiz":
+            data={"state":on}
+            if pct is not None:
+                if pct<10:
+                    raise DeviceError("Use a brightness of 10% or more for this light.")
+                data["dimming"]=pct
+            if rgb:
+                data.update(zip("rgb",rgb))
+            self.wiz(data)
+        elif self.provider=="wled":
             data={"on":on}
             if pct:
                 data["bri"]=round(pct*255/100)
@@ -331,6 +374,12 @@ def identify(address):
             return dict(provider="wled",name=nearby.clean(data.get("name") or "LED lights"),symbol="light")
         if "StatusSTS" in data:
             return dict(provider="tasmota",name="Relay",symbol="switch")
+    try:
+        state=Source("wiz",ip,False,"WiZ",nearby.WIZ_PORT).wiz()
+        if type(state.get("state")) is bool:
+            return dict(provider="wiz",name="WiZ",symbol="light" if "dimming" in state else "plug")
+    except DeviceError:
+        pass
     try:
         player=speaker.Player(ip,1400,"/xml/device_description.xml")
         player.deadline=time.monotonic()+3

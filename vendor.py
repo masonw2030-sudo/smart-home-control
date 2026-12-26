@@ -16,12 +16,13 @@ from nearby import clean
 
 HOSTS = {
     "smartthings": ("Samsung SmartThings", "api.smartthings.com", "/v1"),
+    "homeconnect": ("Home Connect", "api.home-connect.com", "/api"),
     "sonos": ("Sonos", "api.ws.sonos.com", "/control/api/v1"),
     "lifx": ("LIFX", "api.lifx.com", "/v1"),
     "govee": ("Govee", "openapi.api.govee.com", "/router/api/v1"),
     "switchbot": ("SwitchBot", "api.switch-bot.com", "/v1.1"),
 }
-PICK = {"sonos", "govee", "switchbot"}
+PICK = {"homeconnect", "sonos", "govee", "switchbot"}
 
 
 class VendorError(Exception):
@@ -111,7 +112,7 @@ class Vendor:
         self.name,self.host,self.prefix=HOSTS[self.provider]
         self._token=secret(form.get("access"))
         self._secret=secret(form.get("secret")) if self.provider=="switchbot" else None
-        self.monitor=form.get("monitor") is not False
+        self.monitor=self.provider=="homeconnect" or form.get("monitor") is not False
         self.choice=form.get("choice")
         self.selected=None
         self.key=secrets.token_hex(16)
@@ -124,6 +125,8 @@ class Vendor:
 
     def headers(self):
         headers={"Accept":"application/json","Content-Type":"application/json","Connection":"close"}
+        if self.provider=="homeconnect":
+            headers["Accept"]=headers["Content-Type"]="application/vnd.bsh.sdk.v1+json"
         if self.provider=="govee":
             headers["Govee-API-Key"]=self._token
         elif self.provider=="switchbot":
@@ -141,7 +144,7 @@ class Vendor:
         if left<=0:
             raise VendorError("This service took too long to respond.")
         if time.monotonic()<self.cooldown:
-            raise VendorError("The service requested a pause. Try again in a minute.")
+            raise VendorError("The service requested a pause. Wait before refreshing.")
         conn=http.client.HTTPSConnection(self.host,443,timeout=min(5,left))
         try:
             conn.request(method or ("POST" if body is not None else "GET"),self.prefix+path,
@@ -150,8 +153,10 @@ class Vendor:
             if res.status in (401,403):
                 raise VendorError("Access denied. Check the token, its expiry and device permissions.")
             if res.status==429:
-                self.cooldown=time.monotonic()+60
-                raise VendorError("Provider rate limit. Try again in a minute.")
+                pause=res.getheader("Retry-After","")
+                seconds=int(pause) if pause.isdigit() and len(pause)<8 else 60
+                self.cooldown=time.monotonic()+max(60,seconds)
+                raise VendorError("Provider rate limit. Wait before refreshing.")
             if not 200<=res.status<300:
                 raise VendorError(f"{self.name} returned HTTP {res.status}. Check access and device state.")
             data=res.read(6_000_001)
@@ -169,6 +174,11 @@ class Vendor:
             conn.close()
 
     def choices(self):
+        if self.provider=="homeconnect":
+            items=self.request("/homeappliances")["data"]["homeappliances"]
+            return [dict(id=identifier(d["haId"]),name=clean(d.get("name") or d["type"]),
+                         type=d["type"],brand=clean(d.get("brand","")),model=clean(d.get("vib","")))
+                    for d in items]
         if self.provider=="sonos":
             homes=self.request("/households")["households"]
             rows=[]
@@ -252,6 +262,9 @@ class Vendor:
                 hub=hub or (d.get(typ) or {}).get("hubId")
             if hub and hub in labels and hub!=d["deviceId"]:
                 by_hub[d["deviceId"]]=hub
+        children_by_id={}
+        for child,parent in by_hub.items():
+            children_by_id.setdefault(parent,[]).append(labels[child])
         for d in devices:
             uid=identifier(d["deviceId"])
             name=labels[uid]
@@ -264,15 +277,18 @@ class Vendor:
                 ("dishwasher","dishwasher"),("dish washer","dishwasher"),("washer","washer"),("washing machine","washer"),
                 ("dryer","dryer"),("oven","oven"),("rangehood","fan"),("cooktop","oven"),("microwave","oven"),
                 ("refrigerator","fridge"),("fridge","fridge"),("freezer","fridge"),("stove","oven"),
+                ("coffeemaker","coffee"),("coffee maker","coffee"),("coffee machine","coffee"),
                 ("robotcleaner","vacuum"),("vacuum","vacuum"),("airconditioner","climate"),("air conditioner","climate"),
                 ("television","tv"),("tvchannel","tv"),("samsung tv","tv"),("speaker","speaker"),
                 ("soundbar","speaker"),("smokedetector","smoke"),("garagedoorcontrol","garage"),("audiovolume","speaker"),("doorlock","lock"),("light","light"),
                 ("windowshade","shade"),("fan","fan")) if term in hint),"")
-            if not device_type and re.search(r"\btv\b",type_name):
+            if device_type in ("speaker","") and re.search(r"\btv\b",type_name):
                 device_type="tv"
-            restricted=device_type in ("washer","dryer","dishwasher","oven","fridge","vacuum","lock","shade","smoke","garage")
+            operational=any(k in all_caps for k in ("lock","doorcontrol","valve","operatingstate","oven","cooktop",
+                                "washer","dryer","refrigerat","microwave","alarm","smokedetector","windowshade"))
+            restricted=operational or device_type in ("washer","dryer","dishwasher","oven","fridge","vacuum","lock","shade","smoke","garage","coffee")
             hub=by_hub.get(uid)
-            children=[labels[key] for key,parent in by_hub.items() if parent==uid]
+            children=children_by_id.get(uid,[])
             online=(d.get("health") or {}).get("state")!="OFFLINE"
             had_rows=len(self.rows)
             for component,caps in states.items():
@@ -301,7 +317,7 @@ class Vendor:
                 state=power if power in ("on","off") else ""
                 kind=("light" if device_type=="light" else "switch") if state else "sensor"
                 level=val("switchLevel","level")
-                if "turn_on" in cmds and number(level) and 0<=level<=100 and device_type not in ("tv","speaker","climate"):
+                if "turn_on" in cmds and number(level) and 0<=level<=100 and device_type not in ("tv","speaker","climate","fan"):
                     kind="light"
                     attrs["brightness"]=round(level*255/100)
                     cmds["level"]=("switchLevel","setLevel")
@@ -312,6 +328,14 @@ class Vendor:
                     ("relativeHumidityMeasurement","humidity","Humidity"),("powerMeter","power","Power"),
                     ("energyMeter","energy","Energy"),("battery","battery","Battery"),
                     ("contactSensor","contact","Door"),("motionSensor","motion","Motion"),
+                    ("windowShade","windowShade","Shade"),("windowShadeLevel","shadeLevel","Position"),
+                    ("smokeDetector","smoke","Smoke"),("carbonMonoxideDetector","carbonMonoxide","Carbon monoxide"),
+                    ("carbonDioxideMeasurement","carbonDioxide","CO₂"),("dustSensor","fineDustLevel","Fine particles"),
+                    ("veryFineDustSensor","veryFineDustLevel","PM2.5"),("airConditionerMode","airConditionerMode","AC mode"),
+                    ("airConditionerFanMode","fanMode","Fan mode"),("fanSpeed","fanSpeed","Fan speed"),
+                    ("presenceSensor","presence","Presence"),("accelerationSensor","acceleration","Vibration"),
+                    ("doorControl","door","Door"),("button","button","Button"),("valve","valve","Valve"),
+                    ("filterUsage","filterUsage","Filter use"),("airQualityHealthConcern","airQualityHealthConcern","Air quality"),
                     ("waterSensor","water","Water"),("lock","lock","Lock"),("illuminanceMeasurement","illuminance","Light"),
                     ("ovenMode","ovenMode","Oven mode"),("ovenSetpoint","ovenSetpoint","Setpoint"),
                     ("thermostatMode","thermostatMode","Mode"),("thermostatCoolingSetpoint","coolingSetpoint","Cooling"),
@@ -409,6 +433,36 @@ class Vendor:
             {"component":comp,"capability":cap,"command":method,"arguments":params}]})
         if any(entry.get("status") not in ("ACCEPTED","COMPLETED","SUCCESS") for entry in r.get("results",[])):
             raise VendorError("SmartThings could not confirm this command. Check the device.")
+
+    def read_homeconnect(self):
+        # A single appliance at a time. No control or settings permission needed.
+        item=self.selected
+        uid=item["id"]
+        payload=self.request("/homeappliances/"+segment(uid)+"/status")["data"]["status"]
+        symbol={"Washer":"washer","WasherDryer":"washer","Dryer":"dryer","Dishwasher":"dishwasher",
+                "Oven":"oven","Hood":"fan","Cooktop":"oven","Refrigerator":"fridge","Freezer":"fridge",
+                "FridgeFreezer":"fridge","WineCooler":"fridge","CleaningRobot":"vacuum",
+                "CoffeeMaker":"coffee","CoffeeMachine":"coffee"}.get(item["type"],"cube")
+        attrs={"symbol":symbol,"model":" ".join([item["brand"],item["model"]]).strip(),"readings":[]}
+        state=""
+        for row in payload:
+            key=row["key"].split(".")[-1]
+            val=row.get("value")
+            if not isinstance(val,(str,int,float,bool)):
+                continue
+            if isinstance(val,bool):
+                val="Yes" if val else "No"
+            if isinstance(val,str) and ".EnumType." in val:
+                val=val.split(".")[-1]
+            if key=="OperationState":
+                state=clean(val)
+            elif len(attrs["readings"])<16:
+                label=re.sub("(?<=[a-z])(?=[A-Z])"," ",key)
+                value=clean(val)+" "+clean(row.get("unit") or "")
+                attrs["readings"].append([clean(label),value.strip()])
+        if not state and not attrs["readings"]:
+            raise VendorError("No reported appliance status. Check the monitor permission.")
+        self.add("appliance",uid,self.name,state or "Status received",attrs,{})
 
     def read_sonos(self):
         uid=self.selected["id"]

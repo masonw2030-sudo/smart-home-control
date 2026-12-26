@@ -92,3 +92,20 @@ article .card-top{gap:2px}
  .list-view .transport{grid-column:1/-1}
 }
 @media(prefers-reduced-motion:reduce){#fields .looking:before{animation:none}}
+.control-option{display:flex;align-items:center;gap:6px}
+.control-option select{flex:1;min-width:0;margin:0}
+.control-option button{font-size:13px}
+#cards .guides{margin:24px 0 25px}
+#cards .guides h2{color:var(--ink);font-size:19px;text-transform:none;letter-spacing:-.025em;font-weight:600;margin:0 0 12px}
+.guide-grid{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:7px}
+#cards .guide-grid button{margin:0;flex-direction:column;min-width:0;padding:12px 2px;gap:7px;background:#fff;box-shadow:0 1px 3px #14335709;color:var(--muted);font-size:12px;font-weight:500;border-radius:16px;transition:color .2s,box-shadow .2s}
+#cards .guide-grid button:hover{color:var(--accent);box-shadow:var(--shadow)}
+#cards .guide-grid button svg{width:25px;height:25px;margin:0;stroke-width:1.6;color:var(--accent)}
+@media(max-width:980px){.guide-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:600px){
+ .guide-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #cards .guide-grid button{font-size:12px;letter-spacing:-.02em;gap:5px;padding:8px 2px}
+ #cards .guide-grid button svg{width:22px;height:22px}
+ #cards .guides{margin:16px 0}
+ #cards .guides h2{font-size:17px}
+}

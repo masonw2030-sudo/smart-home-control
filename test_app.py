@@ -71,6 +71,9 @@ def exercise():
         send(type="auth_ok")
         light = dict(entity_id="light.test", state="off", attributes={"brightness": 127})
         sensors = [dict(entity_id=f"sensor.reading_{n}",state=str(n),attributes={}) for n in range(2000)]
+        sensors[-2]=dict(entity_id="cover.screen",state="open",attributes={"device_class":"blind","supported_features":15,"current_position":75})
+        sensors[-3]=dict(entity_id="vacuum.cleaner",state="cleaning",attributes={"supported_features":28})
+        sensors[-4]=dict(entity_id="media_player.tv",state="on",attributes={"source":"HDMI 1","source_list":["HDMI 1","HDMI 2"],"supported_features":2048})
         first_snapshot = True
         for message in ws:
             request = json.loads(message)
@@ -211,6 +214,16 @@ def exercise():
         page.wait_for_function("!document.querySelector('input[type=range]').disabled")
         assert commands[-1]["service_data"]["brightness_pct"] == 51
         assert "test-only" not in page.evaluate("JSON.stringify(localStorage)")
+        for query,label,service in [('cover.screen','Close','close_cover'),('vacuum.cleaner','Dock','return_to_base')]:
+            page.fill('#search',query)
+            click('#cards button:text-is("'+label+'")')
+            page.wait_for_function("!busy.size")
+            assert commands[-1]["service"]==service
+        page.fill('#search','media_player.tv')
+        page.select_option('#cards .control-option select','HDMI 2')
+        click('#cards .control-option button')
+        page.wait_for_function("!busy.size")
+        assert commands[-1]["service_data"]=={"source":"HDMI 2","entity_id":"media_player.tv"}
         click('[data-tab="plan"]')
         page.wait_for_selector("#selection article")
         assert page.locator("#selection article strong").inner_text() == "light.test"
@@ -257,6 +270,19 @@ def exercise():
                     page.wait_for_selector('#cards article[data-hue=gold]:has-text("Study light")')
                     click('#connect')
                     click('#links .danger')
+                appliance={'haId':'123','type':'CoffeeMaker','name':'Coffee machine','brand':'Bosch'}
+                appliances={'data':{'homeappliances':[appliance]}}
+                with patch.object(Vendor,'request',side_effect=[appliances,appliances,{'data':{'status':[{'key':'BSH.Common.Status.OperationState','value':'Ready'}]}}]):
+                    click('.guide-grid button:text-is("Kitchen")')
+                    click('dialog button:has-text("Home Connect")')
+                    assert page.is_disabled('#monitor')
+                    page.fill('#access','fixture-only')
+                    click('#actions .primary')
+                    page.wait_for_selector('#choice')
+                    click('#actions .primary')
+                    page.wait_for_selector('#cards article:has-text("Coffee machine")')
+                    click('#connect')
+                    click('#links .danger')
                 with patch.object(Vendor,'request',return_value=samsung_fixture()) as vendor:
                     click('[data-choice="accounts"]')
                     capture('accounts')
@@ -271,6 +297,9 @@ def exercise():
                     assert page.locator('article:has-text("Oven") .toggle').count()==0
                     assert page.locator('article:has-text("Washing machine") button:has-text("Pause cycle")').count()==1
                     capture('appliances')
+                    page.set_viewport_size({"width":375,"height":820})
+                    assert page.evaluate('document.body.scrollWidth<=innerWidth')
+                    page.set_viewport_size({"width":1340,"height":820})
                     click('#cards button.linked')
                     assert page.locator('#cards article').count()==1
                     assert 'Reading lamp' in page.inner_text('#cards')

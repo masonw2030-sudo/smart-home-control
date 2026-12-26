@@ -1,5 +1,6 @@
 """User-initiated local service discovery. No enumeration of addresses or port probes."""
 import ipaddress
+import json
 import re
 import select
 import socket
@@ -177,6 +178,25 @@ def advertisement(service,name,attrs,address):
     return dict(name=label,address=address,provider=kind,symbol=symbol,label=detail)
 
 
+WIZ_PORT=38899
+WIZ_QUERY=b'{"method":"getPilot","params":{}}'
+
+
+def wiz_advertisement(packet,address):
+    if not private(address) or len(packet)>4096:
+        return None
+    try:
+        payload=json.loads(packet)
+        data=payload["result"]
+        if payload["method"]!="getPilot" or type(data["state"]) is not bool:
+            return None
+        lamp="dimming" in data
+        label="WiZ light" if lamp else "WiZ device"
+        return dict(name=label,address=address,provider="wiz",symbol="light" if lamp else "plug",label=label)
+    except (ValueError,KeyError,TypeError,RecursionError):
+        return None
+
+
 def discover(duration=2.8):
     """One short multicast window, opened only from the Wi-Fi picker."""
     results={}
@@ -189,6 +209,12 @@ def discover(duration=2.8):
             msg=("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
                  'MAN: "ssdp:discover"\r\nMX: 2\r\nST: '+target+"\r\n\r\n")
             messages.append((msg.encode(),("239.255.255.250",1900)))
+        # One bounded, read-only WiZ pilot query on the local broadcast domain.
+        try:
+            udp.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
+            messages.append((WIZ_QUERY,("255.255.255.255",WIZ_PORT)))
+        except OSError:
+            pass
         for data,target in messages:
             try:
                 udp.sendto(data,target)
@@ -203,7 +229,10 @@ def discover(duration=2.8):
             if left<=0 or not select.select([udp],[],[],left)[0]:
                 break
             data,(addr,port)=udp.recvfrom(9096)
-            if port==5353:
+            if port==WIZ_PORT:
+                item=wiz_advertisement(data,addr)
+                entries=[item] if item else []
+            elif port==5353:
                 entries=parse_mdns(data,addr)
             else:
                 item=parse_ssdp(data,addr)

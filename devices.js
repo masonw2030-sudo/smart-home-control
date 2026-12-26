@@ -4,8 +4,9 @@ let timeout, heartbeat, connecting=false, scheduled, roomVersion='', onlyStars=f
 const pending=new Map(), busy=new Set(), sources=new Map(), byId=new Map();
 const readOnly = d => !!sources.get(d.source)?.monitor;
 const localKey='forma.devices.direct.v1';
-const names={speaker:'Sonos · local',ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
+const names={wiz:'WiZ',speaker:'Sonos · local',ha:'Home Assistant',wled:'WLED',shelly:'Shelly Gen 2+',shelly1:'Shelly Gen 1',ble:'Bluetooth LE',tasmota:'Tasmota',esp:'ESPHome',openhab:'openHAB'};
 const info={
+ wiz:'Connect a local WiZ light or plug with local communication enabled.',
  speaker:'Use the local address of a Sonos player. For other Wi-Fi speakers use Find Wi-Fi speakers.',
  ble:'Select a nearby Bluetooth sensor with a standard battery or environmental service. Read battery level, temperature and humidity.',
  shelly1:'Connect a first-generation Shelly device for relay control, metering and available sensor readings.',
@@ -254,7 +255,7 @@ async function addDirect(data){
   const source={id,name,items,provider,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
-  },source.cloud?60000:15000);
+  },data.provider==='homeconnect'?300000:source.cloud?60000:15000);
   sources.set(id,source);
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
@@ -282,7 +283,7 @@ async function pollDirect(source,cmd){
     }catch(err){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
-      if(err.status===410)clearInterval(source.timer);
+      if(err.status===410 || (source.cloud && err.message.startsWith('Access denied')))clearInterval(source.timer);
       if(!source.error)record(source.name+' · '+err.message,'warning');
       source.error=err.message;
       source.items=source.items.map(d=>({...d,state:'unavailable'}));
@@ -316,7 +317,7 @@ function connectionPanel(){
   for(const [key,source] of links){
     const line=node('div','','row version');
     const info=node('div',source.name);
-    info.append(node('small',source.error||(source.audio?'Local playback':source.items.length+' items · '+(source.device?'Bluetooth':source.cloud?'Account':source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on'))));
+    info.append(node('small',source.error||(source.audio?'Local playback':source.items.length+' items · '+(source.device?'Bluetooth':source.cloud?'Account':source.provider==='WiZ'?'Wi-Fi':source.tls?'TLS':'HTTP')+' · '+(source.monitor?'Monitor only':'Controls on'))));
     const b=button('Disconnect',async()=>{
       b.disabled=true;
       try{await removeSource(key);dialog.close()}catch(err){$('error').textContent=err.message;b.disabled=false}
@@ -384,9 +385,9 @@ function connectDialog(initial='ha',saved){
     }else{
       const data={provider:kind,monitor,address:$('ip').value.trim(),name:$('alias').value.trim(),
         tls:$('tls').checked,entity:$('entityName')?.value,component:$('component')?.value,access:$('access')?.value};
-      if(!data.tls&&!confirm('This connection uses unencrypted HTTP to '+data.address+'. Only continue if you trust this device and network.'))return false;
+      if(!data.tls&&!confirm('This connection sends unencrypted traffic to '+data.address+'. Only continue if you trust this device and network.'))return false;
       const remember=!guest && $('remember').checked;
-      await addDirect(data);
+      if(await addDirect(data)===false)return false;
       if(remember && !ended)rememberLink(data);
     }
   });
@@ -422,14 +423,14 @@ function connectDialog(initial='ha',saved){
       '<label class="check"><input id="tls" type="checkbox">Use HTTPS with a trusted certificate</label>'+
       (guest?'':'<label class="check"><input id="remember" type="checkbox">Remember address on this profile</label>')+
       (kind==='openhab'?'<label id="credential" hidden>openHAB token (optional)<input id="access" type="password" autocomplete="off"></label>':'');
-    $('tls').parentElement.hidden=kind==='speaker';
+    $('tls').parentElement.hidden=['wiz','speaker'].includes(kind);
     $('tls').onchange=()=>{
       if(kind==='openhab'){
         $('credential').hidden=!$('tls').checked;
         if(!$('tls').checked)$('access').value='';
       }
     };
-    $('privacy').textContent='Reads this address only. '+(kind==='speaker'?'Uses port 1400. ':kind==='openhab'?'Uses ports 8080 or 8443. ':'Uses ports 80 or 443. ')+
+    $('privacy').textContent='Reads this address only. '+(kind==='wiz'?'Uses UDP port 38899. ':kind==='speaker'?'Uses port 1400. ':kind==='openhab'?'Uses ports 8080 or 8443. ':'Uses ports 80 or 443. ')+
       'For protected hardware, use the matching Home Assistant integration. Keep device authentication enabled.';
   }
   $('provider').onchange=inputs;
@@ -495,7 +496,7 @@ async function command(d,service,args={}){
   }catch(err){
     if(err.status===401){endSession();return}
     if(sources.has(key)){
-      record(friendly(d)+' · '+err.message,'warning');
+      if(!source.error)record(friendly(d)+' · '+err.message,'warning');
       notify(err.message);
     }
   }finally{
@@ -549,6 +550,7 @@ function renderDevices(){
       empty.prepend(node('span',settings().name,'home-label'));
       empty.append(node('p','Choose how to connect. You can review each device before enabling controls.'),connectionChoices());
       shortcutList(empty);
+      if(!offline)empty.append(guideBar());
       const privacy=node('div','','privacy-line');
       privacy.innerHTML=icon('shield');
       privacy.append(node('span','Searches only when you ask. Access keys stay in memory.'));

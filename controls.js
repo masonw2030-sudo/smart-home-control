@@ -30,11 +30,16 @@ const offlineDevice = d => d.state === 'unavailable';
 const activeDevice = d => ['on','playing','run','running','heating','cooking','cleaning'].includes(d.state);
 const stateLabel = d => {
   const unit = d.attributes?.unit_of_measurement;
+  if(domain(d)==='appliance'){
+    const label={run:'Running',pause:'Paused',stop:'Stopped',ready:'Ready',finished:'Finished',actionrequired:'Needs attention'}[d.state.toLowerCase()];
+    if(typeof label==='string')return label;
+  }
   if (domain(d)==='scene' && !offlineDevice(d)) return 'Scene';
   return (String(d.state).replaceAll('_',' ') + (unit ? ' '+unit : '')).trim();
 };
 const roomOptions = () => home.floors.flatMap(f => f.rooms.map(r => [r.id, f.name+' / '+r.name]));
 Object.assign(paths,{
+  coffee:'M4 8h13v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6ZM17 9h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2M3 21h16',
   tv:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 21h8M12 18v3',
   hub:'M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM10 10 6 6m8 4 4-4m-8 8-4 4m8-4 4 4M5 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm14 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4ZM5 17a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm14 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4Z',
   speaker:'M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3ZM12 10a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9Zm0-5a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z',
@@ -52,12 +57,13 @@ Object.assign(paths,{
   smoke:'M7 15h10a4 4 0 1 0-1-8 5 5 0 0 0-10 1 3.5 3.5 0 0 0 1 7zm1 3v2m4-2v3m4-3v2',
   garage:'M2 10 12 3l10 7M5 9v12h14V9M5 13h14M5 17h14'
 });
-const deviceIcons=['tv','speaker','headphones','hub','washer','dryer','dishwasher','oven','fridge','vacuum','fan','climate','humidifier','light','plug','switch','shade','lock','smoke','camera','garage','sensor','battery','bolt'];
+const deviceIcons=['tv','speaker','headphones','hub','washer','dryer','dishwasher','oven','fridge','vacuum','fan','climate','humidifier','light','plug','switch','shade','lock','smoke','camera','garage','sensor','battery','bolt','coffee'];
 const deviceColours=['blue','sky','mint','gold','orange','coral','pink','purple'];
 function deviceType(d){
   const a=d.attributes||{};
   if(deviceIcons.includes(a.symbol))return a.symbol;
   const kind=domain(d);
+  if(kind==='cover' && ['blind','curtain','shade','shutter','awning'].includes(a.device_class))return 'shade';
   if(!['media_player','sensor','binary_sensor','appliance','switch'].includes(kind))return kind;
   const hint=[a.device_class,a.friendly_name,d.entity_id].join(' ').replaceAll('_',' ').toLowerCase();
   if(/battery/.test(hint))return 'battery';
@@ -111,7 +117,7 @@ function deviceInfo(box,d){
     box.append(linked);
   }
   const readings=Array.isArray(a.readings)?a.readings.filter(pair=>Array.isArray(pair)&&pair.length===2).slice(0,16):[];
-  if(a.completion && Number.isFinite(Date.parse(a.completion))){
+  if(a.completion && Number.isFinite(Date.parse(a.completion)) && !['off','stop','stopped'].includes(d.state)){
     const time=new Date(a.completion);
     readings.unshift(['Finish',time.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})]);
   }
@@ -137,7 +143,7 @@ function card(d, compact=false) {
   box.dataset.kind=kind;
   box.dataset.hue=deviceColours.includes(prefs[id]?.hue)?prefs[id].hue:({light:'gold',battery:'mint',climate:'orange',humidifier:'sky',switch:'blue',sensor:'purple',bolt:'mint',media_player:'pink',tv:'purple',speaker:'pink',oven:'orange',fridge:'sky',dryer:'coral',hub:'mint',dishwasher:'sky'})[symbol]||'blue';
   const provider=sources.get(d.source)?.provider;
-  const badge=node('span',provider||kind.replaceAll('_',' '),'kind');
+  const badge=node('span',provider==='Samsung SmartThings'?'SmartThings':provider||kind.replaceAll('_',' '),'kind');
   badge.insertAdjacentHTML('afterbegin',icon(symbol));
   row.append(badge,star);
   if(!compact){
@@ -180,6 +186,66 @@ function card(d, compact=false) {
     box.append(line);
   }
 
+  // Only offer choices declared by this entity. A selection is staged until
+  // Apply, which also checks that the active entity still supports the option.
+  function choices(label,values,current,service,field,attr){
+    if(compact||!Array.isArray(values))return;
+    const valid=[...new Set(values.filter(s=>typeof s==='string'&&s.length>0&&s.length<=150))].slice(0,160);
+    if(!valid.length)return;
+    const line=node('div','','row control-option'),select=node('select','');
+    select.setAttribute('aria-label',label+' for '+friendly(d));
+    options(select,[['',label],...valid.map(x=>[x,x.replaceAll('_',' ')])],current);
+    const send=button('Apply',()=>{
+      const allowed=byId.get(id)?.attributes?.[attr];
+      if(select.value && Array.isArray(allowed)&&allowed.includes(select.value))command(d,service,{[field]:select.value});
+      else notify('Options changed. Check this device again.');
+    },'outlined');
+    select.onchange=()=>{send.disabled=blocked||!select.value||select.value===current};
+    select.onchange();line.append(select,send);box.append(line);
+  }
+  if(d.source==='ha' && !blocked){
+    if(kind==='vacuum'){
+      const controls=node('div','','transport');
+      if(flags&4 && d.state==='cleaning')controls.append(action('Pause','pause'));
+      if(flags&8 && ['cleaning','returning','paused'].includes(d.state))controls.append(action('Stop','stop'));
+      if(flags&16 && !['docked','returning'].includes(d.state))controls.append(action('Dock','return_to_base'));
+      if(flags&512)controls.append(action('Locate','locate'));
+      if(flags&8192 && ['paused','docked','idle'].includes(d.state)){
+        const start=action(d.state==='paused'?'Resume':'Start','start');
+        start.onclick=()=>{if(confirm('Start '+friendly(d)+'? Make sure the floor is clear.'))command(d,'start')};
+        controls.append(start);
+      }
+      if(controls.childElementCount)box.append(controls);
+      if(flags&32)choices('Fan speed',a.fan_speed_list,a.fan_speed,'set_fan_speed','fan_speed','fan_speed_list');
+    }
+    if(kind==='cover' && ['blind','curtain','shade','shutter','awning'].includes(a.device_class)){
+      const controls=node('div','','transport');
+      if(flags&1)controls.append(action('Open','open_cover'));
+      if(flags&8)controls.append(action('Stop','stop_cover'));
+      if(flags&2)controls.append(action('Close','close_cover'));
+      if(controls.childElementCount)box.append(controls);
+      if(flags&4)slider('Open',a.current_position,0,100,1,'%','set_cover_position',position=>({position}));
+    }
+    if(kind==='media_player'){
+      if(d.state==='off' && (flags&128))state.append(action('Turn on','turn_on'));
+      if(d.state!=='off' && (flags&256))state.append(action('Turn off','turn_off'));
+      if(d.state!=='off' && (flags&2048))choices('Input',a.source_list,a.source,'select_source','source','source_list');
+      if(d.state!=='off' && (flags&65536))choices('Sound',a.sound_mode_list,a.sound_mode,'select_sound_mode','sound_mode','sound_mode_list');
+    }
+    if(kind==='fan'&&on){
+      if(flags&2 && typeof a.oscillating==='boolean')box.append(action(a.oscillating?'Stop oscillating':'Oscillate','oscillate',{oscillating:!a.oscillating}));
+      if(flags&8)choices('Preset',a.preset_modes,a.preset_mode,'set_preset_mode','preset_mode','preset_modes');
+    }
+    if(kind==='climate'){
+      choices('Mode',a.hvac_modes,d.state,'set_hvac_mode','hvac_mode','hvac_modes');
+      if(flags&8)choices('Fan',a.fan_modes,a.fan_mode,'set_fan_mode','fan_mode','fan_modes');
+      if(flags&16)choices('Preset',a.preset_modes,a.preset_mode,'set_preset_mode','preset_mode','preset_modes');
+    }
+    if(kind==='humidifier'&&on){
+      slider('Humidity',a.humidity,a.min_humidity,a.max_humidity,1,'%','set_humidity',humidity=>({humidity}));
+      if(flags&1)choices('Mode',a.available_modes,a.mode,'set_mode','mode','available_modes');
+    }
+  }
   if (['light','switch','fan','input_boolean','humidifier'].includes(kind) &&
       ['on','off'].includes(d.state)) {
     const toggle=action(on?'Turn off':'Turn on',on?'turn_off':'turn_on',{},'toggle');
@@ -195,7 +261,7 @@ function card(d, compact=false) {
   }
   if (kind==='light' && on) {
     if (Number.isFinite(a.brightness)) {
-      slider('Brightness',Math.max(1,Math.round(a.brightness*100/255)),1,100,1,'%',
+      slider('Brightness',Math.max(1,Math.round(a.brightness*100/255)),a.min_brightness||1,100,1,'%',
         'turn_on',brightness_pct=>({brightness_pct}));
     }
     const modes=Array.isArray(a.supported_color_modes)?a.supported_color_modes:[];
@@ -256,16 +322,18 @@ function card(d, compact=false) {
     const panel=node('div','','transport');
     if (a.media_title) box.append(node('small',String(a.media_title)));
     if (flags&MEDIA.previous) panel.append(action('Prev','media_previous_track'));
-    if (on && (flags&MEDIA.pause)) panel.append(action('Pause','media_pause'));
-    if (!on && (flags&MEDIA.play)) panel.append(action('Play','media_play'));
+    if (d.state==='playing' && (flags&MEDIA.pause)) panel.append(action('Pause','media_pause'));
+    if (d.state!=='playing' && (flags&MEDIA.play)) panel.append(action('Play','media_play'));
     if ((flags&4096) && !['idle','stopped'].includes(d.state))panel.append(action('Stop','media_stop'));
     if (actions.includes('channel_down'))panel.append(action('Ch −','channel_down'));
     if (actions.includes('channel_up'))panel.append(action('Ch +','channel_up'));
     if (flags&MEDIA.next) panel.append(action('Next','media_next_track'));
+    if (flags&1024 && !(flags&MEDIA.volume))panel.append(action('Vol −','volume_down'),action('Vol +','volume_up'));
     if (flags&MEDIA.mute && typeof a.is_volume_muted==='boolean') {
       panel.append(action(a.is_volume_muted?'Unmute':'Mute','volume_mute',{is_volume_muted:!a.is_volume_muted}));
     }
     if (panel.childElementCount) box.append(panel);
+    if (!compact && d.source==='ha' && flags&2)slider('Position',Math.floor(a.media_position),0,Math.floor(a.media_duration),1,' s','media_seek',seek_position=>({seek_position}));
     if ((flags&MEDIA.volume) && Number.isFinite(a.volume_level)) {
       slider('Volume',Math.round(100*a.volume_level),0,100,1,'%','volume_set',n=>({volume_level:n/100}));
     }

@@ -1,6 +1,7 @@
 // Only explicit choices initiate discovery or send a credential.
 const accountTypes={
   smartthings:['Samsung SmartThings','TVs, appliances, hubs and sensors','Access token','Give Forma permission to list devices and read their status. For controls, also grant execute permission. New personal tokens last 24 hours.','https://account.smartthings.com/tokens','tv','blue'],
+  homeconnect:['Home Connect','Bosch, Siemens & other appliances','OAuth access token','Read one appliance at a time with IdentifyAppliance and Monitor permissions. Status refreshes every five minutes.','https://api-docs.home-connect.com/authorization/','washer','sky'],
   sonos:['Sonos','Speaker groups and playback','OAuth access token','Use a Sonos Control API access token. For a speaker at home, try Wi-Fi first. A client ID or secret alone won’t work.','https://docs.sonos.com/docs/authorize','speaker','purple'],
   lifx:['LIFX','Light colour, brightness and power','Personal access token','Create a token in your LIFX cloud account. All accessible lights will be listed.','https://cloud.lifx.com/settings','light','orange'],
   govee:['Govee','Lights and compatible switches','API key','Request an API key under Settings in Govee Home. Choose a supported product from your account.','https://developer.govee.com/','light','sky'],
@@ -84,7 +85,7 @@ function reviewLocal(row){
     connectDialog('ha');$('url').value='http://'+address+':8123';return;
   }
   if(['esp','openhab'].includes(provider))return connectDialog(provider,row);
-  modal('Connect over Wi-Fi','<div id="chosen"></div><p>Only connect hardware you recognise. This local connection uses unencrypted HTTP.</p>'+watchChoice,'Connect',async()=>{
+  modal('Connect over Wi-Fi','<div id="chosen"></div><p>Only connect hardware you recognise. Local traffic is unencrypted.</p>'+watchChoice,'Connect',async()=>{
     await addDirect({provider,name,address,ref,tls:false,monitor:$('monitor').checked});
   });
   const selected=choiceRow(name,names[provider]+' · '+address,row.symbol,'blue',null);
@@ -123,7 +124,7 @@ function accountPicker(){
 }
 function vendorForm(provider){
   const [name,,keyLabel,instructions,url]=accountTypes[provider];
-  const select=['sonos','govee','switchbot'].includes(provider);
+  const select=['homeconnect','sonos','govee','switchbot'].includes(provider);
   const tvGuide=provider==='smartthings'?'<details class="tv-setup"><summary>Use a Samsung TV as a hub</summary><p>Sign in to the same Samsung account on your TV and phone. On a supported TV, open SmartThings in Connected Devices, then turn on SmartThings Hub in Settings. Pair your devices in the SmartThings app first. Forma shows linked devices when Samsung reports their parent.</p><a href="https://www.samsung.com/au/support/tv-audio-video/using-smartthings-on-your-samsung-tv/" rel="noopener noreferrer" target="_blank">Samsung setup guide ↗</a></details>':'';
   modal(name,'<p id="vendorHelp"></p>'+tvGuide+
     '<label>'+keyLabel+'<input type="password" autocomplete="off" id="access" spellcheck="false" required maxlength="8192"></label>'+
@@ -144,6 +145,10 @@ function vendorForm(provider){
       await addDirect({...data,choice:choice.value});
       field.value='';if(secret)secret.value='';
     });
+  if(provider==='homeconnect'){
+    $('monitor').disabled=true;
+    $('monitor').parentElement.nextElementSibling.textContent='Home Connect is read-only in Forma.';
+  }
   const link=node('a','Setup ↗');Object.assign(link,{target:'_blank',rel:'noopener noreferrer',href:url});
   $('vendorHelp').append(instructions+' ',link);
   if(select)for(const input of $('fields').querySelectorAll('input[type=password]'))input.oninput=()=>{
@@ -151,4 +156,44 @@ function vendorForm(provider){
     $('actions').querySelector('.primary').textContent='Find devices';
   };
   backTo(accountPicker);
+}
+
+// Guides show compatible routes only. They do not create devices or contacts.
+const deviceGuides=[
+  ['tv','TVs','Try Wi-Fi for volume and playback on network TVs. For Samsung controls or a TV hub, use SmartThings.',['wifi','smartthings','ha']],
+  ['speaker','Audio','Choose paired headphones, a Wi-Fi speaker or a group on your Sonos account.',['speakers','wifi','sonos','smartthings','ha']],
+  ['light','Lights','Search for supported lights on your network or use your existing lighting account.',['wifi','lifx','govee','switchbot','smartthings','ha','openhab']],
+  ['oven','Kitchen','Check ovens, cooktops, dishwashers, coffee machines, fridges and freezers. Availability depends on the model.',['smartthings','homeconnect','ha']],
+  ['washer','Laundry','See washer and dryer progress. Some running SmartThings cycles can be paused or stopped.',['smartthings','homeconnect','ha']],
+  ['climate','Climate','Find fans, thermostats, air conditioners, humidifiers and air quality readings.',['ha','smartthings','switchbot','bluetooth','openhab']],
+  ['plug','Power','Find supported plugs, relays, dimmers and energy meters. Check what each switch powers before enabling controls.',['wifi','smartthings','switchbot','govee','ha','openhab']],
+  ['sensor','Sensors','Check temperature, humidity, battery, movement and doors. Use a home hub for proprietary wireless sensors.',['bluetooth','wifi','smartthings','switchbot','ha','openhab']],
+  ['shade','Shades','Adjust compatible blinds, shades and curtains through Home Assistant. SmartThings can show their status.',['ha','smartthings']],
+  ['vacuum','Cleaning','Use Home Assistant to control a compatible vacuum or an appliance account to read its status.',['ha','smartthings','homeconnect']],
+  ['hub','Hubs','Connect existing devices through a supported Samsung TV or home hub. Pair accessories in the hub app first.',['smartthings','ha','openhab']]
+];
+function guideBar(){
+  const bar=node('div','','guides');
+  const heading=node('h2','Browse by device');
+  const list=node('div','','guide-grid');
+  for(const [symbol,name,description,choices] of deviceGuides){
+    const b=button(name,()=>{
+      modal(name,'<p id="routeHelp"></p>');
+      $('routeHelp').textContent=description;
+      for(const key of choices){
+        let tile;
+        if(['wifi','speakers','bluetooth'].includes(key)){
+          tile=connectionChoices().querySelector('[data-choice="'+key+'"]');
+        }else if(['ha','openhab'].includes(key)){
+          tile=choiceRow(names[key],key==='ha'?'Home hub':'Local network','hub','sky',()=>key==='ha'&&socket?connectionPanel():connectDialog(key));
+        }else{
+          const [brand,caption,,,,iconName,hue]=accountTypes[key];
+          tile=choiceRow(brand,caption,iconName,hue,()=>vendorForm(key));
+        }
+        $('fields').append(tile);
+      }
+    });
+    b.insertAdjacentHTML('afterbegin',icon(symbol));list.append(b);
+  }
+  bar.append(heading,list);return bar;
 }
