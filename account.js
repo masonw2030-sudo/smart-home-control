@@ -313,6 +313,7 @@ async function start() {
     history.replaceState(null,'','/');
     householdPicker();
   }
+  if(!guest&&!offline)window.startUpdateChecks?.();
 }
 
 start().catch(err => {

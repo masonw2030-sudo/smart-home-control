@@ -1,151 +1,87 @@
-name: Publish verified Forma packages
+name: Publish Forma 2.2.11 interface update
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/release.yml']
 
-# This release is limited to reviewed builds on one fast-forward of main.
-# Neither untrusted build code nor downloaded executables run with write access.
 permissions: {}
 jobs:
-  publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '17ca5dffee395c5f8fdc636baedd34a3e2035046'
+  verify:
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == 'ad4931c3425325462bab7ce567c12f8fd293972e'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
-    permissions:
-      actions: read
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      SOURCE: 5a25092faa1e03f2be754ce967776496c47f9a5d
-      CHECKS: 51928658753
-      PORTABLE: 51928658788
-      DESKTOP: 51928658734
-    steps:
-      - name: Verify the source commit and all three completed workflows
-        run: |
-          set -euo pipefail
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "$SOURCE" '
-            .parents[0].sha == $source and
-            [.files[].filename] == [".github/workflows/release.yml"]'
-          for id in "$CHECKS" "$PORTABLE" "$DESKTOP"; do
-            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg source "$SOURCE" '
-              .head_sha == $source and .head_branch == "forma-studio" and
-              .event == "push" and .conclusion == "success"'
-          done
-      - name: Check the archives without running their contents
-        run: |
-          set -euo pipefail
-          mkdir dist
-          gh run download "$PORTABLE" --name Forma-packages --dir dist
-          gh run download "$DESKTOP" --name Forma-macos-15 --dir dist
-          gh run download "$DESKTOP" --name Forma-windows-2025 --dir dist
-          cd dist
-          for edition in Mac Windows Core Full; do
-            file="Forma-$edition.zip"
-            test -s "$file"
-            grep -Eq "^[a-f0-9]{64}  Forma-$edition[.]zip$" "$file.sha256"
-            test "$(wc -l < "$file.sha256")" -eq 1
-            sha256sum --check --strict "$file.sha256"
-            unzip -tqq "$file"
-          done
-          python3 -I - <<'VERIFY'
-          import hashlib, json, re, zipfile
-          from pathlib import Path
-          metadata=json.loads(Path('Forma-UI.json').read_text())
-          assert set(metadata)=={'version','engine','files'}
-          assert metadata['version']=='2.2.1' and metadata['engine']=='2.2.0'
-          assert len(metadata['files'])==24
-          for edition in ['Core','Full']:
-              with zipfile.ZipFile('Forma-'+edition+'.zip') as archive:
-                  for name,entry in metadata['files'].items():
-                      assert re.fullmatch(r'[a-z]+[.](js|html|svg|css)',name)
-                      filename='Forma-'+edition+'/'+name
-                      assert 0<archive.getinfo(filename).file_size<=524288
-                      raw=archive.read(filename)
-                      assert entry==[len(raw),hashlib.sha256(raw).hexdigest()]
-          print("Verified all 24 UI files in Core and Full")
-          VERIFY
-          sha256sum Forma-*.zip
-          ls -lh
-      - name: Attach both desktop applications and both portable editions
-        run: |
-          set -euo pipefail
-          cd dist
-          cat > notes.md <<'NOTES'
-          **Already on Forma 2.2.0?** Open the main profile and choose **Updates → Check for updates → Install and reload**. This works in Mac, Windows, Core and Full. Only the changed interface files download. Your saved rooms and Full material library stay in place. Reconnect live devices after reload.
-
-          - The new house logo appears on opening and reload for at least three seconds while your home loads. Reduced motion keeps the logo still.
-          - When a connected device has no clear type, Forma asks what it is. Choose a supported layout or use **Change type** later. A hub with several unknown devices opens a single searchable list.
-          - Wi-Fi can remember supported addresses by choice. Computer names such as MacBook are skipped during setup. A switch controlling a lamp still has power controls only.
-          - Bluetooth LE supports name-based selection for sensors that omit service details. Compatible sensors can also send live readings. Choose a main reading to group related values. Audio output stays in **Speakers & headphones**.
-
-          **New install, an older version or a new desktop icon?** Extract the Mac (Apple silicon) or Windows (x64) download below. These independent builds have no Apple notarisation or Windows publisher certificate. Existing local accounts use the same data folder under `~/.forma`.
-
-          Core and Full require Python 3.11+ with scrypt. Full adds 38 offline surface materials. Install `requirements-tv.txt` and `requirements-local.txt` for the optional Samsung Wi-Fi remote, encrypted keys and browser resume in a portable edition.
-
-          Hardware support depends on model, browser and permissions. Automated tests use simulated smart devices and a real 2.2.0 installation with simulated download transport. No sample devices are added to your home.
-
-          [Setup, screenshots and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
-          NOTES
-          printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c --arg source "$SOURCE" '. + {source:$source}' Forma-UI.json)" >> notes.md
-          gh release create v2.2.1 --target "$GITHUB_SHA" --title "Forma 2.2.1 · New house logo and guided device setup" \
-            --notes-file notes.md Forma-{Mac,Windows,Core,Full}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/tags/v2.2.1" > release.json
-          jq -e '.draft == false and (.assets|length) == 8 and all(.assets[]; .state == "uploaded")' release.json
-          jq -e --arg source "$SOURCE" '(.body | contains("<!-- forma-ui-v1 ")) and (.body | contains($source))' release.json
-          jq -r '.assets[] | [.name,.size,.browser_download_url] | @tsv' release.json
-          for file in Forma-{Mac,Windows,Core,Full}.zip; do
-            expected="$(sha256sum "$file" | cut -d" " -f1)"
-            jq -e --arg filename "$file" --arg hash "sha256:$expected" '
-              any(.assets[]; .name == $filename and .digest == $hash)' release.json
-          done
-
-  verify-update:
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 17ca5dffee395c5f8fdc636baedd34a3e2035046
           persist-credentials: false
-      - name: Install the public interface through the previous release and reopen it
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright -r requirements-local.txt -r requirements-tv.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m unittest test_server test_bridges test_connections test_local
+      - run: for script in *.js; do node --check "$script"; done
+      - run: python tools/test_auto_update.py
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.2.1
+          path: build/previous
+          persist-credentials: false
+      - name: Verify existing 2.2.1 installations can download the delta
+        run: python tools/test_upgrade.py build/previous
+      - name: Generate the interface manifest
         run: |
-          python3 - <<'PY'
-          from contextlib import nullcontext
+          python - <<'PY'
+          import json, os, server, updates
           from pathlib import Path
-          import tempfile, time
-          import server, updates
-
-          assert updates.BASE=='2.2.0'
-          paths=server.STATIC|{'index.html','login.html'}
-          # No credentials. Use the original client's HTTPS requests and verify
-          # the downloaded bytes without executing any downloaded scripts.
-          for delay in (0, 12, 25, 45):
-              time.sleep(delay)
-              with tempfile.TemporaryDirectory() as tmp:
-                  folder=Path(tmp)
-                  client=updates.Manager(folder,server.ROOT,paths,online=True)
-                  state=client.run({'action':'auto'},nullcontext)
-                  if state.get('latest')!='2.2.1':
-                      print('Waiting for the latest public release.',state['error'],flush=True)
-                      continue
-                  assert not state['manual'] and 0<state['count']<len(paths)
-                  assert client.latest['source']=='5a25092faa1e03f2be754ce967776496c47f9a5d'
-                  result=client.run({'action':'install','version':'2.2.1'},nullcontext)
-                  if not result.get('installed'):
-                      print('Retrying delivery.',result['error'],flush=True)
-                      continue
-                  restored=updates.Manager(folder,server.ROOT,paths)
-                  assert restored.current==client.current=='2.2.1' and restored.files==client.files
-                  assert b'launch-mark' in restored.files['index.html'] and b'launch-mark' in restored.files['login.html']
-                  assert b'What is this device?' in restored.files['catalogue.js']
-                  print('Upgrade verified from the public release:',state['count'],'files,',state['size'],'bytes.')
-                  break
-          else:
-              raise RuntimeError('Could not confirm a complete public interface download.')
+          meta=updates.manifest(server.ROOT,server.STATIC|{'index.html','login.html'})
+          assert meta['version']=='2.2.11' and meta['engine']=='2.2.0'
+          meta['source']=os.environ['GITHUB_SHA']
+          Path('Forma-UI.json').write_text(json.dumps(meta,sort_keys=True))
           PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: verified-interface
+          path: Forma-UI.json
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: verified-interface
+      - name: Publish the verified interface delta
+        run: |
+          set -euo pipefail
+          jq -e --arg source "$GITHUB_SHA" '
+            .version == "2.2.11" and .engine == "2.2.0" and
+            .source == $source and (.files|length) == 24 and
+            all(.files|to_entries[]; (.key|test("^[a-z]+[.](js|css|html|svg)$")) and
+              (.value[0]>0 and .value[0]<=524288) and (.value[1]|test("^[a-f0-9]{64}$")))
+          ' Forma-UI.json
+          cat > notes.md <<'NOTES'
+          ## Forma 2.2.11
+
+          - Refined the Forma wordmark spacing on the launch screen, login and top-left header.
+          - Compatible updates now download and install automatically in the main profile, with verification before reloading.
+          - Automatic installation waits for pending saves, device commands and other dialogs. Disable it in Updates if preferred.
+          - Restore bundled interface also disables automatic updates so the restored version stays in place.
+
+          **Already using 2.2.0 or 2.2.1?** Open the main profile and choose **Updates → Check for updates → Install and reload** once. Future compatible releases install automatically by default. No new full download is necessary. Your home and material library remain on your device.
+
+          **New installations:** [Download Mac, Windows, Core or Full base packages and checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1), then install this interface update inside Forma. This is a delta-only release, not a new desktop executable.
+
+          Tiny source-only commits do not trigger app updates; only published stable releases do.
+          NOTES
+          printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c . Forma-UI.json)" >> notes.md
+          gh release create v2.2.11 --target "$GITHUB_SHA" --title "Forma 2.2.11 · Automatic updates" --latest --notes-file notes.md Forma-UI.json
+          gh api "repos/$GH_REPO/releases/tags/v2.2.11" | jq -e --arg source "$GITHUB_SHA" '
+            .draft == false and .prerelease == false and (.body|contains($source))'

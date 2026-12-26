@@ -1,12 +1,18 @@
-# Forma 2.2.1
+# Forma 2.2.11
 
-[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) · [All editions and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
+[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Windows.zip) · [Base packages and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1) · [Latest interface update](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
 Pick from **84 device types**, control a TV, check a wash cycle or play your own audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
 
 ![A TV, speakers, appliances and lighting in the Forma dashboard](docs/appliances.webp)
 
 *Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
+
+## What’s new in 2.2.11
+
+Refined Forma wordmark spacing on startup and in the header. Compatible interface updates now install automatically in the main profile, after pending saves and commands finish. Only verified changed interface files download.
+
+If you are using 2.2.0 or 2.2.1, install 2.2.11 once through **Profile → Updates → Install and reload** to enable automatic installation. The original 2.2.1 packages above remain valid base installers.
 
 ## What’s new in 2.2.1
 
@@ -24,10 +30,10 @@ When Forma can read a new device but can’t identify its type, choose what it i
 
 | Download | Launch |
 | --- | --- |
-| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
-| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
-| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
-| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
+| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
+| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
+| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
+| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.2.1/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
 
 The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
@@ -75,9 +81,9 @@ Deleting the app or extracted folder leaves the local data under `~/.forma`. Rei
 
 ## Update Forma
 
-Open **Updates** from sign-in or the profile menu. At startup Forma checks the latest stable release on GitHub in the background. Automatic checks reuse a result for ten minutes. Manual checks are rate limited to one per ten seconds. Switch off automatic checks from the main profile. GitHub sees ordinary network information including your IP address. No home data, API keys or account identity go into update requests.
+Open **Updates** from sign-in or the profile menu. At startup Forma checks the latest stable release on GitHub in the background. Automatic checks reuse a result for ten minutes. Manual checks are rate limited to one per ten seconds. Switch off automatic checks and installation from the main profile. GitHub sees ordinary network information including your IP address. No home data, API keys or account identity go into update requests.
 
-For a compatible interface update, sign in to the main profile and choose **Install and reload**. Forma checks each interface file against the release manifest, downloads only changed files from the specified repository commit and verifies size and SHA-256. It stores verified overrides in a separate local SQLite transaction and confirms the installed version before reloading. **Restore bundled interface** returns to the original files. A failed download leaves the current interface available. Close other tabs before installing. Live connections must be reopened.
+For a compatible interface update, sign in to the main profile. Forma automatically installs by default after startup or a periodic check, once pending saves and device commands finish. If you turn off automatic updates, choose **Install and reload** manually. Forma checks each interface file against the release manifest, downloads only changed files from the specified repository commit and verifies size and SHA-256. It stores verified overrides in a separate local SQLite transaction and confirms the installed version before reloading. **Restore bundled interface** returns to the original files and turns off automatic updates to prevent immediately reinstalling the patch. A failed download leaves the current interface available. Close other tabs before installing. Live connections must be reopened.
 
 The updater trusts this project's stable GitHub release and GitHub HTTPS. It does not run downloaded Python, replace signed executables or patch new native dependencies. A release that changes the engine or lacks compatible update metadata requires the matching package. Versions before 2.2 need a one-time download of a new edition. The portable Full material library stays untouched during interface updates.
 

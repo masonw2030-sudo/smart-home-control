@@ -20,7 +20,7 @@ def verify_upgrade(previous,browser):
     sys.path.insert(0,str(previous))
     import server
     import updates
-    assert server.ROOT==previous and updates.BASE=='2.2.0'
+    assert server.ROOT==previous and updates.BASE in ('2.2.0','2.2.1')
     current=runpy.run_path(str(ROOT/'updates.py'))
     paths=server.STATIC|{'index.html','login.html'}
     meta=current['manifest'](ROOT,paths)
@@ -95,7 +95,7 @@ def verify_upgrade(previous,browser):
         assert manager.current==latest and manager.files==files
         restarted=updates.Manager(Path(temp),previous,paths)
         assert restarted.current==latest and restarted.files==files
-        print(f'Upgrade 2.2.0 → {latest}: {len(changed)} of {len(paths)} files, '
+        print(f'Upgrade {updates.BASE} → {latest}: {len(changed)} of {len(paths)} files, '
               f'{sum(len(files[name]) for name in changed):,} bytes. Verified after restart.')
         app.db.close()
 

@@ -307,8 +307,8 @@ def exercise():
                 files=app.updates.base.copy()
                 files['style.css']+=b'\n:root{--test-patch:installed}'
                 if host=='api.github.com':
-                    metadata=dict(version='2.2.2',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
-                    return json.dumps(dict(tag_name='v2.2.2',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
+                    metadata=dict(version='2.2.12',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
+                    return json.dumps(dict(tag_name='v2.2.12',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
                 downloads.append(path)
                 return files[path.rsplit('/',1)[1]]
             app.updates.fetch=release
@@ -620,22 +620,19 @@ def exercise():
                 page.wait_for_selector(".providers button")
                 assert page.locator(".providers button").count()==4
                 assert not page.is_visible('#toast')
-                assert not downloads
-                click('#profile')
-                click('.accountActions button:has-text("Updates")')
-                page.wait_for_selector('#updateApply')
-                capture('updates')
-                with page.expect_navigation():
-                    click('#updateApply')
+                # The main profile now downloads and installs automatically.
+                page.wait_for_function("getComputedStyle(document.body).getPropertyValue('--test-patch') === 'installed'")
                 page.wait_for_selector('.providers button')
                 assert len(downloads)==1 and downloads[0].endswith('/style.css')
                 assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")=='installed'
                 click('#profile')
                 click('.accountActions button:has-text("Updates")')
+                capture('updates')
                 with page.expect_navigation():
                     click('#updateRestore')
                 page.wait_for_selector('.providers button')
                 assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")==''
+                assert not app.updates.auto
                 capture("connections")
                 page.set_viewport_size({"width":375,"height":850})
                 assert page.evaluate("document.body.scrollWidth<=innerWidth")
