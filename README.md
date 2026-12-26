@@ -2,7 +2,7 @@
 
 Draw a home in metres, stack its storeys, and see which rooms have lights on. Forma starts with an empty floor and no devices. It runs in your browser with no build step, package downloads, cloud account or external assets.
 
-![Forma sign-in screen with the layered floor illustration](docs/login.webp)
+![Forma sign-in screen with the architectural illustration](docs/login.webp)
 
 ## Start on your Mac, Raspberry Pi or PC
 
@@ -40,11 +40,26 @@ Visit [localhost:8050](http://localhost:8050) and sign out if needed. The Google
 
 The screenshot shows a test layout. Your first plan opens empty.
 
-1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles snap to 0.5 m and may share edges.
-2. Use **Move** to drag a room. The pencil edits its size, position, name and colour. Undo and redo cover the last 60 layout edits in this session. Use ⌘Z or Ctrl+Z to undo, add Shift to redo, or press Escape to cancel a drag.
-3. **Storeys → Add** creates the next level. Each storey has its own height. Use the same X and Y coordinates to align rooms across floors.
-4. Choose **All levels** and drag to orbit. Use the mouse wheel or + and − to zoom, Shift-drag to pan, and the grid button for a plan view. Fit restores the camera.
-5. Use the download icon beside **My home** to export or import layout JSON. Save a backup before clearing browser data or moving files. Local storage for file URLs varies by browser.
+1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles default to a 50 cm snap and may share edges. Manual dimensions accept 10 cm steps with a minimum room width and depth of 50 cm.
+2. Use **Move** to drag a room. The pencil edits its size, position, name, custom colour and finish. Choose plain flooring, boards or tiles. Undo and redo cover the last 60 layout edits in this session. Use ⌘Z or Ctrl+Z to undo, add Shift to redo, or press Escape to cancel a drag.
+3. **Storeys → Add** creates the next level. Each storey has its own height. Choose **Copy rooms** to reuse the current layout with new room IDs. Devices stay assigned to the original rooms.
+4. Choose **All levels** and drag to orbit. Use the mouse wheel or + and − to zoom, Shift-drag to pan, and **2D** for a top view. The grid button shows or hides the grid. Fit restores the camera.
+5. Use the download icon beside your home name to export or import layout JSON. Save a backup before clearing browser data or moving files. Local storage for file URLs varies by browser.
+
+## Personalise your workspace
+
+![Room finishes and custom colours in the planner](docs/plan.webp)
+
+Use the sliders icon in the header to open **Personalise**. Rename your home, pick one of six accent colours and customise how your plan appears. Changes are saved with the layout and included in JSON backups.
+
+| Setting | Choices |
+| --- | --- |
+| Drag snapping | 10 cm, 50 cm or 1 m |
+| Room labels | Name, area, dimensions or hidden |
+| Walls | Full, low or glass |
+| Space between levels | Actual height or 1, 2 or 4 metres of extra visual separation |
+
+The separation setting helps you inspect stacked rooms without changing ceiling measurements. Grid visibility and snapping are independent.
 
 ## Connect real devices
 
