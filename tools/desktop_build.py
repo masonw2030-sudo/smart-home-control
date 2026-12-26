@@ -1,6 +1,7 @@
 """Build the local double-click app with an isolated interpreter and embedded UI."""
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,13 @@ def build():
     zipped = output/(name+".zip")
     if mac:
         app = Path("dist/Forma.app")
+        plist=app/"Contents"/"Info.plist"
+        info=plistlib.loads(plist.read_bytes())
+        info["NSLocalNetworkUsageDescription"]="Forma looks for compatible speakers, lights and home devices when you choose Wi-Fi."
+        info["CFBundleShortVersionString"]="2.1.0"
+        info["CFBundleVersion"]="210"
+        plist.write_bytes(plistlib.dumps(info))
+        subprocess.run(["codesign","--force","--sign","-",str(app)],check=True)
         subprocess.run(["codesign","--verify","--deep","--strict",str(app)],check=True)
         subprocess.run(["ditto","-c","-k","--keepParent",str(app),str(zipped)],check=True)
         subprocess.run(["ditto","-x","-k",str(zipped),"build/launch-test"],check=True)

@@ -15,7 +15,12 @@ import server
 
 def check_build():
     # Run from the actual packaged executable without touching a real profile.
+    import mac_audio
+    import vendor
     import google.oauth2.id_token
+    assert isinstance(mac_audio.outputs(),list)
+    assert vendor.tls_context().get_ca_certs()
+
     import google.auth.transport.requests
     with tempfile.TemporaryDirectory() as directory, server.create_server(Path(directory), 0) as app:
         app.desktop = True

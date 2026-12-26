@@ -67,6 +67,11 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         page.fill('#password','test-profile-only')
         page.click('#signin .primary')
         page.wait_for_selector('.providers button')
+        assert page.locator('.providers button').count()==4
+        page.click('.guide-grid button:text-is("TVs")')
+        page.click('dialog button:has-text("Samsung SmartThings")')
+        assert page.locator('.tv-setup').count()==1 and page.is_checked('#monitor')
+        page.click('#close')
         page.click('[data-tab=plan]')
         page.wait_for_selector('#floors .entry')
         assert all(url.startswith(base+'/') for url in requests),requests

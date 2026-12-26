@@ -7,6 +7,9 @@ import http.client
 import json
 import re
 import secrets
+import ssl
+import sys
+from functools import lru_cache
 import threading
 import time
 import uuid
@@ -27,6 +30,16 @@ PICK = {"homeconnect", "sonos", "govee", "switchbot"}
 
 class VendorError(Exception):
     pass
+
+
+@lru_cache(maxsize=1)
+def tls_context():
+    context=ssl.create_default_context()
+    if getattr(sys,"frozen",False):
+        # PyInstaller may run on computers without the build machine's CA paths.
+        import certifi
+        context.load_verify_locations(cafile=certifi.where())
+    return context
 
 
 def identifier(value):
@@ -145,7 +158,7 @@ class Vendor:
             raise VendorError("This service took too long to respond.")
         if time.monotonic()<self.cooldown:
             raise VendorError("The service requested a pause. Wait before refreshing.")
-        conn=http.client.HTTPSConnection(self.host,443,timeout=min(5,left))
+        conn=http.client.HTTPSConnection(self.host,443,timeout=min(5,left),context=tls_context())
         try:
             conn.request(method or ("POST" if body is not None else "GET"),self.prefix+path,
                          json.dumps(body).encode() if body is not None else None,self.headers())

@@ -2,7 +2,7 @@
 
 [Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/latest/download/Forma-Windows.zip) · [All editions and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
-Connect a light, a sensor or a whole home hub. Check the readings, switch on the lights and organise devices by room. Forma runs on your computer and opens in your browser. Local accounts work offline. There is no Forma subscription, cloud account or separate server to run.
+Find lights on Wi-Fi, check a wash cycle, control a TV or play audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
 
 ![Forma's Devices screen showing a light, a relay, energy readings and Bluetooth sensors](docs/devices.webp)
 
@@ -20,8 +20,8 @@ Connect a light, a sensor or a whole home hub. Check the readings, switch on the
 The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
 1. Choose **Continue as guest** to start without an account. For saving, choose **Create account** with a username or email and a unique password of at least 12 characters. An email here is a local account name. Google sign-in is separate.
-2. In **Devices**, choose an integration. Start in **Monitor only** to check the readings. To send commands, reconnect and clear that checkbox after checking which equipment you are controlling.
-3. Star frequently used devices. Press **⌘K** or **Ctrl+K** to search connected devices. Use the list button for a denser view. Open **Details** to see a device identifier.
+2. In **Devices**, choose **Wi-Fi**, **Bluetooth**, **Speakers** or **Accounts**. You can also start with a category such as **Kitchen** or **Laundry**. Start in **Monitor only** to check the readings. To send commands, reconnect and clear that checkbox after checking which equipment you are controlling.
+3. Star frequently used devices. Press **⌘K** or **Ctrl+K** to search connected devices. Use the list button for a denser view. Use the sliders icon on a card to change its name, colour and icon. Open **Details** to see its identifier.
 4. Select the coloured connection indicator to review or disconnect sources. Click your profile initial to change the inactivity setting, change a local password, sign out or quit the desktop app.
 
 Both desktop builds use a private loopback address. Closing all app tabs lets the companion exit after about five minutes. **Quit Forma** ends all sessions in that running copy immediately. The browser must run on the same computer. Do not forward the port.
@@ -34,7 +34,7 @@ To go straight to a guest tab from the extracted Full or Core folder, use `pytho
 
 ## Take a look
 
-![Choose from eight connection options with monitoring enabled by default](docs/connections.webp)
+![Device picker with nearby connections, accounts and a guide by device type](docs/connections.webp)
 
 | Find a device | Check changes |
 | --- | --- |
@@ -57,11 +57,44 @@ The interface adapts to narrow browser windows. These are phone-size browser tes
 
 ## Connect a home
 
-Start with **Devices** or **Connect home**. Choose an integration. The initial connection reads states only. **Monitor only** is selected by default. Leave it selected to disable commands for this source. For direct LAN integrations the server also rejects commands in this mode. For Home Assistant the restriction applies in Forma's interface. Use the least-privileged Home Assistant account available.
+**Wi-Fi** listens for supported local services for about three seconds. It sends mDNS, SSDP and a single WiZ status query only when you request a search. Allow local network access if prompted and search again. Select a result to review its name and address. If nothing appears, try **Enter an address** to identify one device or **Manual setup** to choose its protocol. A product simply being on the same network does not guarantee a usable local API.
+
+**Bluetooth** opens your browser's permission picker for compatible sensors. **Speakers** lets you choose an audio output, play your own files or find a compatible network player. **Accounts** works with existing tokens for devices linked to a manufacturer.
+
+### Appliances and TV hubs
+
+![Appliance readings, a TV and its linked lamp in the automated test](docs/appliances.webp)
+
+1. On a [compatible Samsung TV](https://www.samsung.com/au/support/tv-audio-video/using-smartthings-on-your-samsung-tv/) sign in with the Samsung account on your phone. Open **SmartThings → Settings → SmartThings Hub → Use SmartThings Hub**. Complete setup and pair supported accessories in the SmartThings mobile app. Some TVs and protocols need additional hardware.
+2. In Forma choose **Devices → Accounts → Samsung SmartThings**. Use an [access token](https://account.smartthings.com/tokens) with permission to list and read your devices. Add execute permission only if you need controls. New [personal access tokens](https://developer.smartthings.com/docs/getting-started/authorization-and-permissions) normally expire after 24 hours.
+3. Open **Linked devices** on a TV or hub card to filter its accessories. Forma groups only relationships reported by SmartThings. Samsung may report a standalone hub or omit parent information. In that case, authorised devices remain in **All hubs**. Forma cannot enable the TV feature or add a radio to an unsupported TV.
+4. Check appliance mode, stage, finish time, doors, temperature and power where reported. Supported running washers, dryers and dishwashers offer confirmed pause and stop actions. Forma does not provide a dedicated oven ignition or cycle start button. Check equipment in person before using a remote control, switch or scene.
+
+### Optional manufacturer accounts
+
+![Connect a manufacturer account or home hub](docs/accounts.webp)
+
+| Provider | What to enter | Coverage |
+| --- | --- | --- |
+| [Samsung SmartThings](https://developer.smartthings.com/docs/service-integrations/query-and-list-devices) | Personal or OAuth access token | Authorised devices, components and reported hub associations. TV channels, volume, mute, media, switch power, compatible lighting and appliance status. Includes sensor readings for power, doors, air quality and more. |
+| [Home Connect](https://api-docs.home-connect.com/authorization/) | OAuth access token with IdentifyAppliance and Monitor permissions | Choose a paired Bosch, Siemens or other supported appliance. Read-only operation, door and other status fields exposed by the appliance. |
+| [Sonos](https://docs.sonos.com/docs/authorize) | OAuth access token with playback-control-all | Choose a group, check playback and adjust supported playback, volume and mute actions. For local control try Wi-Fi first. |
+| [LIFX](https://cloud.lifx.com/settings) | Personal access token | Connected lights, power, brightness and colour when supported |
+| [Govee](https://developer.govee.com/reference/get-you-devices) | API key from Govee Home | Compatible power, dimming, RGB and sensor capabilities |
+| [SwitchBot](https://github.com/OpenWonderLabs/SwitchBotAPI) | Token and secret from Developer Options | Selected plugs, lights and environmental readings with cloud service enabled |
+
+The account forms accept credentials you already obtained from the provider. OAuth providers can require developer registration and app approval. A client ID, login password or app secret on its own cannot replace a user access token. There is no automatic token renewal. Reconnect with a fresh token after expiry. Visible tabs normally refresh manufacturer accounts once a minute and Home Connect every five minutes. Provider limits still apply.
+
+### Local connections
+
+Start with **Devices** or **Connect**. The initial connection reads states only. **Monitor only** is selected by default. Leave it selected to disable commands for this source. For LAN and manufacturer connections the local companion also rejects commands in this mode. For Home Assistant the restriction applies in Forma's interface. Use the least-privileged Home Assistant account available.
 
 | Local integration | What Forma can read and control |
 | --- | --- |
-| [Home Assistant](https://developers.home-assistant.io/docs/api/websocket/) | All visible entities. Controls for compatible lights, switches, fans, input booleans, humidifiers, scenes, thermostat targets, media playback and volume. Other entities are read-only. |
+| [Home Assistant](https://developers.home-assistant.io/docs/api/websocket/) | All visible entities. Controls for compatible lights, switches, fans, input booleans, humidifiers, scenes, thermostat targets and modes, media inputs, playback, seeking, volume, supported blinds, vacuums and fan presets. Other entities are read-only. |
+| [WiZ](https://pypi.org/project/pywizlight/) | Local WiZ lights and plugs with local communication enabled, dimming and RGB when reported |
+| Network players | UPnP MediaRenderer or Sonos with advertised local services. Playback, track changes, volume and mute depend on the current source and player. |
+| [Shelly Gen 1](https://shelly-api-docs.shelly.cloud/gen1/) | Relays, metering and supported sensors |
 | [WLED](https://kno.wled.ge/interfaces/json-api/) | Global power and brightness, main segment colour when supported |
 | [Shelly Gen 2+](https://shelly-api-docs.shelly.cloud/gen2/) | Switches, light outputs, dimming, selected power, voltage, current, temperature, humidity and illuminance readings |
 | [ESPHome web API](https://esphome.io/web-api/) | Choose one switch, light, sensor or binary sensor per connection by exact component name. Supports basic light brightness. |
@@ -70,18 +103,24 @@ Start with **Devices** or **Connect home**. Choose an integration. The initial c
 
 These clients use local APIs and require no paid Forma subscription. Hardware, hubs and manufacturer services are separate. Some firmware, access policies or device classes are unsupported. Do not switch a relay until you know what equipment it operates.
 
+### Speakers and headphones
+
+Choose **Speakers → Open player → Choose audio** to play your own files directly in the browser. Files stay in the tab. Use the native controls to seek or change volume. System settings handle initial Bluetooth pairing. Output choices depend on the OS and browser. On Mac, selecting a different system output prompts before switching sound for all apps. Some browsers can change just the Forma player's output.
+
+Wi-Fi speakers can offer local UPnP controls even without an account. The transport buttons act on the existing playback source. Discovery of AirPlay or Cast indicates a possible output, not an independent remote. Choose a route through the browser or operating system. HomeKit accessories require their normal pairing process.
+
 ### Bluetooth LE
 
-Use **Devices → Bluetooth LE → Choose sensor** in a browser with Web Bluetooth. The browser asks which device you want to share. Forma requests only the Battery and Environmental Sensing services, reads supported values every 30 seconds while visible and never writes to the sensor. The Bluetooth identifier stays in the browser. A digest can be saved with favourites or room assignments. Browser permissions may persist until revoked in site settings.
+Use **Devices → Bluetooth → Choose sensor** in a browser with Web Bluetooth. The browser asks which device you want to share. Forma reads standard battery, temperature, humidity, pressure and illuminance values every 30 seconds while visible and never writes to the sensor. Device Information can supply manufacturer and model. The Bluetooth identifier stays in the browser. A digest can be saved with favourites or room assignments. Browser permissions may persist until revoked in site settings.
 
 If the option is unavailable, try Chrome on a supported computer. Many products use proprietary services. Those may be available via a supported hub.
 
 ### Direct LAN connections
 
-- Enter a **single private IPv4 address** such as the address shown for your device in your router. Only 10.x, 172.16–31.x and 192.168.x addresses ending in 1–254 are accepted. No DNS names, port overrides, redirects, automatic discovery or arbitrary device paths.
-- Direct devices use HTTP port 80 or HTTPS port 443. openHAB uses 8080 or 8443. HTTPS verifies the certificate against the IP. An optional openHAB API token is accepted only over verified HTTPS. Direct connections to other devices require an already accessible API. Keep authentication enabled and use an authenticated hub integration if necessary.
+- Enter a **single private IPv4 address** such as the address shown for your device in your router. Only 10.x, 172.16–31.x and 192.168.x addresses ending in 1–254 are accepted. Manual LAN entry accepts no hostnames, port overrides, redirects or arbitrary device paths. WiZ uses UDP 38899. Manual Sonos uses port 1400. Discovered network players can advertise supported local HTTP ports and relative service paths on the same address.
+- Other direct devices use HTTP port 80 or HTTPS port 443. openHAB uses 8080 or 8443. HTTPS verifies the certificate against the IP. An optional openHAB API token is accepted only over verified HTTPS. Direct connections to other devices require an already accessible API. Keep authentication enabled and use an authenticated hub integration if necessary.
 - **Remember address on this profile** stores the name, address, protocol and component selection locally, only after a successful connection. Saved shortcuts require review. They never contain tokens or control permissions. Use **Forget** to remove one.
-- Up to 16 direct connections per local session. Visible tabs refresh these every 15 seconds. Inactive direct links expire on the server after 30 minutes. The connections panel lists each source, transport and control mode. Disconnect when finished.
+- Up to 16 simultaneous local and manufacturer connections per session. Visible tabs refresh local network devices every 15 seconds. Inactive direct links expire on the server after 30 minutes. The connections panel lists each source, transport and control mode. Disconnect when finished.
 - HTTP traffic is unencrypted. Prefer HTTPS. Never forward a device or Forma port to the internet. Do not use an untrusted network.
 
 ### Home Assistant
@@ -129,7 +168,7 @@ Visit [localhost:8050](http://localhost:8050) and sign out if needed. The Google
 
 Select **Floor plan** to start your own layout.
 
-1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles default to a 50 cm snap and may share edges. Manual dimensions accept 10 cm steps with a minimum room width and depth of 50 cm.
+1. Drag across the grid in **Draw room** mode. Or use **Rooms → Add** to enter dimensions and coordinates. Rectangles default to a 50 cm snap and may share edges. The selected 10 cm, 50 cm or 1 m grid applies to drawing, movement and new measurements. After changing spacing, use **Align to grid** on a storey with off-grid rooms. This rounds shared edges together, checks for overlaps and supports Undo.
 2. Use **Move** to drag a room. The pencil edits its size, position, name, custom colour and finish. Choose plain flooring, boards or tiles. Undo and redo cover the last 60 layout edits in this session. Use ⌘Z or Ctrl+Z to undo, add Shift to redo, or press Escape to cancel a drag.
 3. **Storeys → Add** creates the next level. Each storey has its own height. Choose **Copy rooms** to reuse the current layout with new room IDs. Devices stay assigned to the original rooms.
 4. Choose **All levels** and drag to orbit. Use the mouse wheel or + and − to zoom, Shift-drag to pan, and **2D** for a top view. The grid button shows or hides the grid. Fit restores the camera.
@@ -158,7 +197,7 @@ The separation setting helps you inspect stacked rooms without changing ceiling 
 
 - Forma listens on 127.0.0.1 and validates the localhost host and POST origin. The account server is for one trusted computer. Anyone using this computer can register a local profile. It is not a shared internet service or a network firewall.
 - Stop the server before backing up `~/.forma/profiles.sqlite3`. Passwords are salted and hashed with scrypt. Layouts, prior versions and preferences are local and **not encrypted at rest**. Hostnames, device identifiers and IP addresses can be part of saved preferences. Protect your computer and backups.
-- Do not commit credentials to the repository. Google login, when configured, uses Google services. An openHAB API token lives in the local server's connection memory until the link is dropped or expires. No tokens are exported in layout backups.
+- Do not commit credentials to the repository. Google login, when configured, uses Google services. Provider tokens and openHAB credentials stay in the local companion's connection memory until the connection ends or expires. Manufacturer requests use fixed HTTPS hosts. Disconnect an account before leaving a shared computer. No tokens are exported in layout backups.
 - JSON saves a re-editable layout. PNG saves the current view. Both can reveal private room names and structure. Share them carefully.
 
 ## Full library
@@ -186,7 +225,7 @@ The scans remain CC0. See `materials/CREDITS.txt` in Full for the artists and so
 
 The loopback API accepts JSON from the same origin. POST `/api/register` or `/api/login` with name and password, or POST `/api/google` with a Google credential. Requests use an HTTP-only session cookie. GET `/api/home` returns name, data, session tag and version. POST the updated object to the same endpoint to save. A stale version returns 409. POST `/api/logout` with the session tag to end the session. Home Assistant credentials are handled independently by the browser. The local device endpoint accepts typed actions for supported integrations. It does not proxy arbitrary URLs. See `bridges.py` and `test_bridges.py` for the request schema.
 
-Run `python3 -m unittest test_server test_bridges` to check account isolation, session expiry by logout, stale writes, origin restrictions and the Google verification boundary with a mock verifier.
+Run `python3 -m unittest test_server test_bridges test_connections` to check account isolation, session expiry by logout, stale writes, origin restrictions and the Google verification boundary with a mock verifier. Protocol tests use local test doubles for network discovery, speaker control and vendor requests.
 
 ## Development
 
@@ -195,7 +234,7 @@ Run `python3 -m unittest test_server test_bridges` to check account isolation, s
 - `devices.js` uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/) for authentication, snapshots, state events and service calls.
 - The original Python utilities use the HA_URL and HA_TOKEN environment variables. Run `python3 check_connection.py` for a read-only check or `python3 smart_home.py list` to list lights and switches.
 
-The [browser and account checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/checks.yml) include a 2,002-entity Home Assistant fixture, LAN and Bluetooth test doubles, session expiry and an isolated temporary database. [Desktop checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/desktop.yml) extract each application, run its executable, create an isolated account and verify its UI files. The [package tests](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/package.yml) load each edition, open a material and verify image requests and archives. Physical devices and live Google authentication require testing with the relevant equipment and credentials.
+The [browser and account checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/checks.yml) include a 2,002-entity Home Assistant fixture, LAN, SmartThings, Home Connect and Bluetooth test doubles, local audio, grid alignment, session expiry and an isolated temporary database. [Desktop checks](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/desktop.yml) extract each application, run its executable, create an isolated account and verify its UI files. The [package tests](https://github.com/masonw2030-sudo/smart-home-control/actions/workflows/package.yml) load each edition, open a material and verify image requests and archives. Physical devices, live vendor services and Google authentication require testing with the relevant equipment and credentials.
 
 Run the browser smoke test in a virtual environment with Python 3.11 or later. It uses a temporary Chromium or WebKit profile and a loopback WebSocket fixture. No home credentials are required.
 
