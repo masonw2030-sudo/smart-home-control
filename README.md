@@ -129,6 +129,8 @@ node --test tests/dashboard.test.mjs
 
 Python tests use the standard library, mocked responses, and an isolated loopback redirect check. Dashboard protocol tests use a local WebSocket test double. Neither suite needs credentials or connects to a real Home Assistant instance. Browser rendering can be checked by serving the page as above; automated browser tests are not included.
 
+GitHub Actions runs both suites on pushes and pull requests. It does not contact a Home Assistant instance.
+
 ## Project notes
 
 - [Security](SECURITY.md)
