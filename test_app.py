@@ -83,7 +83,8 @@ def exercise():
         browser = getattr(p, engine).launch(
             executable_path=os.getenv("CHROMIUM") if engine == "chromium" else None
         )
-        page = browser.new_page(viewport={"width": 1340, "height": 820})
+        context = browser.new_context(viewport={"width": 1340, "height": 820})
+        page = context.new_page()
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("dialog", lambda dialog: dialog.accept())
         page.set_default_timeout(9000)
@@ -362,7 +363,7 @@ def exercise():
                 # A lock must never expose a recoverable plan to a different account.
                 page.evaluate("dirty=true; endSession()")
                 page.wait_for_selector("dialog[open]:has-text('Session ended')")
-                other=page.context.new_page()
+                other=context.new_page()
                 other.goto(f"http://localhost:{app.server_port}/")
                 other.wait_for_selector('#profile')
                 other.click('#profile')
