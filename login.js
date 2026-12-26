@@ -1,20 +1,32 @@
 const $=id=>document.getElementById(id);
 let signup=false;
+$('reveal').onclick=()=>{
+ const visible=$('password').type==='password';
+ $('password').type=visible?'text':'password';
+ $('reveal').textContent=visible?'Hide':'Show';
+ $('reveal').setAttribute('aria-pressed',String(visible));
+};
 $('switch').onclick=()=>{
  signup=!signup;
  document.querySelector('h1').textContent=document.querySelector('.primary').textContent=signup?'Create account':'Sign in';
  $('switch').textContent=signup?'Sign in':'Create account';
+ $('prompt').textContent=signup?'Already registered?':'New to Forma?';
+ $('intro').textContent=signup?'Choose a username and a password you can remember. There is no password reset.':'Open a profile saved on this computer.';
+ $('password').value='';
  $('password').autocomplete=signup?'new-password':'current-password';
  $('error').textContent='';
 };
 async function login(path,body){
  const submit=document.querySelector('.primary');
+ if(submit.disabled)return;
  submit.disabled=true;
+ $('switch').disabled=true;
+ $('error').textContent='';
  try{
    const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    if(!response.ok)throw Error((await response.json()).error);
    location.replace('/');
- }catch(err){$('error').textContent=err.message;submit.disabled=false}
+ }catch(err){$('error').textContent=err.message;submit.disabled=false;$('switch').disabled=false}
 }
 $('signin').onsubmit=e=>{
  e.preventDefault();

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 560" fill="none">
+ <defs>
+  <linearGradient id="edge"><stop stop-color="#2cd2ae"/><stop offset=".5" stop-color="#a8ffec"/><stop offset=".501" stop-color="#3dc6bc"/><stop offset="1" stop-color="#17688a"/></linearGradient>
+  <linearGradient id="top" x2=".88" y2=".9"><stop stop-color="#77ffdb" stop-opacity=".91"/><stop offset=".52" stop-color="#16aab4" stop-opacity=".35"/><stop offset="1" stop-color="#7cedff" stop-opacity=".73"/></linearGradient>
+  <radialGradient id="light"><stop stop-color="#5bfbd7" stop-opacity=".6"/><stop offset="1" stop-color="#0089da" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="64" height="32" patternUnits="userSpaceOnUse"><path d="M0 0 64 32M0 32 64 0" stroke="#b2fff6" stroke-width=".7" opacity=".5"/></pattern>
+  <g id="slab" stroke-linejoin="round">
+   <path d="M96 160 320 272 544 160v13L320 285 96 173Z" fill="url(#edge)" stroke="#74dacf"/>
+   <path d="M96 160 320 48 544 160 320 272Z" fill="#17364e" fill-opacity=".7"/>
+   <path d="M96 160 320 48 544 160 320 272Z" fill="url(#top)" stroke="#a2fff3" stroke-width="2"/>
+   <path d="M96 160 320 48 544 160 320 272Z" fill="url(#grid)"/>
+   <path d="M128 160 320 64 512 160 320 256Z" stroke="#e6fffb" opacity=".65"/>
+  </g>
+  <g id="spot"><ellipse rx="40" ry="21" fill="url(#light)"/><ellipse rx="15" ry="8" stroke="#a3fff3"/><ellipse rx="7" ry="3.6" fill="white"/></g>
+ </defs>
+ <ellipse cx="320" cy="333" rx="315" ry="225" fill="url(#light)" opacity=".65"/>
+ <path d="M0 336 592 40M48 40 640 336M0 256 592 552M48 552 640 256" stroke="#9bc9fa" opacity=".36" stroke-dasharray="4 6"/>
+ <use href="#slab" y="220" opacity=".66"/>
+ <use href="#slab" y="110" opacity=".87"/>
+ <g stroke="#9dffe3" stroke-dasharray="4 5" opacity=".8"><path d="M96 160v220m448-220v220M320 272v220M320 48v220"/></g>
+ <use href="#slab"/>
+ <path stroke="#e0fff7" stroke-width="2" d="M192 128l192 96M224 144l128-64M288 176l128-64M352 208l128-64"/>
+ <use href="#spot" x="224" y="144"/><use href="#spot" x="416" y="112"/><use href="#spot" x="352" y="208"/>
+ <path d="M60 157v6m-3-3h6M580 157v6m-3-3h6M320 514v10m-5-5h10M320 20v10m-5-5h10" stroke="#aeece3" stroke-width="2"/>
+</svg>

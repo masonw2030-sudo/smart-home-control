@@ -1,6 +1,7 @@
 // File mode is a standalone notebook. Server mode stores account data in SQLite.
 const offline=location.protocol==='file:';
 let profile, queue=Promise.resolve(), unsaved=0, failed=false;
+const retry=document.getElementById('retry');
 const indicator=document.getElementById('saveState');
 const account=document.getElementById('profile');
 function readLocal(key){
@@ -9,6 +10,9 @@ function readLocal(key){
 function saveLocal(key,value){
  if(offline){localStorage.setItem(key,value);return}
  profile.data[key]=value;
+ enqueueSave();
+}
+function enqueueSave(){
  unsaved++;
  indicator.textContent='Saving…';
  queue=queue.then(async()=>{
@@ -22,11 +26,20 @@ function saveLocal(key,value){
    unsaved--;
    if(!unsaved)indicator.textContent='Saved on device';
  }).catch(err=>{
+   retry.hidden=false;
    failed=true;
    indicator.className='failed';
    indicator.textContent='Unsaved · '+err.message;
  });
 }
+retry.onclick=()=>{
+ // Reuse the current revision. A newer save from another tab must win.
+ failed=false;
+ unsaved=0;
+ retry.hidden=true;
+ indicator.className='';
+ enqueueSave();
+};
 window.addEventListener('beforeunload',e=>{
  if(unsaved){e.preventDefault();e.returnValue=true}
 });
@@ -36,14 +49,17 @@ async function start(){
    if(!response.ok)throw Error('Start python3 server.py and open http://localhost:8050');
    profile=await response.json();
    account.hidden=false;
-   account.textContent=profile.name+' · Sign out';
+   account.textContent=profile.name.slice(0,1);
+   account.title=profile.name+' · Sign out';
    indicator.textContent='On this device';
    account.onclick=async()=>{
      await queue;
      if(unsaved&&!confirm('Unsaved changes will be lost. Sign out?'))return;
+     try{
      const result=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:profile.session})});
      if(result.ok||result.status===401){unsaved=0;location.replace('/')}
-     else indicator.textContent='Unable to sign out. Retry.';
+     else throw Error();
+     }catch{alert('Unable to sign out. Check that Forma is running and try again.')}
    };
    async function checkSession(){
      try{

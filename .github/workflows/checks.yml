@@ -19,4 +19,10 @@ jobs:
       - run: python -m pip install playwright 'websockets>=14' -r requirements-google.txt
       - run: python -m playwright install --with-deps chromium
       - run: python test_server.py
-      - run: python test_app.py
+      - run: mkdir previews && FORMA_SCREENSHOTS=1 python test_app.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forma-previews
+          path: previews/
+          retention-days: 5

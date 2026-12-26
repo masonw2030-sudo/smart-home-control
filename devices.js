@@ -6,7 +6,10 @@ const friendly=d=>d.attributes?.friendly_name||d.entity_id;
 const assigned=d=>prefs[d.entity_id]?.room||'';
 const favourite=d=>!!prefs[d.entity_id]?.star;
 function record(text){
- $('events').prepend(node('div',new Date().toLocaleTimeString()+'   ·   '+text,'row'));
+ $('quiet')?.remove();
+ const line=node('div','','row');
+ line.append(node('time',new Date().toLocaleTimeString()),node('span',text));
+ $('events').prepend(line);
  if($('events').childElementCount>150)$('events').lastChild.remove();
 }
 function connectionStatus(text){
@@ -141,7 +144,14 @@ async function command(d,service,extra={}){
  }catch(err){if(ws===socket)notify(err.message)}
  finally{if(ws===socket){busy.delete(id);renderDevices()}}
 }
-function card(d){
+function quickControls(){
+ const panel=$('selection').querySelector('.quick');
+ if(!panel||!ready||!selected){panel?.replaceChildren();return}
+ const devices=entities.filter(d=>assigned(d)===selected);
+ panel.replaceChildren(...devices.slice(0,4).map(d=>card(d,true)));
+ if(devices.length>4)panel.append(node('p','View devices for all '+devices.length+' entities.'));
+}
+function card(d,compact=false){
  const id=d.entity_id,kind=domain(d),on=d.state==='on',a=d.attributes||{};
  const box=node('article','',on?'on':'');
  const row=node('div','','row');
@@ -172,6 +182,7 @@ function card(d){
  }
  if(kind==='light'&&on&&Number.isFinite(a.brightness))slider('Brightness',Math.round(a.brightness/2.55),'turn_on','brightness_pct');
  if(kind==='fan'&&on&&Number.isFinite(a.percentage)&&(a.supported_features&1))slider('Speed',a.percentage,'set_percentage','percentage');
+ if(compact)return box;
  const select=node('select','');
  select.setAttribute('aria-label','Room for '+friendly(d));
  options(select,[['','Unassigned'],...roomOptions()],assigned(d));
@@ -180,12 +191,12 @@ function card(d){
  return box;
 }
 const roomOptions=()=>home.floors.flatMap(f=>f.rooms.map(r=>[r.id,f.name+' / '+r.name]));
-let onlyStars=false,scheduled;
+let onlyStars=false,scheduled,shown=60;
 function scheduleCards(){
  if(scheduled)return;
  scheduled=setTimeout(()=>{
    scheduled=null;
-   if($('cards').contains(document.activeElement)&&document.activeElement.matches('input,select'))scheduleCards();
+   if(document.activeElement.matches('article input:active,article select:focus'))scheduleCards();
    else renderDevices();
  },250);
 }
@@ -194,6 +205,10 @@ function filterRoom(id){
  $('filter').value=id;renderDevices();
 }
 function renderDevices(){
+ quickControls();
+ $('count').textContent=ready?entities.length+' entities from Home Assistant':'';
+ document.querySelector('.filters').hidden=!ready;
+ $('refresh').hidden=!ready;
  options($('filter'),[['','All rooms'],['none','Unassigned'],...roomOptions()],$('filter').value);
  options($('type'),[['','All types'],...Array.from(new Set(entities.map(domain))).sort().map(k=>[k,k])],$('type').value);
  $('stars').classList.toggle('active',onlyStars);
@@ -207,20 +222,17 @@ function renderDevices(){
  cards.replaceChildren();
  if(!ready||!items.length){
    const empty=node('div','','empty');
+   empty.innerHTML=icon('grid');
    empty.append(node('h1',ready?'No matching entities':socket?'Connecting…':'Connect your home'));
    if(!socket)empty.append(node('p','Link Home Assistant to see your devices and assign them to rooms.'),button('Connect Home Assistant',()=>$('connect').click(),'primary'));
    else if(ready)empty.append(button('Clear filters',()=>filterRoom(''),'outlined'));
    cards.append(empty);return;
  }
- let count=0;
- function more(){
-   cards.append(...items.slice(count,count+60).map(card));
-   count+=60;
-   if(items.length>count)cards.append(button('Show more',e=>{e.currentTarget.remove();more()},'outlined'));
- }
- more();
+ cards.append(...items.slice(0,shown).map(d=>card(d)));
+ if(items.length>shown)cards.append(button('Show more',()=>{shown+=60;renderDevices()},'outlined'));
 }
 $('stars').onclick=()=>{onlyStars=!onlyStars;renderDevices()};
 for(const id of ['search','filter','type'])$(id).oninput=renderDevices;
+$('quiet').insertAdjacentHTML('afterbegin',icon('pulse'));
 new ResizeObserver(draw).observe(canvas);
 connectionStatus('Connect home');render();tab('plan');fit();

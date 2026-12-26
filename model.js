@@ -50,9 +50,12 @@ function draw(){
  const bounds=[[0,0],[w,0],[0,h],[w,h]].map(a=>unproject(...a));
  const extent=i=>[Math.floor(Math.min(...bounds.map(a=>a[i]))/step),Math.ceil(Math.max(...bounds.map(a=>a[i]))/step)];
  const [x0,x1]=extent(0),[y0,y1]=extent(1);
- const grid=i=>i===0?'#639ab7aa':i%4?'#709bd028':'#82bfff52';
+ const grid=i=>i===0?'#639ab7aa':i%4?'#709bd01f':'#82bfff40';
  for(let i=x0;i<=x1;i++)path([project(i*step,y0*step),project(i*step,y1*step)],grid(i));
  for(let i=y0;i<=y1;i++)path([project(x0*step,i*step),project(x1*step,i*step)],grid(i));
+ const vignette=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.21,w/2,h/2,Math.hypot(w,h)*.53);
+ vignette.addColorStop(0,'#0a122000');vignette.addColorStop(1,'#0a1220ea');
+ ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);
  if(!floor().rooms.length&&!stack&&!preview){
    const origin=project(0,0);
    for(const [x,y,text,col] of [[3,0,'X','#ff9b91'],[0,3,'Y','#70efd0'],[0,0,'Z','#84baff']]){
@@ -81,15 +84,23 @@ function draw(){
      };
      const front=[c>0?2:0,s>0?1:3];
      for(const i of front)wall(i,z-.16,z,'#192f46');
+     ctx.save();
+     ctx.shadowColor=lit?'#ffcb6a99':'#071122cf';
+     ctx.shadowBlur=lit?34:19;
+     ctx.shadowOffsetY=9;
      path(base,edge,'#19283c');
+     ctx.restore();
      path(base,edge,col+(focus?'88':'50'),2);
      if(lit)path(base,'#ffda85','#ffdb7966',2);
      for(const i of front){
-       wall((i+2)%4,z,z+f.height,col+'60');
+       const back=(i+2)%4;
+       wall(back,z,z+f.height,col+(i%2?'4c':'7c'));
+       wall(back,z+f.height-.07,z+f.height,col+'ef');
        wall(i,z,z+(stack?f.height:.28),col+'29');
      }
      const centre=project(x+r.w/2,y+r.d/2,z+.18);
-     const title=r===preview?r.w+' × '+r.d+' m':(lit?'● ':'')+r.name;
+     const short=r.name?.length>22?r.name.slice(0,20)+'…':r.name;
+     const title=r===preview?r.w+' × '+r.d+' m':(lit?'● ':'')+short;
      labels.push(()=>label(...centre,title,lit?'#ffda85':edge,'#111b2df2'));
      hits.push({r,centre});
    }

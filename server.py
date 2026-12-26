@@ -16,7 +16,7 @@ from threading import Lock
 ROOT = Path(__file__).resolve().parent
 DATA = Path.home() / ".forma"
 CLIENT = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-STATIC = {"style.css", "app.js", "model.js", "devices.js", "account.js", "login.js"}
+STATIC = {"mark.svg", "layers.svg", "style.css", "app.js", "model.js", "devices.js", "account.js", "login.js"}
 
 
 def password_hash(password, salt):

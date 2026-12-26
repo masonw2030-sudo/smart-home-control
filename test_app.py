@@ -41,6 +41,12 @@ def exercise():
         page.goto(Path("index.html").resolve().as_uri())
         page.wait_for_selector("#floors .entry")
         click = page.click
+
+        def capture(name):
+            if os.getenv("FORMA_SCREENSHOTS"):
+                page.screenshot(path=f"previews/{name}.png", full_page=True)
+
+        capture("empty")
         assert page.locator("#rooms .entry").count() == 0
         click("#top")
         page.mouse.move(670, 330)
@@ -68,32 +74,50 @@ def exercise():
         page.wait_for_selector("#floors .entry")
         assert page.locator("#floors .entry").count() == 2
         click("#stack")
+        capture("levels")
+        page.mouse.move(650, 340)
+        page.mouse.down()
+        page.mouse.move(840, 430, steps=5)
+        page.mouse.up()
+        click("#single")
+        click("#floors .entry:last-child button:first-child")
+        click("#rooms .entry:first-child button:first-child")
+        capture("plan")
         click("#connect")
         page.fill("#url", "http://127.0.0.1:"+str(server.socket.getsockname()[1]))
         page.fill("#token", "test-only")
         click("#actions .primary")
-        page.wait_for_selector("article")
+        page.wait_for_selector("#cards article")
         assert len(commands) == 0
-        page.locator("article select").first.select_option(index=1)
+        page.locator("#cards article select").first.select_option(index=1)
         click("text=Turn on")
         page.wait_for_selector("text=Turn off")
         assert commands[0]["service_data"] == {"entity_id": "light.test"}
-        page.locator('input[type=range]').press("ArrowRight")
+        page.locator('#cards input[type=range]').press("ArrowRight")
         page.wait_for_function("!document.querySelector('input[type=range]').disabled")
         assert commands[-1]["service_data"]["brightness_pct"] == 51
         assert "test-only" not in page.evaluate("JSON.stringify(localStorage)")
+        click('[data-tab="plan"]')
+        page.wait_for_selector("#selection article")
+        assert page.locator("#selection article strong").inner_text() == "light.test"
+        click('[data-tab="activity"]')
+        assert "accepted" in page.inner_text("#events")
         click("#connect")
         click("#actions .primary")
         assert page.locator("article").count() == 0
         page.set_viewport_size({"width": 375, "height": 800})
         click('[data-tab="plan"]')
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
+        capture("mobile")
         assert not errors, errors
         with tempfile.TemporaryDirectory() as temp:
             app = create_server(Path(temp), 0)
             threading.Thread(target=app.serve_forever, daemon=True).start()
             try:
                 page.goto(f"http://localhost:{app.server_port}/")
+                capture("mobile-login")
+                page.set_viewport_size({"width": 1340, "height": 820})
+                capture("login")
                 click("#switch")
                 page.fill("#username", "tester")
                 page.fill("#password", "for-testing-only")

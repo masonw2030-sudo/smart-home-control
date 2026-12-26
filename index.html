@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="mark.svg">
 <title>Forma · Home control</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -14,12 +15,13 @@
     <button data-tab="devices" data-icon="grid">Devices</button>
     <button data-tab="activity" data-icon="pulse">Activity</button>
   </nav>
-  <button id="connect"><i></i><span>Connect home</span></button>
+  <div class="row actions"><button id="connect"><i></i><span>Connect home</span></button><button id="profile" hidden aria-label="Sign out"></button></div>
 </header>
 <main id="plan">
   <aside>
     <div class="row"><h1>My home</h1><button id="backup" data-icon="save" title="Import or export plan" aria-label="Import or export plan"></button></div>
-    <button id="profile" hidden></button><span id="saveState" role="status"></span>
+    <div id="storage"><span id="saveState" role="status"></span><button hidden id="retry">Retry save</button></div>
+    <div id="summary"></div>
     <div class="row"><h2>Storeys</h2><button id="addFloor" data-icon="plus">Add</button></div>
     <div id="floors"></div>
     <div class="row"><h2>Rooms</h2><button id="addRoom" data-icon="plus">Add</button></div>
@@ -43,15 +45,17 @@
       <button data-mode="orbit" data-icon="orbit">Orbit</button>
       <button data-mode="pan" data-icon="pan">Pan</button>
     </div>
+    <span id="levelLabel"></span>
     <small id="scale">0.5 m grid</small>
   </section>
 </main>
 <section id="devices" hidden class="page">
   <div class="row"><h1>Devices</h1><button id="refresh" data-icon="redo">Refresh</button></div>
+  <p id="count"></p>
   <div class="filters"><input type="search" id="search" placeholder="Search names or entity IDs" aria-label="Search devices"><select id="filter" aria-label="Room"></select><select id="type" aria-label="Device type"></select><button id="stars" data-icon="star">Favourites</button></div>
   <div id="cards"></div>
 </section>
-<section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div id="events"></div></section>
+<section id="activity" hidden class="page"><h1>Activity</h1><p>Connection and device changes during this session</p><div id="events"><div class="empty" id="quiet"><h2>No activity yet</h2><p>Connections and device changes will appear here.</p></div></div></section>
 <dialog><form id="form"><div class="row"><h1 id="title"></h1><button type="button" id="close" aria-label="Close">✕</button></div>
 <div id="fields"></div><p id="error" role="alert"></p><div class="row" id="actions"></div></form></dialog>
 <div id="toast" role="status" hidden></div>

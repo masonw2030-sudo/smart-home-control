@@ -61,10 +61,10 @@ let home={floors:[{id:uid(),name:'Ground floor',height:2.8,rooms:[]}]};
 function validate(obj){
  const ids=new Set();
  function identity(o){
-   if(!/^[0-9]+-[0-9]+$/.test(o.id)||typeof o.name!=='string'||!o.name.trim()||o.name.length>42||ids.has(o.id))throw Error('Invalid name or ID.');
+   if(typeof o.id!=='string'||!/^[0-9]+-[0-9]+$/.test(o.id)||typeof o.name!=='string'||!o.name.trim()||o.name.length>42||ids.has(o.id))throw Error('Invalid name or ID.');
    ids.add(o.id);
  }
- if(!Array.isArray(obj.floors)||!obj.floors.length)throw Error('A plan needs a storey.');
+ if(!Array.isArray(obj.floors)||!obj.floors.length||obj.floors.length>100)throw Error('A plan needs a storey.');
  for(const f of obj.floors){
    identity(f);
    if(!Number.isFinite(f.height)||f.height<1||f.height>12||!Array.isArray(f.rooms))throw Error('Check storey height.');
@@ -106,6 +106,7 @@ $('undo').onclick=()=>step(historyBack,historyNext);
 $('redo').onclick=()=>step(historyNext,historyBack);
 function tab(name){
  for(const b of document.querySelectorAll('[data-tab]')){
+   b.setAttribute('aria-pressed',String(b.dataset.tab===name));
    $(b.dataset.tab).hidden=b.dataset.tab!==name;
    b.classList.toggle('active',b.dataset.tab===name);
  }
@@ -136,6 +137,15 @@ function entry(label,active,click,change,color){
  return row;
 }
 function render(){
+ $('levelLabel').textContent=stack?'All levels':floor().name;
+ $('summary').replaceChildren();
+ const rooms=allRooms();
+ const area=rooms.reduce((sum,r)=>sum+r.w*r.d,0);
+ for(const [value,title] of [[home.floors.length,'Storeys'],[rooms.length,'Rooms'],[area+' m²','Total area']]){
+   const part=node('div',title);
+   part.prepend(node('b',value));
+   $('summary').append(part);
+ }
  $('undo').disabled=!historyBack.length;
  $('redo').disabled=!historyNext.length;
  $('floors').replaceChildren(...home.floors.map((f,i)=>entry(f.name,i===level,()=>{
@@ -144,13 +154,21 @@ function render(){
  $('rooms').replaceChildren(...floor().rooms.map(r=>entry(r.name,selected===r.id,()=>{
    selected=r.id;setMode('select');fit();
  },()=>roomForm(r),r.color)));
- if(!floor().rooms.length)$('rooms').innerHTML='<div class="empty">'+icon('cube')+'<p>Draw your first room on the grid or use Add to enter dimensions.</p></div>';
+ if(!floor().rooms.length){
+   const empty=node('div','','empty');
+   empty.innerHTML=icon('cube');
+   empty.append(node('p','Drag on the grid or enter your room measurements.'),button('Add first room',()=>roomForm(),'primary'));
+   $('rooms').append(empty);
+ }else floor().rooms.forEach((item,i)=>{
+   $('rooms').children[i].children[0].append(node('small',item.w*item.d+' m²'));
+ });
  const r=floor().rooms.find(x=>x.id===selected);
  $('selection').replaceChildren();
  if(r){
    $('selection').append(node('p',r.w+' × '+r.d+' m  ·  '+r.w*r.d+' m²'),
      button('View devices',()=>{tab('devices');filterRoom(r.id)},'outlined'),
-     button('Edit room',()=>roomForm(r)));
+     button('Edit room',()=>roomForm(r)), node('div','','quick'));
+   quickControls();
  }
  for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===mode);
  $('single').classList.toggle('active',!stack);
@@ -164,6 +182,13 @@ function removeAction(label,fn){
    if(confirm(label)){edit(fn);dialog.close();fit()}
  },'danger'));
 }
+document.addEventListener('keydown',e=>{
+ if(dialog.open||$('plan').hidden||e.target.matches('input,select,textarea'))return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+   e.preventDefault();$(e.shiftKey?'redo':'undo').click();
+ }
+ if(e.key==='Escape'){drag=preview=null;selected='';render()}
+});
 const nameField='<label>Name<input id="name" maxlength="42" required></label>';
 function floorForm(i){
  const f=home.floors[i];
