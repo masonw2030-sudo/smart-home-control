@@ -14,6 +14,18 @@ import io
 import wave
 
 
+def wait_for_command(page):
+    page.evaluate("""() => new Promise((done,fail)=>{
+        let attempts=0;
+        function check(){
+          if(!busy.size)done();
+          else if(attempts++>250)fail(Error('Command timed out'));
+          else setTimeout(check,20)
+        }
+        check()
+    })""")
+
+
 def silent_audio():
     data=io.BytesIO()
     with wave.open(data,'wb') as f:
@@ -251,12 +263,12 @@ def exercise():
         for query,label,service in [('cover.screen','Close','close_cover'),('vacuum.cleaner','Dock','return_to_base')]:
             page.fill('#search',query)
             click('#cards button:text-is("'+label+'")')
-            page.wait_for_function("!busy.size")
+            wait_for_command(page)
             assert commands[-1]["service"]==service
         page.fill('#search','media_player.tv')
         page.select_option('#cards .control-option select','HDMI 2')
         click('#cards .control-option button')
-        page.wait_for_function("!busy.size")
+        wait_for_command(page)
         assert commands[-1]["service_data"]=={"source":"HDMI 2","entity_id":"media_player.tv"}
         click('[data-tab="plan"]')
         page.wait_for_selector("#selection article")
@@ -326,7 +338,7 @@ def exercise():
                     assert page.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth")
                     capture('mobile-remote')
                     click('.dpad [data-key=ok]')
-                    page.wait_for_function("!busy.size")
+                    wait_for_command(page)
                     assert json.loads(tv.send.call_args.args[0])['params']['DataOfCmd']=='KEY_ENTER'
                     page.set_viewport_size({"width":1340,"height":820})
                     click('#close')
@@ -383,18 +395,18 @@ def exercise():
                     assert page.locator('#panelMain .remote-key').count()==0
                     capture('washer')
                     click('#panelMain button:text-is("Pause cycle")')
-                    page.wait_for_function('!busy.size')
+                    wait_for_command(page)
                     assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['pause']
                     click('#close')
                     click('article:has-text("Living room TV") .open-panel')
                     click('.digits button:text-is("7")')
                     click('.digits button:text-is("2")')
                     click('.enter-channel')
-                    page.wait_for_function('!busy.size')
+                    wait_for_command(page)
                     assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['72']
                     page.select_option('#panelMain select[aria-label=Input]','HDMI2')
                     click('#panelMain button:text-is("Apply")')
-                    page.wait_for_function('!busy.size')
+                    wait_for_command(page)
                     assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['HDMI2']
                     click('#close')
                     page.set_viewport_size({"width":375,"height":820})
@@ -405,7 +417,7 @@ def exercise():
                     assert 'Reading lamp' in page.inner_text('#cards')
                     page.select_option('#hubFilter','')
                     click('#cards button:text-is("Ch +")')
-                    page.wait_for_function("() => !busy.size")
+                    wait_for_command(page)
                     assert vendor.call_args_list[-2].args[1]['commands'][0]['command']=='channelUp'
                     click('#connect')
                     click('#links .danger')
