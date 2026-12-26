@@ -1,95 +1,78 @@
-name: Publish Forma 2.2.12 interface update
+name: Publish Forma 2.2.13
 on:
   push:
-    branches: [main]
+    branches: [forma-2.2.13]
     paths: ['.github/workflows/release.yml']
-
 permissions: {}
 jobs:
-  verify:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '4bffc5d76889965bf79ad077bac2acc9a618a558'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: python -m pip install playwright -r requirements-local.txt -r requirements-tv.txt
-      - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest test_server test_bridges test_connections test_local
-      - run: for script in *.js; do node --check "$script"; done
-      - run: python tools/test_auto_update.py
-      - run: python tools/test_nearby_ui.py
-      - uses: actions/checkout@v5
-        with:
-          ref: v2.2.11
-          path: build/previous
-          persist-credentials: false
-      - name: Verify existing 2.2.11 installations can download the delta
-        run: python tools/test_upgrade.py build/previous
-      - uses: actions/checkout@v5
-        with:
-          ref: v2.2.1
-          path: build/base
-          persist-credentials: false
-      - name: Verify the original desktop and portable base can download the delta
-        run: python tools/test_upgrade.py build/base
-      - name: Generate the interface manifest
-        run: |
-          python - <<'PY'
-          import json, os, server, updates
-          from pathlib import Path
-          meta=updates.manifest(server.ROOT,server.STATIC|{'index.html','login.html'})
-          assert meta['version']=='2.2.12' and meta['engine']=='2.2.0'
-          meta['source']=os.environ['GITHUB_SHA']
-          Path('Forma-UI.json').write_text(json.dumps(meta,sort_keys=True))
-          PY
-      - uses: actions/upload-artifact@v6
-        with:
-          name: verified-interface
-          path: Forma-UI.json
-          if-no-files-found: error
   publish:
-    needs: verify
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '1cc8fe7f1310822eb781ed9f14dd1758e1bc235c'
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      SOURCE: 1cc8fe7f1310822eb781ed9f14dd1758e1bc235c
     steps:
-      - uses: actions/download-artifact@v6
-        with:
-          name: verified-interface
-      - name: Publish the verified interface delta
+      - name: Check the tested source and published base
         run: |
           set -euo pipefail
-          jq -e --arg source "$GITHUB_SHA" '
-            .version == "2.2.12" and .engine == "2.2.0" and
-            .source == $source and (.files|length) == 24 and
-            all(.files|to_entries[]; (.key|test("^[a-z]+[.](js|css|html|svg)$")) and
-              (.value[0]>0 and .value[0]<=524288) and (.value[1]|test("^[a-f0-9]{64}$")))
-          ' Forma-UI.json
+          gh api "repos/$GH_REPO/actions/runs/52006032769" | jq -e --arg sha "$SOURCE" '.head_sha==$sha and .conclusion=="success" and .event=="push"'
+          gh api "repos/$GH_REPO/releases/latest" --jq .tag_name | grep -x 'v2.2.12'
+          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "$SOURCE" '
+            .parents[0].sha == $source and [.files[].filename] == [".github/workflows/release.yml"]'
+      - uses: actions/checkout@v5
+        with:
+          ref: 1cc8fe7f1310822eb781ed9f14dd1758e1bc235c
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.2.12
+          path: build/old
+          persist-credentials: false
+      - name: Verify the one-file upgrade on the unchanged 2.2.12 engine
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,sys,json
+          from contextlib import nullcontext
+          import tempfile
+          from pathlib import Path
+          root=Path.cwd()
+          old=root/'build'/'old'
+          sys.path.insert(0,str(old))
+          import server,updates
+          assert server.ROOT==old and updates.BASE=='2.2.12'
+          paths=server.STATIC|{'index.html','login.html'}
+          meta=updates.manifest(root,paths)
+          meta.update(version='2.2.13',source=os.environ['SOURCE'])
+          assert len(paths)==24 and meta['engine']=='2.2.0'
+          body=updates.MARKER+json.dumps(meta)+updates.END
+          with tempfile.TemporaryDirectory() as tmp:
+              m=updates.Manager(Path(tmp),old,paths,True)
+              def fetch(host,path,limit):
+                  if host=='api.github.com':return json.dumps(dict(tag_name='v2.2.13',body=body)).encode()
+                  assert path.endswith('/updates.js')
+                  return (root/'updates.js').read_bytes()
+              m.fetch=fetch
+              assert m.run(dict(action='auto'),nullcontext)['count']==1
+              assert m.run(dict(action='install',version='2.2.13'),nullcontext)['installed']
+              assert updates.Manager(Path(tmp),old,paths).current=='2.2.13'
+          Path('Forma-UI.json').write_text(json.dumps(meta,sort_keys=True))
+          PY
+      - name: Release 2.2.13 before 2.3
+        run: |
+          set -euo pipefail
           cat > notes.md <<'NOTES'
-          ## Forma 2.2.12
+          **Quick updater** · Only the update panel script changes from 2.2.12.
 
-          - Wi-Fi and Bluetooth now use a matching, name-only device list with no product icons or service names.
-          - Review a device, connect, and manually choose its type every time. Wi-Fi controls stay limited to the integration's actual capabilities.
-          - Search for new Bluetooth devices in the browser's permission picker. Previously permitted devices appear by name. Compatible Bluetooth readings remain read-only; selecting a physical type never creates unsupported controls.
-          - Already paired Bluetooth audio outputs on macOS appear in the same list. Computer names are excluded.
+          Forma retries failed checks after connectivity returns and checks again when you return to a stale tab. The update panel can direct you to the appropriate native patch when the app engine needs to change. Interface patches still verify changed files before reloading.
 
-          **Already using 2.2.11?** Forma automatically installs the verified changed interface files unless automatic updates are turned off. Open Profile → Updates to check now. Earlier copies can install directly through Updates once.
-
-          **New installations:** [Download Mac, Windows, Core or Full base packages and checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.2.1), then install the interface update inside Forma. No new full download is required.
-
-          Only published stable releases trigger the updater; tiny source-only commits do not.
+          Sign in to the main profile with automatic updates enabled, or open Updates and check manually. No need to download the original package again.
           NOTES
           printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c . Forma-UI.json)" >> notes.md
-          gh release create v2.2.12 --target "$GITHUB_SHA" --title "Forma 2.2.12 · Simplified Wi-Fi and Bluetooth" --latest --notes-file notes.md Forma-UI.json
-          gh api "repos/$GH_REPO/releases/tags/v2.2.12" | jq -e --arg source "$GITHUB_SHA" '
-            .draft == false and .prerelease == false and (.body|contains($source))'
+          gh release create v2.2.13 --target "$SOURCE" --title 'Forma 2.2.13 · Quick updater' --latest --notes-file notes.md Forma-UI.json
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg source "$SOURCE" '.tag_name=="v2.2.13" and (.body|contains($source))'
