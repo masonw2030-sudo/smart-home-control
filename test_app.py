@@ -665,6 +665,53 @@ def exercise():
                 assert page.evaluate("document.body.scrollWidth<=innerWidth")
                 capture("mobile-connections")
                 page.set_viewport_size({"width":1340,"height":820})
+                # Re-open on a real persisted profile. Simulate only the TV and
+                # provider network, with a separate hub and its linked lamp.
+                def remember_remote(remote):
+                    remote.socket=Mock()
+                    remote.socket.state.name='OPEN'
+                    remote.token='temporary-tv-key'
+                fixture=samsung_fixture()
+                fixture['items'].append(dict(deviceId='hub',label='TV bridge',type='HUB'))
+                fixture['items'][1]['parentDeviceId']='hub'
+                with patch.object(television,'certificate',return_value=('dummy','c'*64)), patch.object(television.Remote,'pair',remember_remote), patch.object(Vendor,'request',return_value=fixture):
+                    click('[data-choice="accounts"]')
+                    click('[data-provider=smartthings]')
+                    page.fill('#access','only-for-testing')
+                    page.uncheck('#monitor')
+                    click('#actions .primary')
+                    click('article:has-text("TV bridge") [aria-label$="for TV bridge"]')
+                    click('#panelMain button:text-is("Hide hub in Forma")')
+                    assert page.locator('article[data-entity="sensor.smartthings:hub:main"]').count()==0
+                    assert page.locator('article:has-text("Reading lamp")').count()==1
+                    click('article:has-text("Living room TV") .open-panel')
+                    click('#panelMain button:text-is("Pair remote over Wi-Fi")')
+                    page.fill('#tvIP','192.168.1.66')
+                    assert page.is_checked('#rememberTV')
+                    click('#actions .primary')
+                    page.wait_for_selector('#tvTarget')
+                    click('#actions .primary')
+                    page.wait_for_selector('.dpad')
+                    assert page.evaluate('panelSession.id')=='media_player.smartthings:tv:main'
+                    click('#close')
+                    page.wait_for_function('!dirty && !saving')
+                    page.reload()
+                    page.wait_for_selector('#cards .shortcuts')
+                    assert 'temporary-tv-key' not in page.evaluate('JSON.stringify(profile)')
+                    click('#cards .shortcuts button:has-text("Reconnect TV")')
+                    page.wait_for_selector('#useTVKey:checked')
+                    click('#actions .primary')
+                    page.wait_for_selector('.dpad')
+                    click('#close')
+                    click('#connect')
+                    click('dialog .shortcuts summary')
+                    click('dialog .shortcuts button:text-is("Show")')
+                    assert not page.evaluate("prefs['sensor.smartthings:hub:main'].hidden")
+                    click('dialog .shortcuts button:text-is("Forget")')
+                    page.wait_for_selector('dialog .shortcuts button:text-is("Forget")',state='detached')
+                    assert not page.evaluate("profile.keys.some(k=>k.provider==='samsung')")
+                    click('#links .danger')
+                    page.wait_for_selector('#cards article',state='detached')
                 with patch.object(Vendor,'request',return_value=samsung_fixture()):
                     click('[data-choice="accounts"]')
                     click('[data-provider=smartthings]')
