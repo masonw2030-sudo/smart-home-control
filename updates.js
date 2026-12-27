@@ -3,9 +3,9 @@
 window.finishLaunch = (() => {
   const cover=document.getElementById('loading');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Count the minimum from the painted logo, in parallel with loading the view.
+  // A short transition while the profile and scripts load in parallel.
   const minimum=cover.querySelector('img').decode().catch(()=>{}).then(()=>new Promise(resolve=>{
-    requestAnimationFrame(()=>setTimeout(resolve,3000));
+    requestAnimationFrame(()=>setTimeout(resolve,reduced?0:320));
   }));
   return async error=>{
     await minimum;
@@ -47,7 +47,7 @@ window.finishLaunch = (() => {
     area.hidden=true;
     if(!canManage||running||!status?.current)return;
     const needed=status.manual&&status.latest;
-    const optional=!profile.access&&/^2\.(?:[3-9]|[1-9]\d+)\./.test(status.current);
+    const optional=!profile.tvKeys&&/^2\.(?:[3-9]|[1-9]\d+)\./.test(status.current);
     if(!needed&&!optional)return;
     const platform=navigator.userAgentData?.platform||navigator.platform||'';
     const kind=!profile.desktop?'Portable':/Mac/i.test(platform)?'Mac':/Win/i.test(platform)?'Windows':'';
@@ -56,19 +56,19 @@ window.finishLaunch = (() => {
     heading.textContent=needed?'App update':'Optional app update';
     const info=document.createElement('p');
     info.textContent=needed?'This release also changes the local app. Check the available patches for your edition.':
-      'Your interface is updated. To enforce household permissions, update the local app once. Existing rooms and profiles stay on this computer.';
+      'Your interface is updated. Install the 2.4 app for encrypted TV keys, SmartThings navigation and sound readings. Your profiles stay on this computer.';
     area.append(heading,info);
     const open=document.createElement('a');
     open.target='_blank';open.rel='noopener noreferrer';
-    if(optional&&!needed&&kind==='Mac'){
+    if(optional&&!needed&&(kind==='Mac'||profile.access)){
       // A new interface may arrive before the matching Apple silicon build.
-      open.href=releases+'tag/v2.3.0';
-      open.textContent='Check Mac patch availability ↗';
+      open.href=releases+'tag/v2.4.0';
+      open.textContent='View Forma 2.4 downloads ↗';
       const help=document.createElement('p');
-      help.textContent='Use Forma-Mac-Patch.zip when available for the 2.2.1 app. Quit Forma and follow the instructions inside the archive.';
+      help.textContent='Quit Forma and back up ~/.forma. Choose a complete 2.4 app for a 2.3 installation. Patches require the 2.2.1 base.';
       area.append(help);
     }else if(optional&&!needed&&kind){
-      open.href=releases+'download/v2.3.0/Forma-'+kind+'-Patch.zip';
+      open.href=releases+'download/v2.4.0/Forma-'+kind+'-Patch.zip';
       open.textContent='Get '+kind+' patch ↗';
       const help=document.createElement('p');
       help.textContent='Quit Forma, extract the patch and follow its instructions. Requires Python 3.11 or later. The original stays available as a backup.';

@@ -38,9 +38,9 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         page.on('request',lambda request: requests.append(request.url))
         base='http://localhost:'+str(app.server_port)
         page.goto(base)
-        page.wait_for_selector('body.booting .launch-mark img')
+        page.wait_for_selector('#signin')
         page.wait_for_selector('#loading',state='detached')
-        assert page.evaluate('performance.now()')>=3000
+        assert not page.is_visible('body.booting')
         page.click('#guest')
         page.click('[data-tab=plan]')
         page.click('#addRoom')
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         assert not page.context.cookies()
         page.reload()
         page.wait_for_selector('#loading',state='detached')
-        assert page.evaluate('performance.now()')>=3000
+        assert not page.is_visible('body.booting')
         page.click('[data-tab=plan]')
         assert page.locator('#rooms .entry').count()==0
         page.click('#profile')
@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as private, server.create_server(Path(private
         page.wait_for_selector('text=Saved on device')
         page.reload()
         page.wait_for_selector('#loading',state='detached')
-        assert page.evaluate('performance.now()')>=3000
+        assert not page.is_visible('body.booting')
         page.click('[data-tab=plan]')
         page.wait_for_selector('#rooms .entry')
         if edition=='Forma-Full':

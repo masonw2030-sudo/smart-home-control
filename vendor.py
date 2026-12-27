@@ -28,6 +28,10 @@ HOSTS = {
 PICK = {"homeconnect", "sonos", "govee", "switchbot"}
 
 
+TV_KEYS={k.lower():k for k in ("UP","DOWN","LEFT","RIGHT","BACK","EXIT","HOME","MENU")}
+TV_KEYS["ok"]="SELECT"
+
+
 class VendorError(Exception):
     pass
 
@@ -270,9 +274,9 @@ class Vendor:
         labels={d["deviceId"]:clean(d.get("label") or d.get("name") or "SmartThings") for d in devices}
         by_hub={}
         for d in devices:
-            hub=d.get("parentDeviceId")
+            hub=d.get("parentDeviceId") or d.get("hubDeviceId")
             for typ in ("zigbee","zwave","lan","matter","edgeChild","hubConnected"):
-                hub=hub or (d.get(typ) or {}).get("hubId")
+                hub=hub or (d.get(typ) or {}).get("hubId") or (d.get(typ) or {}).get("hubDeviceId")
             if hub and hub in labels and hub!=d["deviceId"]:
                 by_hub[d["deviceId"]]=hub
         children_by_id={}
@@ -282,6 +286,9 @@ class Vendor:
             uid=identifier(d["deviceId"])
             name=labels[uid]
             states=flatten_status(d)
+            standalone_hub=d.get("type")=="HUB" or isinstance(d.get("hub"),dict)
+            if not states:
+                states["main"]={}
             type_name=" ".join(str(v) for v in [d.get("deviceModel",""),d.get("name",""),name]+
                        [cat.get("name","") for c in d.get("components",[]) for cat in c.get("categories",[])]).lower()
             all_caps=" ".join(k.lower() for attrs in states.values() for k in attrs)
@@ -297,9 +304,11 @@ class Vendor:
                 ("windowshade","shade"),("fan","fan")) if term in hint),"")
             if device_type in ("speaker","") and re.search(r"\btv\b",type_name):
                 device_type="tv"
+            if standalone_hub:
+                device_type="hub"
             operational=any(k in all_caps for k in ("lock","doorcontrol","valve","operatingstate","oven","cooktop",
                                 "washer","dryer","refrigerat","microwave","alarm","smokedetector","windowshade"))
-            restricted=operational or device_type in ("washer","dryer","dishwasher","oven","fridge","vacuum","lock","shade","smoke","garage","coffee")
+            restricted=standalone_hub or operational or device_type in ("washer","dryer","dishwasher","oven","fridge","vacuum","lock","shade","smoke","garage","coffee")
             hub=by_hub.get(uid)
             children=children_by_id.get(uid,[])
             online=(d.get("health") or {}).get("state")!="OFFLINE"
@@ -314,6 +323,8 @@ class Vendor:
                 if hub:
                     attrs["hub"]=labels[hub]
                     attrs["hub_id"]=hub
+                if children or standalone_hub:
+                    attrs["is_hub"]=True
                 if children:
                     attrs["children"]=children[:80]
                     attrs["parent_id"]=uid
@@ -337,7 +348,12 @@ class Vendor:
                     if "colorControl" in caps:
                         attrs["supported_color_modes"]=["hs"]
                         cmds["rgb"]=("colorControl","setColor")
-                for cap,key,label in (("temperatureMeasurement","temperature","Temperature"),
+                for cap,key,label in (("soundSensor","sound","Sound"),
+                    ("soundDetection","soundDetected","Sound detected"),
+                    ("soundDetection","soundDetectionState","Sound detection"),
+                    ("soundPressureLevel","soundPressureLevel","Sound level"),
+                    ("illuminanceMeasurement","illuminance","Light"),
+                    ("temperatureMeasurement","temperature","Temperature"),
                     ("relativeHumidityMeasurement","humidity","Humidity"),("powerMeter","power","Power"),
                     ("energyMeter","energy","Energy"),("battery","battery","Battery"),
                     ("contactSensor","contact","Door"),("motionSensor","motion","Motion"),
@@ -349,7 +365,7 @@ class Vendor:
                     ("presenceSensor","presence","Presence"),("accelerationSensor","acceleration","Vibration"),
                     ("doorControl","door","Door"),("button","button","Button"),("valve","valve","Valve"),
                     ("filterUsage","filterUsage","Filter use"),("airQualityHealthConcern","airQualityHealthConcern","Air quality"),
-                    ("waterSensor","water","Water"),("lock","lock","Lock"),("illuminanceMeasurement","illuminance","Light"),
+                    ("waterSensor","water","Water"),("lock","lock","Lock"),
                     ("ovenMode","ovenMode","Oven mode"),("ovenSetpoint","ovenSetpoint","Setpoint"),
                     ("thermostatMode","thermostatMode","Mode"),("thermostatCoolingSetpoint","coolingSetpoint","Cooling"),
                     ("washerMode","washerMode","Cycle"),("dryerMode","dryerMode","Cycle"),
@@ -380,8 +396,15 @@ class Vendor:
                             if isinstance(supported,list) and act in supported:
                                 cmds["cycle_"+act]=(cap,"setMachineState")
                     kind="appliance"
-                if restricted:
+                if restricted and not standalone_hub:
                     kind="appliance"
+                supported_keys=val("keypadInput","supportedKeyCodes")
+                if device_type=="tv" and not restricted and isinstance(supported_keys,list):
+                    keys={k:v for k,v in TV_KEYS.items() if v in supported_keys}
+                    if keys:
+                        attrs["remote_keys"]=list(keys)
+                        cmds["remote_key"]=("keypadInput","sendKey",keys)
+                        kind="media_player"
                 if not restricted and ("audioVolume" in caps or "mediaPlayback" in caps or "tvChannel" in caps or "mediaInputSource" in caps):
                     kind="media_player"
                     state="off" if power=="off" else val("mediaPlayback","playbackStatus") or state or "idle"
@@ -416,6 +439,9 @@ class Vendor:
                         cmds["set_channel"]=("tvChannel","setTvChannel")
                         cmds.update(channel_up=("tvChannel","channelUp"),channel_down=("tvChannel","channelDown"))
                     attrs["supported_features"]=flags
+                if component!="main" and kind=="sensor" and readings and device_type=="tv":
+                    attrs["symbol"]="illuminance" if readings[0][0]=="Light" else "sensor"
+                    attrs["tv_sensor"]=True
                 if not state and readings:
                     state=readings.pop(0)[1]
                 if not state and component!="main":
@@ -432,7 +458,12 @@ class Vendor:
             raise VendorError("Choose a supported control.")
         cap,method=allowed[action][:2]
         params=[]
-        if action=="set_channel":
+        if action=="remote_key":
+            key=args.get("key")
+            if set(args)!={"key"} or not isinstance(key,str) or key not in allowed[action][2]:
+                raise VendorError("Choose a key supported by this TV.")
+            params=[allowed[action][2][key]]
+        elif action=="set_channel":
             channel=args.get("channel")
             if set(args)!={"channel"} or not isinstance(channel,str) or not re.fullmatch(r"[0-9]{1,5}(?:[.-][0-9]{1,3})?",channel):
                 raise VendorError("Enter a TV channel number.")
@@ -462,6 +493,8 @@ class Vendor:
                 params=[action[6:]]
         r=self.request("/devices/"+segment(uid)+"/commands",{"commands":[
             {"component":comp,"capability":cap,"command":method,"arguments":params}]})
+        if action=="remote_key" and not r.get("results"):
+            raise VendorError("No acknowledgement from SmartThings. Try pairing over Wi-Fi.")
         if any(entry.get("status") not in ("ACCEPTED","COMPLETED","SUCCESS") for entry in r.get("results",[])):
             raise VendorError("SmartThings could not confirm this command. Check the device.")
 

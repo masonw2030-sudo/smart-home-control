@@ -1,6 +1,6 @@
-# Forma 2.3.0
+# Forma 2.4.0
 
-[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Windows.zip) · [Base packages and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.3.0) · [Latest interface update](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
+[Download for Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.4.0/Forma-Mac.zip) · [Download for Windows x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.4.0/Forma-Windows.zip) · [Base packages and SHA-256 checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.4.0) · [Latest interface update](https://github.com/masonw2030-sudo/smart-home-control/releases/latest)
 
 Pick from **84 device types**, control a TV, check a wash cycle or play your own audio on connected speakers. Organise it all by room in your own multi-storey floor plan. Forma runs on your computer and opens in your browser. Local accounts work offline. No Forma subscription or remote server is required. Manufacturer accounts are optional and use the internet.
 
@@ -8,9 +8,17 @@ Pick from **84 device types**, control a TV, check a wash cycle or play your own
 
 *Screenshots come from the running app. The automated tests supplied the example devices, readings, profiles, floor plans and an example one-file update. Your home starts empty.*
 
-## Home in 2.3
+## TV remotes and saved connections in 2.4
 
-**Already using 2.2?** Sign in to the main profile and open **Updates → Check for updates**. The 2.3 interface installs over the original 2.2 engine. Only changed interface files download. Reconnect your devices after the verified reload. Versions with automatic installation enabled can skip 2.2.13 and still receive this update.
+- Choose **Samsung TV over Wi-Fi** for low-latency arrows and OK. Use the arrow keys and Enter or the on-screen pad. Keep **Save TV on this profile** checked to reconnect from Devices after reopening Forma. Choose **Forget** to remove the shortcut and pairing key. Guest mode stays temporary.
+- On a SmartThings TV, turn off **Monitor only** when connecting to enable commands. Open the remote and choose **Use a Samsung Wi-Fi remote** to link the same television. The selection stays on your profile. Reconnect the saved TV after restarting. Samsung may ask for approval again.
+- With the 2.4 engine, compatible TVs can supply SmartThings keypad controls, sound events, sound level and light readings. Support depends on the capabilities, status and permissions Samsung exposes. A local Wi-Fi pairing alone provides key presses. No microphone recording is used.
+- Open a hub and select **Hide hub in Forma**, or use **Hide hub links** on a TV with linked devices. Open **Connections → Hidden devices** to restore cards. This leaves SmartThings pairings intact.
+- The desktop launcher opens a separate app window with a supported installed Chromium browser, otherwise it uses the default browser. The quick update changes the interface. Install a complete 2.4 package for the new launcher, saved pairing keys and SmartThings capabilities.
+
+## Home
+
+**Already using 2.2?** Sign in to the main profile and open **Updates → Check for updates**. The 2.4 interface installs over the original 2.2 engine. Only changed interface files download. Reconnect your devices after the verified reload. Versions with automatic installation enabled can skip 2.2.13 and still receive this update.
 
 **Household enforcement** needs the local 2.3 engine. The older engine still shares full access across profiles. After the interface update, open **Updates** for the optional Mac, Windows or Portable patch for the original 2.2.1 packages. Download it from this project, verify the ZIP checksum, quit Forma, back up `~/.forma`, extract it and follow its README. Patches use Python 3.11+, verify staged files and keep the old installation beside the updated app. Full copies its existing material library locally and needs about 1 GB free. Restart Forma from the usual location. If you use another base, have modified files or cannot run the helper, use the matching new package. Respect platform security warnings.
 
@@ -53,7 +61,7 @@ The original 2.2.1 packages introduced the new icon. Later quick updates work wi
 | --- | --- |
 | ![Blue house logo on the startup screen](docs/launch.webp) | ![Device choices for a switch with power control](docs/identify.webp) |
 
-Forma shows the new house logo for at least three seconds when you open or reload a page. Your home loads in parallel. The screen stays up if the session needs more time. Reduced motion keeps the logo still.
+Forma briefly shows the house logo while opening the app. Your home loads in parallel. The screen stays up if the session needs more time. Reduced motion keeps the logo still.
 
 When Forma can read a new device but can’t identify its type, choose what it is. For example, choose **Table lamp** for a lamp plugged into a relay. A relay can switch power, while brightness and colour require a light that supports them. **Not now** keeps the connection. Choose **Change type** on its panel later. A hub with several unknown devices opens one searchable list.
 
@@ -61,10 +69,10 @@ When Forma can read a new device but can’t identify its type, choose what it i
 
 | Download | Launch |
 | --- | --- |
-| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
-| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
-| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
-| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.3.0/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
+| [Mac · Apple silicon](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.4.0/Forma-Mac.zip) | Extract the archive and open **Forma.app**. Built and smoke-tested on Apple silicon. |
+| [Windows · x64](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.4.0/Forma-Windows.zip) | Extract the whole folder and open **Forma.exe**. Keep the other files beside it. |
+| [Core · portable](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.4.0/Forma-Core.zip) | All connections, account security, activity, recovery and room planning. Requires Python 3.11+ with scrypt. Also suitable for Raspberry Pi and Linux. |
+| [Full · portable and offline materials](https://github.com/masonw2030-sudo/smart-home-control/releases/download/v2.4.0/Forma-Full.zip) | Core with 38 high-resolution surface scans. About 1 GB extracted. Includes the optional library for either desktop app. |
 
 The two desktop packages include Python and the local companion that connects to your devices. No Terminal setup or Python installation is needed. These are independent open-source builds without Apple notarisation or a Windows publisher certificate. The OS may show a warning or block launch. Use the portable edition with your own Python installation if you prefer. Check each download against the matching SHA-256 file on the release page.
 
@@ -90,7 +98,7 @@ To go straight to a guest tab from the extracted Full or Core folder, use `pytho
 
 The catalogue has 84 choices across entertainment, lighting, climate, window coverings, laundry and cleaning, kitchen, power, utilities, measurements and safety. Related products share control layouts with different presets, labels and important readings. Choosing a type never invents a device or adds permissions. Select a live, compatible device or connect one first. The appearance editor also lets you choose an icon, colour and display name.
 
-- **TV over Wi-Fi** — Go to **Devices → TV → Samsung TV over Wi-Fi**. Turn on the TV. Enter its private IPv4 address, check the target and certificate details, choose **Pair remote** and approve Forma on the TV if prompted. Select the paired device to open the remote. Use the direction pad, **123**, volume, channels, source, transport and menu keys. Check the screen for the actual result. This path requires a compatible Tizen remote service over secure WebSocket on port 8002. The service must present a certificate the local TLS stack can verify against the approved certificate. Pairing is session-only. Powering the TV off can close the link. There is no network wake function.
+- **TV over Wi-Fi** — Go to **Devices → TV → Samsung TV over Wi-Fi**. Turn on the TV. Enter its private IPv4 address, check the target and certificate details, choose **Pair remote** and approve Forma on the TV if prompted. Select the paired device to open the remote. Use the direction pad, **123**, volume, channels, source, transport and menu keys. Check the screen for the actual result. This path requires a compatible Tizen remote service over secure WebSocket on port 8002. The service must present a certificate the local TLS stack can verify against the approved certificate. Live connections end on sign-out. Local password profiles on 2.4 can store a TV-issued key encrypted and bound to the address and certificate. Powering the TV off can close the link. There is no network wake function.
 - **SmartThings TVs** — Use supported volume, mute, playback, channel up/down, channel number and reported input choices. The Samsung account API and a paired remote can expose different buttons.
 - **Home Assistant** — Open a TV panel and choose **Link a remote for navigation**. Select an actual remote entity and its Samsung, Android TV or Apple TV layout. Check your integration's supported keys. Some media players expose only playback controls.
 - **Laundry and kitchen** — The panel prioritises the reported programme, stage, finish time and other appliance readings. Commands depend on the device state and provider. Home Connect is read-only here.

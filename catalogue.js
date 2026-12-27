@@ -350,29 +350,57 @@ function chooseType(p){
   backTo(()=>showCatalogue(),'All types');
 }
 
-function samsungPair(manualType=false){
+async function reconnectTV(item,linkedTV){
+  if(restricted())return notify('This profile cannot pair a remote.');
+  const old=byId.get('remote.samsung:'+item.address);
+  if(old&&offlineDevice(old)){
+    try{await removeSource(old.source)}catch(e){if(e.status!==410)return notify(e.message)}
+  }
+  if(ended)return;
+  samsungPair(false,item,linkedTV);
+  $('form').requestSubmit();
+}
+function samsungPair(manualType=false,item={},linkedTV=null){
+  if(restricted())return notify('This profile cannot pair a remote.');
+  const encrypted=profile?.tvKeys&&profile.vault;
+  const remember=guest?'':('<label class="check"><input id="rememberTV" type="checkbox" checked>Save TV on this profile</label>'+
+    '<small>Save its name and address.'+(encrypted?' Encrypt the pairing key if the TV provides one.':' The TV may request approval when you reconnect.')+'</small>');
   modal('Samsung TV','<p>Turn on your TV and connect it to the same trusted network. Find its IP under Network Status on the TV.</p>'+
     '<label>TV address<input id="tvIP" placeholder="192.168.1.42" inputmode="decimal" required></label>'+
-    '<label>Name (optional)<input id="tvName" placeholder="Living room TV" maxlength="48"></label>'+
-    '<small>For compatible Tizen televisions on port 8002. Pairing lasts for this session.</small>','Check TV',async()=>{
+    '<label>Name (optional)<input id="tvName" placeholder="Living room TV" maxlength="48"></label>'+remember+
+    '<small>For compatible Tizen televisions on port 8002.</small>','Check TV',async()=>{
     const field=$('tvIP'),address=field.value.trim(),name=$('tvName').value.trim();
+    const save=!!$('rememberTV')?.checked;
     const {fingerprint}=await api('device',{action:'tvcheck',address});
     if(!field.isConnected||!dialog.open||ended||address!==field.value.trim())return false;
+    const reuse=encrypted&&hasSavedKey('samsung',address);
     modal('Pair your TV','<p id="tvTarget"></p><details class="tv-setup"><summary>TV certificate</summary><code id="tvPin"></code></details>'+
-      '<p id="tvWait" role="status">Confirm this is your television. Pairing allows Forma to send remote keys. Select Allow on the TV if prompted.</p>',
-      'Pair remote',async()=>{
+      (reuse?'<label class="check"><input type="checkbox" checked id="useTVKey">Use saved pairing key</label>':'')+
+      '<p id="tvWait" role="status">Confirm this is your television. Select Allow on the TV if prompted.</p>',
+      reuse?'Reconnect remote':'Pair remote',async()=>{
         const status=$('tvWait');
         status.textContent='Waiting for the TV. Approve Forma on the screen within 30 seconds.';
+        const data={provider:'samsung',address,name,fingerprint,confirmed:true,monitor:false,tls:true,
+          saved:!!$('useTVKey')?.checked,rememberTV:save&&!!encrypted};
         try{
-          await addDirect({provider:'samsung',address,name,fingerprint,confirmed:true,monitor:false,tls:true},manualType);
-        }finally{if(status.isConnected)status.textContent='Check the TV before trying to pair again.'}
+          const source=await addDirect(data,manualType);
+          if(!source||ended)return false;
+          if(save)rememberLink(data);
+          const remote=source.items[0];
+          if(linkedTV&&byId.get(linkedTV.entity_id)?.source===linkedTV.source){
+            savePref(linkedTV,{remoteId:remote.entity_id});
+            showPanel(linkedTV);
+          }else if(!manualType)showPanel(remote);
+        }finally{if(status.isConnected)status.textContent='Check the TV. If its key expired, untick Use saved pairing key and pair again.'}
       });
     $('tvTarget').textContent=(name||'Samsung TV')+' · '+address;
     $('tvPin').textContent=fingerprint;
-    backTo(()=>samsungPair(manualType));
+    backTo(()=>samsungPair(manualType,{address,name},linkedTV));
     return false;
   });
-  backTo(manualType?wifiPicker:()=>chooseType(typeLibrary.get('tv')));
+  $('tvIP').value=item.address||'';
+  $('tvName').value=item.name||(linkedTV?friendly(linkedTV).slice(0,48):'');
+  backTo(linkedTV?()=>showPanel(linkedTV):manualType?wifiPicker:()=>chooseType(typeLibrary.get('tv')));
 }
 
 // Ask about an actual connection, never a discovery result or a made-up device.
@@ -391,7 +419,7 @@ function needsType(d,source){
   const k=domain(d),a=d.attributes||{};
   if(isComputer(a.friendly_name,a.device_class,a.model,d.entity_id))return false;
   if(k==='media_player'&&source.provider==='Wi-Fi speaker')return !mediaType(a.friendly_name);
-  if(a.symbol==='hub'||(a.symbol&&typeLibrary.has(a.symbol)&&!['switch','sensor'].includes(a.symbol)))return false;
+  if(a.tv_sensor||a.symbol==='hub'||(a.symbol&&typeLibrary.has(a.symbol)&&!['switch','sensor'].includes(a.symbol)))return false;
   if(k==='switch')return detectedType(d)==='switch';
   if(k==='media_player'||k==='remote')return !mediaType([a.device_class,a.friendly_name,d.entity_id].join(' '));
   if(k==='sensor'||k==='binary_sensor'){

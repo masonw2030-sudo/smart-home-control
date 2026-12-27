@@ -70,6 +70,7 @@ class Remote:
         self.lock=threading.Lock()
         self.last_used=time.monotonic()
         self.entity="remote.samsung:"+self.address
+        self.token=body.get("access") if body.get("saved") is True else None
         self.socket=None
         self.closed=False
         self.last_key=0
@@ -86,6 +87,8 @@ class Remote:
         ctx.load_verify_locations(cadata=pem)
         name=quote(base64.b64encode(b"Forma").decode(),safe="")
         uri=f"wss://{self.address}:8002/api/v2/channels/samsung.remote.control?name={name}"
+        if self.token:
+            uri+="&token="+quote(self.token,safe="")
         try:
             ws=client()(uri,ssl=ctx,proxy=None,compression=None,open_timeout=5,
                         close_timeout=0.5,max_size=131072,max_queue=16)
@@ -101,7 +104,12 @@ class Remote:
                 data=json.loads(ws.recv(timeout=max(.01,deadline-time.monotonic())))
                 event=data.get("event")
                 if event=="ms.channel.connect":
-                    # Tokens returned by some sets are deliberately not retained.
+                    token=(data.get("data") or {}).get("token")
+                    if isinstance(token,(str,int)) and 0<len(str(token))<=1024:
+                        self.token=str(token)
+                    # Drain unsolicited events so a busy TV cannot fill the WebSocket
+                    # receive queue and prevent keepalive frames from being processed.
+                    threading.Thread(target=self._listen,args=(ws,),daemon=True).start()
                     return
                 if event in ("ms.channel.unauthorized","ms.channel.timeOut"):
                     break
@@ -113,7 +121,19 @@ class Remote:
         except Exception:
             raise TVError("The TV could not establish a secure remote session. Try SmartThings.") from None
 
+    def _listen(self,ws):
+        try:
+            for _ in ws:
+                if self.closed:
+                    break
+        except Exception:
+            pass
+        finally:
+            if not self.closed:
+                self.close()
+
     def close(self):
+        self.token=None
         self.closed=True
         if self.socket:
             threading.Thread(target=self.socket.close,daemon=True).start()

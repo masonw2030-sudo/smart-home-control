@@ -1,4 +1,4 @@
-"""Open a real 2.2 profile with the 2.3 engine without modifying the old bundle."""
+"""Open a real older profile with the 2.4 engine without modifying the old bundle."""
 from pathlib import Path
 import subprocess, sys, tempfile, json, threading
 from urllib.request import Request, build_opener, HTTPCookieProcessor

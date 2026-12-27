@@ -12,7 +12,7 @@ from contextlib import closing
 from vendor import tls_context
 
 REPO="masonw2030-sudo/smart-home-control"
-BASE="2.3.0"
+BASE="2.4.0"
 # Stable 24-file interface contract shared by 2.2 and 2.3. Server-only
 # features must probe their capability at runtime before offering controls.
 ENGINE="2.2.0"

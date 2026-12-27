@@ -84,6 +84,32 @@ class HouseholdTests(unittest.TestCase):
         self.call('/api/vault',dict(child,**form,action='forget'))
         self.assertFalse(self.call('/api/home')['keys'])
 
+    def test_tv_key_restart_certificate_and_forget(self):
+        login=self.call('/api/register',self.user)
+        form=dict(provider='samsung',address='192.168.1.55',fingerprint='a'*64,
+                  confirmed=True,monitor=False,tls=True,rememberTV=True,action='connect')
+        tokens=[]
+        def pair(remote):
+            tokens.append(remote.token)
+            remote.token='secret-tv-key'
+            remote.socket=Mock()
+            remote.socket.state.name='OPEN'
+        with patch.object(television.Remote,'pair',pair):
+            first=self.call('/api/device',dict(login,**form))
+            self.assertNotIn('secret-tv-key',json.dumps(first))
+            self.assertEqual(first['keys'],[dict(provider='samsung',endpoint=form['address'])])
+            self.assertNotIn(b'secret-tv-key',self.server.db.execute('SELECT secret FROM credentials').fetchone()[0])
+            self.call('/api/logout',login)
+            self.restart_sessions()
+            login=self.call('/api/login',self.user)
+            form['saved']=True
+            self.call('/api/device',dict(login,**dict(form,fingerprint='b'*64)),400)
+            self.call('/api/device',dict(login,**form))
+            self.assertEqual(tokens,[None,'secret-tv-key'])
+            self.call('/api/vault',dict(login,**dict(form,action='use')),400)
+            self.call('/api/vault',dict(login,**dict(form,action='forget')))
+            self.call('/api/device',dict(login,**form),400)
+
     def test_legacy_account_stays_separate(self):
         # Simulate a pre-upgrade machine with more than one saved identity.
         one=self.call('/api/register',self.user)
@@ -127,13 +153,13 @@ class UpdateTests(unittest.TestCase):
         manager.online=True
         self.content=manager.base.copy()
         self.content['style.css']+=b'/* updated */'
-        self.manifest=dict(engine=updates.ENGINE,version='2.3.1',source='7'*40,files=updates.describe(self.content))
+        self.manifest=dict(engine=updates.ENGINE,version='2.4.1',source='7'*40,files=updates.describe(self.content))
         self.requests=[]
         def fetch(host,path,limit):
             self.requests.append((host,path))
             if host=='api.github.com':
                 body=updates.MARKER+json.dumps(self.manifest)+updates.END
-                return json.dumps(dict(body=body,tag_name='v2.3.1')).encode()
+                return json.dumps(dict(body=body,tag_name='v2.4.1')).encode()
             if host!='raw.githubusercontent.com':raise AssertionError(host)
             return self.content[path.split('/')[-1]]
         manager.fetch=fetch
@@ -153,7 +179,7 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(result['installed'])
         self.assertEqual(self.requests[1:],[('raw.githubusercontent.com','/'+updates.REPO+'/'+'7'*40+'/style.css')])
         self.assertEqual(self.call('/style.css'),self.content['style.css'])
-        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.3.1')
+        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.4.1')
         again=updates.Manager(manager.data,server.ROOT,set(manager.base))
         self.assertEqual(again.files,self.content)
         self.call('/api/updates',dict(auth,action='restore'))
@@ -182,7 +208,7 @@ class UpdateTests(unittest.TestCase):
         self.call('/api/updates',dict(action='auto'))
         self.assertEqual(self.requests,[])
         self.assertTrue(self.call('/api/updates',dict(action='check'))['manual'])
-        result=self.call('/api/updates',dict(auth,action='install',version='2.3.1'))
+        result=self.call('/api/updates',dict(auth,action='install',version='2.4.1'))
         self.assertTrue(result['error'])
         self.assertFalse(manager.db.exists())
 

@@ -237,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                 name, data, version = s.db.execute(
                     "SELECT name,data,version FROM profiles WHERE id=?", (user,)).fetchone()
                 root=household.owner(s.db,user)
-                return dict(people=household.people(s.db,root),main=root==user,access=household.access(s.db,user),
+                return dict(tvKeys=True,people=household.people(s.db,root),main=root==user,access=household.access(s.db,user),
                             guestAccess=household.access(s.db,"guest"),
                             keys=household.saved(s.db,user) if household.access(s.db,user)=="control" else [],
                             vault=bool(s.unlocked.get(sid) and household.AESGCM and household.access(s.db,user)=="control"),
@@ -502,12 +502,29 @@ class Handler(BaseHTTPRequestHandler):
                         if body.get("saved") is True:
                             if user=="guest" or body.get("action") not in ("connect","catalog"):
                                 raise Problem(403,"Sign in to use a saved key.")
-                            body.update(household.read(self.server.db,user,self.server.unlocked.get(sid),body))
+                            credential=household.read(self.server.db,user,self.server.unlocked.get(sid),body)
+                            if body.get("provider")=="samsung" and (action!="connect" or
+                                    credential["tvPin"]!=body.get("fingerprint")):
+                                raise Problem(400,"TV certificate changed. Check the address and pair again without the saved key.")
+                            body.update(credential)
                         if body.get("action") in ("connect","catalog","identify","discover","output","tvcheck"):
                             if len(self.server.connections)>=20:
                                 raise Problem(429,"Too many new device connections. Wait a minute.")
                             self.server.connections.append(time.time())
                     status, result = bridges.dispatch(self.server, sid, body)
+                    if status==200 and action=="connect" and body.get("provider")=="samsung" and body.get("rememberTV") is True:
+                        with self.server.lock:
+                            current,_,current_tag=self.session(sid)
+                            remote=self.server.bridges.get(sid,{}).get(result["id"])
+                            if current!=user or current_tag!=tag or not remote:
+                                raise Problem(401,"Session changed.")
+                            if user!="guest" and remote.token and household.access(self.server.db,user)=="control":
+                                try:
+                                    result["keys"]=household.vault(self.server.db,user,self.server.unlocked.get(sid),
+                                        dict(action="save",provider="samsung",address=remote.address,tls=True,
+                                             fingerprint=remote.pin,access=remote.token))["keys"]
+                                except (household.HouseholdError,sqlite3.Error) as exc:
+                                    result["keyError"]=str(exc) if isinstance(exc,household.HouseholdError) else "Could not save the TV key."
                     self.reply(status, result)
                     return
                 with self.server.lock:

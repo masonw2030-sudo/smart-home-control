@@ -20,7 +20,7 @@ def verify_upgrade(previous,browser):
     sys.path.insert(0,str(previous))
     import server
     import updates
-    assert server.ROOT==previous and updates.BASE.startswith('2.2.')
+    assert server.ROOT==previous and updates.BASE.startswith(('2.2.','2.3.'))
     current=runpy.run_path(str(ROOT/'updates.py'))
     paths=server.STATIC|{'index.html','login.html'}
     assert len(paths)==24
@@ -107,7 +107,7 @@ def verify_upgrade(previous,browser):
                     page.click('#homeBody .h-chips button:text-is("Power now")')
                     page.click('#homeBody button:text-is("Done")')
                     page.wait_for_selector('text=Saved on device',state='attached')
-                    assert page.evaluate('performance.now()')>=3000
+                    assert not page.is_visible('body.booting')
                     assert page.evaluate('profile.name')=='upgradetest'
                     page.click('[data-tab=plan]')
                     page.wait_for_selector('#rooms .entry:has-text("Saved before updating")')

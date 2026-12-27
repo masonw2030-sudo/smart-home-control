@@ -116,8 +116,8 @@ function customiseDevice(d){
 function deviceInfo(box,d){
   const a=d.attributes||{};
   if(a.model)box.append(node('small',String(a.model)));
-  if(a.hub)box.append(node('small','Via '+a.hub,'linked'));
-  if(Array.isArray(a.children)&&a.children.length){
+  if(a.hub&&hubVisible(d))box.append(node('small','Via '+a.hub,'linked'));
+  if(Array.isArray(a.children)&&a.children.length&&!prefs[d.entity_id]?.hideHub){
     const linked=button('Linked devices · '+(a.child_count||a.children.length),()=>{
       tab('devices');filterRoom('');$('hubFilter').value=a.parent_id||a.hub_id;renderDevices();
     },'outlined linked');

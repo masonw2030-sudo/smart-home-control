@@ -141,7 +141,7 @@ def rotate(db,root,old,new):
 
 def value_id(profile,body):
     provider=body.get("provider")
-    if not isinstance(provider,str) or provider not in (*vendor.HOSTS,"openhab","ha"):
+    if not isinstance(provider,str) or provider not in (*vendor.HOSTS,"openhab","ha","samsung"):
         raise HouseholdError("Unsupported key provider.")
     endpoint=""
     if provider=="ha":
@@ -149,10 +149,10 @@ def value_id(profile,body):
         if (not isinstance(endpoint,str) or len(endpoint)>512 or not endpoint.startswith("https://")
                 or any(c in endpoint for c in ("?","#","@","\\"))):
             raise HouseholdError("Save Home Assistant keys only for a trusted HTTPS server.")
-    if provider=="openhab":
+    if provider in ("openhab","samsung"):
         endpoint=body.get("address")
         if body.get("tls") is not True or not private(endpoint):
-            raise HouseholdError("Choose HTTPS and a private openHAB address.")
+            raise HouseholdError("Choose HTTPS and a private device address.")
     return profile,provider,endpoint
 
 
@@ -187,6 +187,11 @@ def vault(db,profile,key,body):
             if not isinstance(value,str) or not 1<=len(value.strip())<=8192 or not value.isprintable():
                 raise HouseholdError("Enter a valid credential.")
             values[field]=value.strip()
+        if identity[1]=="samsung":
+            pin=body.get("fingerprint")
+            if not isinstance(pin,str) or len(pin)!=64 or set(pin)-set("0123456789abcdef"):
+                raise HouseholdError("Check the TV certificate first.")
+            values["tvPin"]=pin
         if len(saved(db,profile))>=64 and not db.execute(
                 "SELECT 1 FROM credentials WHERE profile=? AND provider=? AND endpoint=?",identity).fetchone():
             raise HouseholdError("Remove an unused saved key first.")

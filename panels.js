@@ -101,7 +101,9 @@ function fire(d,service,args={}){
 function livePair(d){
   const id=prefs[d.entity_id]?.remoteId;
   const mate=id&&byId.get(id);
-  if(mate && domain(mate)==='remote' && mate.source===d.source)return mate;
+  if(!mate||domain(mate)!=='remote')return;
+  if(mate.source===d.source)return mate;
+  if(sources.get(d.source)?.provider==='Samsung SmartThings'&&sources.get(mate.source)?.provider==='Samsung Wi-Fi'&&canAct(mate))return mate;
 }
 function refreshPanel(force=false){
   const s=panelSession,main=$('panelMain');
@@ -113,9 +115,10 @@ function refreshPanel(force=false){
   }
   const p=typeFor(d)||{title:typeLabel(deviceType(d)),hue:'blue',icon:symbolFor(d),face:'reading',headline:'Status'};
   const a=d.attributes||{},settings=prefs[s.id]||{},remote=livePair(d);
-  const pending=busy.has(s.id)||!!(remote&&busy.has(remote.entity_id));
+  const pending=(busy.has(s.id)&&!keyQueues.has(s.id))||!!(remote&&busy.has(remote.entity_id)&&!keyQueues.has(remote.entity_id));
   const extras=(settings.readings||[]).map(id=>byId.get(id)).filter(x=>x&&x.source===d.source);
-  const signature=JSON.stringify([d.state,d.attributes,remote?.entity_id,remote?.state,settings,extras.map(x=>x.state)]);
+  const signature=JSON.stringify([d.state,d.attributes,remote?.entity_id,remote?.source,remote?.state,
+    isTV(d)?localRemotes().map(x=>x.source):[],settings,extras.map(x=>x.state)]);
   if(!force&&s.last===signature){
     const field=main.querySelector('fieldset');if(field)field.disabled=pending;
     main.setAttribute('aria-busy',String(pending));return;
@@ -154,6 +157,18 @@ function refreshPanel(force=false){
   if(extras.length)facts(field,extras.map(x=>[friendly(x),stateLabel(x)]),'extras');
   if(sources.get(d.source)?.items.some(x=>x.entity_id!==s.id && ['sensor','binary_sensor'].includes(domain(x)))){
     field.append(button('Choose related readings',()=>chooseReadings(d),'link-readings'));
+  }
+  if(sources.get(d.source)?.provider==='Samsung SmartThings'){
+    if(a.is_hub||a.children?.length){
+      const toggle=button(settings.hideHub?'Show hub links':'Hide hub links',()=>{
+        savePref(d,{hideHub:!settings.hideHub});combine();
+      },'outlined');
+      field.append(toggle);
+    }
+    field.append(button(a.symbol==='hub'?'Hide hub in Forma':'Hide device in Forma',()=>{
+      if(!confirm('Hide '+friendly(d)+' from this profile? Restore it in Connections → Hidden devices. SmartThings and linked devices stay connected.'))return;
+      dialog.close();savePref(d,{hidden:true,hiddenName:friendly(d)});combine();
+    },'outlined'));
   }
   if(!offlineDevice(d))alertControls(field,d,p,h);
   if(a.measurement)main.append(node('small',['headphones','speaker'].includes(physical)?
@@ -305,9 +320,33 @@ function appliancePanel(box,d,p){
   if(p.face==='kitchen'||!a.actions?.length)box.append(node('small','Status from the appliance. Use its own controls for starting or heating.'));
 }
 
+function localRemotes(){
+  return entities.filter(r=>domain(r)==='remote'&&sources.get(r.source)?.provider==='Samsung Wi-Fi'&&canAct(r));
+}
 function remoteConfig(panel,d,p,linked){
   const config=node('details','','remote-config');
   const source=sources.get(d.source);
+  if(source.provider==='Samsung SmartThings'){
+    if(restricted()||source.monitor||offlineDevice(d))return;
+    config.append(node('summary',linked?'Wi-Fi remote · '+friendly(linked):'Use a Samsung Wi-Fi remote'));
+    const choices=localRemotes();
+    if(choices.length){
+      const pick=node('select','');
+      options(pick,[['','Use SmartThings only'],...choices.map(r=>[r.entity_id,friendly(r)+' · '+sources.get(r.source).address])],linked?.entity_id||'');
+      pick.setAttribute('aria-label','Wi-Fi remote');
+      pick.onchange=()=>{pick.blur();panelSession.view='';savePref(d,{remoteId:pick.value})};
+      config.append(pick);
+    }
+    for(const item of Object.values(savedLinks)){
+      if(item.provider!=='samsung'||choices.some(r=>sources.get(r.source).address===item.address))continue;
+      config.append(button('Reconnect '+(item.name||item.address),()=>reconnectTV(item,d),'outlined'));
+    }
+    config.append(button('Pair remote over Wi-Fi',()=>samsungPair(false,{},d),'outlined'),
+      node('small','Link the matching television for direct arrow and OK controls on your local network.'));
+    if(!linked&&!d.attributes.remote_keys?.includes('ok'))config.open=true;
+    panel.append(config);
+    return;
+  }
   if(d.source!=='ha')return;
   const direct=domain(d)==='remote';
   const possible=source.items.filter(x=>domain(x)==='remote'&&!offlineDevice(x));
@@ -333,14 +372,70 @@ function remoteConfig(panel,d,p,linked){
 function currentLayout(d,p){
   return prefs[d.entity_id]?.remoteMode || ({android_tv:'android',apple_tv:'apple'})[p.key] || '';
 }
+// One bounded queue per live receiver. Never retry uncertain delivery or send
+// leftover taps after a panel change, reconnect, sign-out or backgrounding.
+const keyQueues=new Map();
+async function remoteTap(receiver,key){
+  const id=receiver.entity_id,source=sources.get(receiver.source),panel=panelSession;
+  if(!panel||!canAct(receiver)||!source)return;
+  let queue=keyQueues.get(id);
+  const tap={key,at:performance.now()};
+  if(queue){
+    if(queue.panel!==panel||queue.taps.length>=10)return notify('Wait for the remote to catch up.');
+    queue.taps.push(tap);return;
+  }
+  if(busy.has(id))return notify('Wait for the current command.');
+  queue={panel,taps:[tap]};
+  keyQueues.set(id,queue);busy.add(id);
+  const local=source.provider==='Samsung Wi-Fi',feedback=$('panelFeedback');
+  const current=()=>{
+    const target=byId.get(panel.id),live=byId.get(id);
+    return !ended&&!document.hidden&&dialog.open&&feedback?.isConnected&&panel===panelSession&&
+      sources.get(receiver.source)===source&&live?.source===receiver.source&&canAct(live)&&
+      target?.source===panel.source&&(target===live||livePair(target)===live);
+  };
+  try{
+    feedback.textContent='';
+    while(queue.taps.length){
+      const next=queue.taps.shift();
+      const delay=(source.nextKey||0)-performance.now();
+      if(delay>0)await new Promise(resolve=>setTimeout(resolve,Math.ceil(delay)));
+      if(!current())break;
+      if(performance.now()-next.at>1500)throw Error('Remote response delayed. Pending keys cancelled.');
+      const live=byId.get(id);
+      if(!live.attributes.remote_keys.includes(next.key))throw Error('Key unavailable.');
+      const reply=await api('device',{id:source.id,action:'send',entity:id,before:live.state,
+        service:'remote_key',args:{key:next.key}});
+      if(reply.id!==source.id)throw Error('Remote connection changed.');
+      // Older Forma engines reject keys less than 60 ms apart.
+      if(local)source.nextKey=performance.now()+63;
+      if(current())record(friendly(live)+' · '+next.key.toUpperCase()+' sent','check');
+    }
+  }catch(err){
+    if(err.status===401){endSession();return}
+    if(current()){
+      feedback.textContent=err.message;
+      notify(err.message);
+      if(err.status===410||(local&&err.message.startsWith('Remote disconnected'))){
+        source.error=err.message;
+        clearInterval(source.timer);source.timer=null;
+        source.items=source.items.map(x=>({...x,state:'unavailable'}));
+        combine();
+      }
+    }
+  }finally{
+    keyQueues.delete(id);busy.delete(id);
+  }
+}
 function screenPanel(box,d,p,linked){
   const a=d.attributes||{},actions=new Set(Array.isArray(a.actions)?a.actions:[]);
   const flags=a.supported_features||0,ha=d.source==='ha'&&domain(d)==='media_player';
-  const receiver=domain(d)==='remote'?d:linked;
+  const cloud=sources.get(d.source)?.provider==='Samsung SmartThings'&&Array.isArray(a.remote_keys);
+  const receiver=domain(d)==='remote'?d:linked||(cloud?d:null);
   const native=receiver && sources.get(receiver.source)?.provider==='Samsung Wi-Fi';
   const layout=currentLayout(d,p);
   const codes=receiver?.source==='ha'&&Object.hasOwn(remoteMaps,layout)?remoteMaps[layout]:{};
-  const keys=new Set(native?receiver.attributes.remote_keys:Object.keys(codes));
+  const keys=new Set(native||cloud?receiver.attributes.remote_keys:Object.keys(codes));
   const session=panelSession;
   const has=k=>canAct(receiver)&&keys.has(k);
   const display=node('div','','channel-screen');
@@ -349,14 +444,14 @@ function screenPanel(box,d,p,linked){
     node('strong',a.media_title||station||(a.channel!=null?'Channel '+a.channel:friendly(d))));
   if(native)display.append(node('small','Paired · Keys sent over Wi-Fi'));
   box.append(display);
-  if(!canAct(d))return;
   remoteConfig(box,d,p,linked);
+  if(!canAct(d)&&!linked)return;
   const remote=node('div','','physical');
   const head=node('div','','remote-top'),central=node('div','','remote-centre');
   function tap(k){
     if(!has(k))return;
     if(k==='power'&&!confirm('Send the power key to '+friendly(receiver)+'?'))return;
-    if(native)fire(receiver,'remote_key',{key:k});
+    if(native||cloud)remoteTap(receiver,k);
     else fire(receiver,'send_command',{command:codes[k]});
   }
   function key(k,label,glyph=k){
@@ -374,7 +469,7 @@ function screenPanel(box,d,p,linked){
   }else if(has('power'))head.append(key('power','Power','switch'));
   const numberEntry=actions.has('set_channel')&&!off;
   const numbers=numberEntry||has('1');
-  const direction=has('ok');
+  const direction=['up','down','left','right','ok'].some(has);
   if(has('input'))head.append(key('input','Inputs'));
   if(has('menu'))head.append(key('menu','Menu'));
   if(numbers&&direction){
@@ -403,6 +498,7 @@ function screenPanel(box,d,p,linked){
   if(direction&&session.view!=='digits'){
     const pad=node('div','','dpad');
     for(const k of ['up','left','ok','right','down'])if(has(k))pad.append(key(k,k==='ok'?'OK':k[0].toUpperCase()+k.slice(1),k==='ok'?'':k));
+    pad.setAttribute('role','group');pad.setAttribute('aria-label','TV navigation');
     central.append(pad);
   }else if(numbers){
     const pad=node('div','','digits');
@@ -452,17 +548,26 @@ function screenPanel(box,d,p,linked){
   for(const k of ['guide','info','exit'])if(has(k))shortcuts.append(key(k,k[0].toUpperCase()+k.slice(1),''));
   if(shortcuts.children.length)remote.append(shortcuts);
   if(remote.children.length)box.append(remote);
+  if(direction&&session.view!=='digits')box.append(node('small','Arrow keys to move · Enter to select · Backspace to go back','key-help'));
   if(realVolume)volumeControl(box,d,p);
   if(!off && (actions.has('select_source') || (ha&&(flags&2048))))sourceSelect(box,d,'Input',a.source_list,a.source,'select_source','source');
   if(!off&&ha&&(flags&65536))sourceSelect(box,d,'Sound mode',a.sound_mode_list,a.sound_mode,'select_sound_mode','sound_mode');
   if(!remote.children.length&&domain(d)!=='remote'&&!realVolume&&!actions.size&&!flags)box.append(node('small','No remote commands reported by this connection.'));
 }
 dialog.addEventListener('keydown',e=>{
-  if(!dialog.open||!$('devicePanel')||e.target.matches('input,select,textarea')||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
-  const commandName={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Backspace:'back',Home:'home'}[e.key];
+  if(!dialog.open||!$('devicePanel')||e.target.matches('input,select,textarea')||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Enter'&&e.target.closest('button,summary,a')&&!e.target.closest('.dpad'))return;
+  const commandName={Enter:'ok',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Backspace:'back',Home:'home'}[e.key];
   if(!commandName)return;
   const b=$('devicePanel').querySelector('[data-key="'+commandName+'"]');
-  if(b){e.preventDefault();b.click()}
+  if(b){
+    e.preventDefault();
+    if(e.repeat&&(!e.key.startsWith('Arrow')||performance.now()-(panelSession.lastRepeat||0)<110))return;
+    panelSession.lastRepeat=performance.now();
+    if(b.closest('.dpad'))b.focus({preventScroll:true});
+    b.classList.add('pressed');setTimeout(()=>b.classList.remove('pressed'),95);
+    b.click();
+  }
 });
 function sourceSelect(box,d,title,list,current,service,key){
   if(!Array.isArray(list)||!list.length)return;

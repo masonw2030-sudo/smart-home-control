@@ -42,6 +42,35 @@ def account(provider,**kwargs):
 
 
 class AccountTests(unittest.TestCase):
+    def test_tv_keypad_sound_light_and_hub(self):
+        src=account('smartthings')
+        data=samsung_fixture()
+        tv=data['items'][0]
+        tv['status']={'components':{'main':{
+            'keypadInput':{'supportedKeyCodes':{'value':['UP','DOWN','LEFT','RIGHT','SELECT']}},
+            'soundDetection':{'soundDetected':{'value':'dogBarking'}},
+            'soundSensor':{'sound':{'value':'detected'}},
+            'soundPressureLevel':{'soundPressureLevel':{'value':38,'unit':'dB'}},
+            'illuminanceMeasurement':{'illuminance':{'value':0,'unit':'lux'}}}}}
+        data['items'].append(dict(deviceId='hub',label='TV Hub',type='HUB'))
+        data['items'][1].update(parentDeviceId=None,matter={'hubDeviceId':'hub'})
+        with patch.object(src,'request',return_value=data) as req:
+            rows=src.snapshot()['items']
+            self.assertEqual(rows[-1]['attributes']['symbol'],'hub')
+            self.assertEqual(rows[1]['attributes']['hub_id'],'hub')
+            readings=dict(rows[0]['attributes']['readings'])
+            self.assertEqual([readings[k] for k in ('Sound','Sound detected','Sound level','Light')],
+                             ['detected','dogBarking','38 dB','0 lux'])
+            req.return_value={'results':[{'status':'ACCEPTED'}]}
+            for key,code in zip(['up','down','left','right','ok'],['UP','DOWN','LEFT','RIGHT','SELECT']):
+                src.send(dict(entity=rows[0]['entity_id'],service='remote_key',args={'key':key}))
+                self.assertEqual(req.call_args.args[1]['commands'],[dict(component='main',capability='keypadInput',
+                                                                          command='sendKey',arguments=[code])])
+            for invalid in [{'key':'home'},{'key':'ok','text':'no'},{'key':[]}]:
+                with self.assertRaises(VendorError):
+                    src.send(dict(entity=rows[0]['entity_id'],service='remote_key',args=invalid))
+            self.assertEqual(req.call_count,6)
+
     def test_smartthings_hub_capabilities_and_status(self):
         src=account('smartthings')
         with patch.object(src,'request',return_value=samsung_fixture()) as req:

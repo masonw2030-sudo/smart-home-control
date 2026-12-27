@@ -55,7 +55,16 @@ jobs:
           persist-credentials: false
       - name: Verify the original 2.2 desktop and portable engine
         run: FORMA_ENGINE= python tools/test_upgrade.py build/base
-      - name: Verify the 2.2 to 2.3 profile migration
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.3.0
+          path: build/stable
+          persist-credentials: false
+      - name: Verify the published 2.3 updater and profile migration
+        run: |
+          FORMA_ENGINE= python tools/test_upgrade.py build/stable
+          python tools/test_migration.py build/stable
+      - name: Verify the 2.2 to 2.4 profile migration
         run: python tools/test_migration.py build/previous
       - uses: actions/upload-artifact@v6
         if: always()

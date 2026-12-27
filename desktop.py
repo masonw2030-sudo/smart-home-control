@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import subprocess
 from threading import Thread
 import time
 import webbrowser
@@ -60,6 +61,27 @@ def check_build():
             app.db.close()
 
 
+def open_window(address):
+    # Use the installed browser's app window so existing sessions, Bluetooth
+    # permissions, downloads and external sign-in continue to work.
+    candidates=[]
+    if sys.platform=="darwin":
+        candidates=[Path("/Applications")/(name+".app")/"Contents/MacOS"/name
+                    for name in ("Google Chrome","Microsoft Edge","Chromium")]
+    elif sys.platform=="win32":
+        candidates=[Path(os.environ[root])/path for root in ("ProgramFiles","ProgramFiles(x86)")
+                    if root in os.environ for path in ("Microsoft/Edge/Application/msedge.exe",
+                                                        "Google/Chrome/Application/chrome.exe")]
+    for executable in candidates:
+        if executable.is_file():
+            try:
+                subprocess.Popen([str(executable),"--app="+address,"--window-size=1180,820"])
+                return
+            except OSError:
+                continue
+    webbrowser.open(address)
+
+
 def start():
     os.umask(0o077)
     config = server.DATA/"google-client-id.txt"
@@ -79,7 +101,7 @@ def start():
         app.timeout = 1
         address = f"http://localhost:{app.server_port}"
         # The OS may wait on the browser launcher, so service requests immediately.
-        Thread(target=webbrowser.open, args=(address,), daemon=True).start()
+        Thread(target=open_window, args=(address,), daemon=True).start()
         try:
             while not app.quitting and time.monotonic()-app.last_page < 300:
                 app.handle_request()

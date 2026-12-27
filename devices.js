@@ -84,7 +84,7 @@ function combine(){
   byId.clear();
   for(const [key,source] of sources)for(const d of source.items){
     d.source=key;
-    byId.set(d.entity_id,d);
+    if(!prefs[d.entity_id]?.hidden)byId.set(d.entity_id,d);
   }
   entities=Array.from(byId.values());
   ready=sources.size>0;
@@ -276,11 +276,14 @@ async function addDirect(data,manualType=false){
     return false;
   }
   const {id,name,items,provider}=result;
+  if(result.keys)profile.keys=result.keys;
+  if(result.keyError)notify('TV connected. '+result.keyError);
   if(data.provider==='speaker'&&isComputer(name,items[0]?.attributes?.model)){
     await api('device',{action:'disconnect',id});
     throw Error('This looks like a computer. Nothing was added.');
   }
-  if(items.some(d=>byId.has(d.entity_id))){
+  const existing=new Set([...sources.values()].flatMap(s=>s.items.map(d=>d.entity_id)));
+  if(items.some(d=>existing.has(d.entity_id))){
     await api('device',{action:'disconnect',id});
     throw Error('Already connected to this device.');
   }
@@ -293,11 +296,14 @@ async function addDirect(data,manualType=false){
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
   source.seen=new Set(items.map(d=>d.entity_id));
-  if(manualType)identifyNewDevices(source,source.items,true);
+  if(data.provider==='samsung'&&!manualType)pendingType='';
+  else if(manualType)identifyNewDevices(source,source.items,true);
   else if(chosenType)finishType(chosenType,source);else identifyNewDevices(source);
+  return source;
 }
 
 async function pollDirect(source,cmd){
+  if(cmd?.service==='remote_key'&&keyQueues.has(cmd.entity))throw Error('Remote is busy.');
   if(source.polling){
     if(!cmd)return source.polling;
     try{await source.polling}catch{throw Error('Check the device before sending a command.')}
@@ -393,6 +399,20 @@ function rememberLink({provider,address,tls,name,component,entity}){
   saveLocal(savedKey,JSON.stringify(savedLinks));
 }
 function shortcutList(target){
+  const hidden=Object.entries(prefs).filter(([,p])=>p?.hidden);
+  if(hidden.length){
+    const details=node('details','','shortcuts');
+    details.append(node('summary','Hidden devices · '+hidden.length));
+    for(const [id,p] of hidden){
+      const row=node('div','','row');
+      row.append(node('span',p.alias||p.hiddenName||id),button('Show',()=>{
+        savePref({entity_id:id},{hidden:false,hiddenName:''});
+        combine();connectionPanel();
+      },'outlined'));
+      details.append(row);
+    }
+    target.append(details);
+  }
   if(profile?.vault && profile.keys.length){
     const saved=node('div','','shortcuts stored-services');
     saved.append(node('h2','Saved connections'));
@@ -416,12 +436,22 @@ function shortcutList(target){
   const list=node('div','','shortcuts');
   list.append(node('h2','Saved addresses'));
   for(const [key,item] of Object.entries(savedLinks)){
-    if(!item||!Object.hasOwn(names,item.provider)||['ha','ble'].includes(item.provider))continue;
+    if(!item||(item.provider!=='samsung'&&!Object.hasOwn(names,item.provider))||['ha','ble'].includes(item.provider))continue;
     const row=node('div','','row');
-    const open=button(item.name||item.entity||names[item.provider],()=>connectDialog(item.provider,item));
-    open.append(node('small',names[item.provider]+' · '+item.address));
-    const remove=button('Forget',()=>{
-      if(!confirm('Forget this address on this profile?'))return;
+    const tv=item.provider==='samsung';
+    const live=tv&&byId.get('remote.samsung:'+item.address);
+    const open=button(item.name||item.entity||(tv?'Samsung TV':names[item.provider]),()=>{
+      if(!tv)return connectDialog(item.provider,item);
+      if(live&&!offlineDevice(live))return showPanel(live);
+      reconnectTV(item);
+    });
+    open.append(node('small',(tv?(live&&!offlineDevice(live)?'Open remote':'Reconnect TV'):names[item.provider])+' · '+item.address));
+    const remove=button('Forget',async()=>{
+      if(!confirm(tv?'Forget this saved TV and its pairing key? A live connection stays open until you disconnect.':'Forget this address on this profile?'))return;
+      if(tv&&profile.keys?.some(k=>k.provider==='samsung'&&k.endpoint===item.address)){
+        try{profile.keys=(await api('vault',{action:'forget',provider:'samsung',address:item.address,tls:true})).keys}
+        catch(e){notify(e.message);return}
+      }
       delete savedLinks[key];saveLocal(savedKey,JSON.stringify(savedLinks));
       row.remove();
       if(!list.querySelector('.row'))list.remove();
@@ -604,6 +634,13 @@ function filterRoom(id){
   $('search').value='';$('type').value='';$('origin').value='';onlyStars=false;
   $('filter').value=id;shown=60;renderDevices();
 }
+function hubVisible(d){
+  const id=d.attributes?.hub_id;
+  if(!id)return true;
+  const parent=sources.get(d.source)?.items.find(x=>x.attributes?.parent_id===id);
+  const p=prefs[parent?.entity_id];
+  return !p?.hidden&&!p?.hideHub;
+}
 function renderDevices(){
   refreshPanel();
   const rooms=roomOptions();
@@ -620,7 +657,7 @@ function renderDevices(){
   options($('origin'),[['','All sources'],...[...sources].map(([key,s])=>[key,s.name])],$('origin').value);
   $('origin').hidden=sources.size<2;
   const hubs=new Map();
-  for(const d of entities)if(d.attributes?.hub_id && d.attributes.hub)hubs.set(d.attributes.hub_id,d.attributes.hub);
+  for(const d of entities)if(d.attributes?.hub_id && d.attributes.hub&&hubVisible(d))hubs.set(d.attributes.hub_id,d.attributes.hub);
   options($('hubFilter'),[['','All hubs'],...hubs],$('hubFilter').value);
   $('hubFilter').hidden=!hubs.size;
   options($('type'),[['','All types'],...Array.from(new Set(entities.map(deviceType))).sort().map(k=>[k,typeLabel(k)])],$('type').value);
@@ -971,7 +1008,10 @@ window.formaHome=(()=>{
   }
   let pendingSave;
   function deferSave(){
-    if(!pendingSave)pendingSave=setTimeout(()=>{pendingSave=null;if(!ended)save()},4000);
+    if(!pendingSave)pendingSave=setTimeout(flushHistory,4000);
+  }
+  function flushHistory(){
+    if(pendingSave&&!ended){clearTimeout(pendingSave);pendingSave=null;save()}
   }
   function sample(now=Date.now()){
     if(ended)return;
@@ -1175,7 +1215,7 @@ window.formaHome=(()=>{
       searchNetwork=query.value;
       const q=query.value.trim().toLowerCase();branches.replaceChildren();
       for(const s of sources.values()){
-        const ds=s.items.filter(d=>[friendly(d),info(d),s.name,d.entity_id].join(' ').toLowerCase().includes(q));
+        const ds=s.items.filter(d=>!prefs[d.entity_id]?.hidden&&[friendly(d),info(d),s.name,d.entity_id].join(' ').toLowerCase().includes(q));
         if(q&&!ds.length)continue;
         const group=make('h-branch',line(label(s.name,s.error||transport(s)),link('Diagnose',()=>diagnostics(s))));
         const more=n=>{
@@ -1314,5 +1354,5 @@ window.formaHome=(()=>{
     new MutationObserver(enforce).observe(document.body,{childList:true,subtree:true});enforce();
   }
   render();
-  return {render,update,event,registry,palette,matter,discovered:items=>{nearby=items;updateView()}};
+  return {render,update,event,flushHistory,registry,palette,matter,discovered:items=>{nearby=items;updateView()}};
 })();

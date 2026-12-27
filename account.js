@@ -39,6 +39,7 @@ async function api(path, data) {
 
 // Coalesce rapid edits without acknowledging a revision until SQLite commits it.
 function flush() {
+  if(!dirty)window.formaHome?.flushHistory?.();
   if (guest || saving || !dirty || ended || saveError) return saving;
   saving = Promise.resolve().then(async () => {
     saveStatus('Saving…');
@@ -60,7 +61,10 @@ function flush() {
     saveError = err;
     if (err.status === 401) return endSession();
     saveStatus('Unsaved · ' + err.message, true);
-  }).finally(() => {saving = null});
+  }).finally(() => {
+    saving = null;
+    if (dirty && !saveError && !ended) flush();
+  });
   return saving;
 }
 

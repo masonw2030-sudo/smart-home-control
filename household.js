@@ -74,7 +74,7 @@ function keyMenu(){
   $('keyInfo').textContent=!profile.vault?(profile.provider==='google'?'Google profiles use session-only credentials.':'To save device keys, use the desktop app or install requirements-local.txt and restart.'):
     profile.keys.length?'These connections can reuse a saved key in this profile.':'Tick “Save encrypted key” when connecting a service to keep the key here.';
   for(const entry of profile.keys){
-    const label=accountTypes[entry.provider]?.[0]||({ha:'Home Assistant',openhab:'openHAB'})[entry.provider];
+    const label=accountTypes[entry.provider]?.[0]||({ha:'Home Assistant',openhab:'openHAB',samsung:'Samsung TV'})[entry.provider];
     const row=node('div','','key-item'),title=node('span',label);
     if(entry.endpoint)title.append(node('small',entry.endpoint));
     row.append(title,button('Forget',async()=>{

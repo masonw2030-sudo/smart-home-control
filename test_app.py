@@ -202,7 +202,7 @@ def exercise():
         click("#gridToggle")
         page.reload()
         page.wait_for_selector("#floors .entry")
-        assert page.evaluate('performance.now()')>=3000
+        assert not page.is_visible('body.booting')
         assert page.locator("#floors .entry").count() == 2
         assert page.inner_text("#homeTitle") == "Garden house"
         assert page.get_attribute("#gridToggle", "aria-pressed") == "false"
@@ -308,8 +308,8 @@ def exercise():
                 files=app.updates.base.copy()
                 files['style.css']+=b'\n:root{--test-patch:installed}'
                 if host=='api.github.com':
-                    metadata=dict(version='2.3.1',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
-                    return json.dumps(dict(tag_name='v2.3.1',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
+                    metadata=dict(version='2.4.1',engine=updates.ENGINE,source='3'*40,files=updates.describe(files))
+                    return json.dumps(dict(tag_name='v2.4.1',body=updates.MARKER+json.dumps(metadata)+updates.END)).encode()
                 downloads.append(path)
                 return files[path.rsplit('/',1)[1]]
             app.updates.fetch=release
@@ -318,7 +318,7 @@ def exercise():
                 page.goto(f"http://localhost:{app.server_port}/")
                 page.wait_for_selector('#checkUpdates:has-text("Update available")')
                 page.wait_for_selector("#loading",state="detached")
-                assert page.evaluate('performance.now()')>=3000
+                assert not page.is_visible('body.booting')
                 capture("mobile-login")
                 page.set_viewport_size({"width": 1340, "height": 820})
                 capture("login")
@@ -342,7 +342,7 @@ def exercise():
                     page.screenshot(path="previews/mobile-launch.png")
                     page.set_viewport_size({"width":1340,"height":820})
                 # Even at the end of the minimum display time the real session is still pending.
-                page.evaluate("() => new Promise(done => setTimeout(done,Math.max(0,3300-performance.now())))")
+                page.evaluate("() => new Promise(done => setTimeout(done,Math.max(0,700-performance.now())))")
                 assert page.is_visible('body.booting #loading') and page.is_hidden('#profile')
                 assert len(held)==1
                 held.pop().continue_()
@@ -392,6 +392,16 @@ def exercise():
                     click('.dpad [data-key=ok]')
                     wait_for_command(page)
                     assert json.loads(tv.send.call_args.args[0])['params']['DataOfCmd']=='KEY_ENTER'
+                    page.evaluate('''() => {
+                        for(const key of ['up','down','left','right','ok'])
+                          document.querySelector('.dpad [data-key='+key+']').click();
+                    }''')
+                    wait_for_command(page)
+                    page.keyboard.press('ArrowLeft')
+                    page.keyboard.press('Enter')
+                    wait_for_command(page)
+                    assert [json.loads(c.args[0])['params']['DataOfCmd'] for c in tv.send.call_args_list]==[
+                        'KEY_ENTER','KEY_UP','KEY_DOWN','KEY_LEFT','KEY_RIGHT','KEY_ENTER','KEY_LEFT','KEY_ENTER']
                     page.set_viewport_size({"width":1340,"height":820})
                     click('#close')
                     click('#connect')
@@ -607,7 +617,7 @@ def exercise():
                 page.emulate_media(reduced_motion="reduce")
                 page.reload()
                 page.wait_for_selector('.providers button')
-                assert page.evaluate('performance.now()')>=3000
+                assert not page.is_visible('body.booting')
                 assert not page.locator('#loading').count()
                 page.emulate_media(reduced_motion="no-preference")
                 click('[data-tab="plan"]')

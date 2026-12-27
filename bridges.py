@@ -503,7 +503,12 @@ def dispatch_action(server, sid, body):
                 check_connection()
             elif action not in ("connect","read"):
                 raise DeviceError("Unsupported action.")
-            result=source.snapshot()
+            # Navigation does not need an expensive account-wide status read.
+            if action=="send" and body.get("service")=="remote_key" and isinstance(source,vendor.Vendor):
+                source.last_used=time.monotonic()
+                result={"id":source.key,"accepted":True}
+            else:
+                result=source.snapshot()
             check_connection()
             return 200,result
     except (DeviceError,speaker.SpeakerError,vendor.VendorError,television.TVError,ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
