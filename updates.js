@@ -79,6 +79,10 @@ window.finishLaunch = (() => {
     }
     area.append(open);
   }
+  // Required maintenance is scoped to verified, compatible 2.4 fixes.
+  // Other release lines and native packages keep their existing controls.
+  const maintenance=v=>/^2[.]4[.][0-9]+$/.test(v||'');
+  const required=()=>maintenance(status?.latest)&&!status.manual;
   function paint(){
     const available=!!status?.latest;
     if(initial)initial.textContent=available?'Update available':'Updates';
@@ -88,14 +92,14 @@ window.finishLaunch = (() => {
     const canManage=signed&&!!profile?.main;
     engineOptions(canManage);
     ref('updateHeadline').textContent=running?'Checking for updates…':status?.error?'Couldn’t check for updates':available?
-      'Forma '+status.latest+' is available':status?.checked?'Forma is up to date':'Check for updates';
+      'Forma '+status.latest+(required()?' is required':' is available'):status?.checked?'Forma is up to date':'Check for updates';
     ref('updateDescription').textContent=running?'Contacting GitHub for the latest stable release.':status?.error||
       (available?(status.manual?'Open the app update options below. Local profiles stay in place.':
         status.count+' changed '+(status.count===1?'file':'files')+' · '+(status.size/1024).toFixed(1)+' KB. '+
-        (canManage?(status.automatic?'Forma will install automatically when it is safe.':'The page will reload after verification.')+' Reconnect your devices afterwards.':'Sign in to the main profile to install.')):
+        (canManage?((required()||status.automatic)?'Forma will install automatically when it is safe.':'The page will reload after verification.')+' Reconnect your devices afterwards.':'Sign in to the main profile to install.')):
         status?.checked?'Last checked '+new Date(status.checked*1000).toLocaleString():'Find the latest version on GitHub.');
     ref('updateApply').hidden=!available||status.manual||!canManage||!!status.error;
-    ref('updateRestore').hidden=!canManage||!status?.base||status.current===status.base;
+    ref('updateRestore').hidden=maintenance(status?.current)||required()||!canManage||!status?.base||status.current===status.base;
     ref('updateSettings').hidden=!canManage;
     ref('updateAutomatic').checked=status?.automatic!==false;
     for(const b of box.querySelectorAll('button,input'))b.disabled=running&&b.id!=='exitUpdate';
@@ -103,17 +107,23 @@ window.finishLaunch = (() => {
   async function scan(action){
     if(running)return;
     running=true;paint();
-    try{status=await request(action)}catch(err){status={error:err.message}}
+    try{
+      status=await request(action);
+      // Engines with manual mode skip 'auto' entirely. A main-profile check
+      // still discovers mandatory fixes without changing the saved setting.
+      if(action==='auto'&&signed&&ready&&profile.main&&status.automatic===false&&
+         Date.now()/1000-(status.checked||0)>=600)status=await request('check');
+    }catch(err){status={error:err.message}}
     finally{
       running=false;paint();maybeInstall();
       clearTimeout(recheck);
-      if(signed&&ready&&status?.automatic!==false&&status?.error)
+      if(signed&&ready&&profile.main&&status?.error)
         recheck=setTimeout(()=>{if(!ended&&!document.hidden)scan('check')},60000);
     }
   }
   function maybeInstall(){
     clearTimeout(retryTimer);
-    if(!ready||!signed||!profile?.main||ended||running||!status?.automatic||
+    if(!ready||!signed||!profile?.main||ended||running||(!required()&&!status?.automatic)||
        !status.latest||status.manual||status.error)return;
     // Don't overwrite a form in progress, interrupt a device command or lose unsaved data.
     const active=document.querySelector('dialog[open]');
@@ -126,11 +136,13 @@ window.finishLaunch = (() => {
   }
   async function change(action){
     if(running||!profile?.main)return;
+    if(action==='restore'&&(maintenance(status?.current)||required()))return;
     if(action==='restore'&&!confirm('Restore the original interface and turn off automatic updates? Your saved profiles will stay in place.'))return;
     running=true;
     const target=action==='restore'?status.base:status.latest;
     paint();
     ref('exitUpdate').disabled=true;
+    if(required())ref('exitUpdate').hidden=true;
     box.oncancel=e=>e.preventDefault();
     ref('updateHeadline').textContent='Installing Forma '+target;
     ref('updateDescription').textContent='Verifying files before switching versions…';
@@ -151,7 +163,12 @@ window.finishLaunch = (() => {
       location.reload();
     }catch(err){
       running=false;status={...status,error:err.message};box.oncancel=null;
+      ref('exitUpdate').hidden=false;
       ref('exitUpdate').disabled=false;paint();
+      if(required()&&!ended){
+        clearTimeout(recheck);
+        recheck=setTimeout(()=>{if(!ended&&!document.hidden)scan('check')},60000);
+      }
       ref('updateHeadline').textContent='Update paused';
       ref('updateDescription').textContent=err.message;
     }
@@ -165,7 +182,7 @@ window.finishLaunch = (() => {
       '<section><h1 id="updateHeadline"></h1><p role="status" id="updateDescription"></p><button id="updateApply" class="primary" hidden>Install and reload</button>'+
       '<button id="updateScan" class="outlined">Check for updates</button></section>'+
       '<section id="engineOptions" hidden></section>'+
-      '<label id="updateSettings" hidden><input type="checkbox" id="updateAutomatic">Automatically check and install compatible updates</label>'+
+      '<label id="updateSettings" hidden><input type="checkbox" id="updateAutomatic">Auto-install optional updates. Compatible 2.4 fixes are required and checked automatically.</label>'+
       '<p class="update-foot">Checks use GitHub. No account, home or device details are sent. Forma keeps your original installation.</p>'+
       '<a href="https://github.com/masonw2030-sudo/smart-home-control/releases/latest" target="_blank" rel="noopener noreferrer">View releases ↗</a>'+
       '<button id="updateRestore" hidden>Restore bundled interface</button>';
@@ -194,7 +211,7 @@ window.finishLaunch = (() => {
       ready=true;
       scan('auto');
       setInterval(()=>{if(!ended&&!document.hidden)scan('auto')},600000);
-      window.addEventListener('online',()=>{if(!ended&&status?.automatic&&status.error)scan('check')});
+      window.addEventListener('online',()=>{if(!ended&&status?.error)scan('check')});
       document.addEventListener('visibilitychange',()=>{
         if(!document.hidden&&!ended&&Date.now()/1000-(status?.checked||0)>=600)scan('auto');
       });

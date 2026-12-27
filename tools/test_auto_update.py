@@ -20,6 +20,9 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
     meta=dict(engine=updates.ENGINE,version=version,source='9'*40,files=updates.describe(files))
     # Initially there is no update. Make it available only after a room is saved.
     available=False
+    # A previously disabled optional update preference survives maintenance.
+    app.updates.auto=False
+    (Path(tmp)/'manual-updates').touch()
     def fetch(host,path,limit):
         if host=='api.github.com':
             return json.dumps(dict(tag_name='v'+(version if available else updates.BASE),
@@ -70,10 +73,10 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
             page.wait_for_selector('#rooms .entry:has-text("Keep this room")')
             page.click('#profile')
             page.click('.accountActions button:has-text("Updates")')
-            with page.expect_navigation():
-                page.click('#updateRestore')
-            page.wait_for_selector('#profile')
-            assert app.updates.current==updates.BASE and not app.updates.auto
+            page.wait_for_selector('#installed:has-text("2.4.1")')
+            assert page.is_hidden('#updateRestore')
+            assert not page.is_checked('#updateAutomatic')
+            assert not app.updates.auto
             assert downloads==['style.css']
             assert not errors,errors
             b.close()
@@ -81,4 +84,4 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
         app.shutdown()
         thread.join()
         app.db.close()
-print('Automatic delta, saved room, and rollback verified.')
+print('Required patch in manual mode, saved room and retained optional preferences verified.')
