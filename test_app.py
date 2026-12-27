@@ -635,9 +635,8 @@ def exercise():
                 page.check("#rememberName")
                 page.fill("#password", "for-testing-only")
                 click("#signin .primary")
-                page.wait_for_selector(".providers button")
-                assert page.locator(".providers button").count()==4
-                assert not page.is_visible('#toast')
+                # Registration immediately starts a verified reload. Inspect
+                # providers only in the final document, never during navigation.
                 # The main profile now downloads and installs automatically.
                 deadline=time.monotonic()+20
                 while time.monotonic()<deadline:
@@ -650,6 +649,8 @@ def exercise():
                 else:
                     raise AssertionError(f'Automatic update did not reload: {app.updates.state()}')
                 page.wait_for_selector('.providers button')
+                assert page.locator(".providers button").count()==4
+                assert not page.is_visible('#toast')
                 assert len(downloads)==1 and downloads[0].endswith('/style.css')
                 assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")=='installed'
                 click('#profile')
@@ -665,6 +666,10 @@ def exercise():
                 assert page.evaluate("document.body.scrollWidth<=innerWidth")
                 capture("mobile-connections")
                 page.set_viewport_size({"width":1340,"height":820})
+                # Start the signed-in scenario with its own minute of connection
+                # attempts. The guest scenario already paired several devices.
+                with app.lock:
+                    app.connections.clear()
                 # Re-open on a real persisted profile. Simulate only the TV and
                 # provider network, with a separate hub and its linked lamp.
                 def remember_remote(remote):
