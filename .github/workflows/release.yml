@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-latest, edition: Core, patch: Portable}
-          - {os: macos-15, edition: Mac, patch: Mac}
+          - {os: macos-26, edition: Mac, patch: Mac}
           - {os: windows-2025, edition: Windows, patch: Windows}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
