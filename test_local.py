@@ -153,13 +153,13 @@ class UpdateTests(unittest.TestCase):
         manager.online=True
         self.content=manager.base.copy()
         self.content['style.css']+=b'/* updated */'
-        self.manifest=dict(engine=updates.ENGINE,version='2.4.1',source='7'*40,files=updates.describe(self.content))
+        self.manifest=dict(engine=updates.ENGINE,version='2.4.3',source='7'*40,files=updates.describe(self.content))
         self.requests=[]
         def fetch(host,path,limit):
             self.requests.append((host,path))
             if host=='api.github.com':
                 body=updates.MARKER+json.dumps(self.manifest)+updates.END
-                return json.dumps(dict(body=body,tag_name='v2.4.1')).encode()
+                return json.dumps(dict(body=body,tag_name='v2.4.3')).encode()
             if host!='raw.githubusercontent.com':raise AssertionError(host)
             return self.content[path.split('/')[-1]]
         manager.fetch=fetch
@@ -179,7 +179,7 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(result['installed'])
         self.assertEqual(self.requests[1:],[('raw.githubusercontent.com','/'+updates.REPO+'/'+'7'*40+'/style.css')])
         self.assertEqual(self.call('/style.css'),self.content['style.css'])
-        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.4.1')
+        self.assertEqual(self.call('/api/updates',dict(action='status'))['current'],'2.4.3')
         again=updates.Manager(manager.data,server.ROOT,set(manager.base))
         self.assertEqual(again.files,self.content)
         self.call('/api/updates',dict(auth,action='restore'))
@@ -200,6 +200,51 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(self.call('/api/updates',dict(action='check'))['error'])
         self.assertFalse(manager.db.exists())
 
+    def test_streamed_interface_survives_restart_rejects_corruption_and_restores(self):
+        import io
+        manager=self.fixture()
+        auth=self.call('/api/register',self.user)
+        content=b'/*'+b'a'*(4*1024*1024)+b'*/'
+        self.content['style.css']=content
+        self.manifest.update(engine=updates.STREAM_ENGINE,files=updates.describe(self.content))
+        check=self.call('/api/updates',dict(action='check'))
+        self.assertEqual(check['size'],len(content))
+        self.assertTrue(check['streaming'])
+        self.assertEqual(check['count'],1)
+        install=dict(auth,action='install',version=check['latest'])
+        with patch('updates.shutil.disk_usage',return_value=Mock(free=1024)):
+            self.assertIn('space',self.call('/api/updates',install)['error'])
+        self.assertEqual(manager.current,updates.BASE)
+        self.content['style.css']=b'x'*len(content)
+        self.assertIn('verification',self.call('/api/updates',install)['error'])
+        self.assertEqual(self.call('/style.css'),manager.base['style.css'])
+        self.assertFalse(manager.db.exists())
+
+        # Exercise the actual response loop, with a fake transport only.
+        class Response(io.BytesIO):
+            status=200
+            length=len(content)
+            def read(self,n=-1):
+                assert 0<n<=updates.BLOCK
+                return super().read(n)
+        manager.fetch=updates.download
+        with patch('updates.http.client.HTTPSConnection') as conn,patch('updates.tls_context'):
+            conn.return_value.getresponse.return_value=Response(content)
+            self.assertTrue(self.call('/api/updates',install)['installed'])
+        self.assertEqual(self.call('/style.css'),content)
+        again=updates.Manager(manager.data,server.ROOT,set(manager.base))
+        self.assertEqual(again.current,check['latest'])
+        asset=again.files['style.css']
+        self.assertIsInstance(asset,updates.DiskAsset)
+        self.assertLess(manager.db.stat().st_size,updates.INLINE)
+        asset.path.write_bytes(b'x'*len(content))
+        failed=updates.Manager(manager.data,server.ROOT,set(manager.base))
+        self.assertEqual(failed.current,updates.BASE)
+        self.assertTrue(failed.error)
+        self.call('/api/updates',dict(auth,action='restore'))
+        self.assertEqual(self.call('/style.css'),manager.base['style.css'])
+        self.assertEqual(self.call('/api/home')['name'],self.user['name'])
+
     def test_manual_engine_updates_and_disabled_checks(self):
         manager=self.fixture()
         self.manifest['engine']='new-engine'
@@ -208,7 +253,7 @@ class UpdateTests(unittest.TestCase):
         self.call('/api/updates',dict(action='auto'))
         self.assertEqual(self.requests,[])
         self.assertTrue(self.call('/api/updates',dict(action='check'))['manual'])
-        result=self.call('/api/updates',dict(auth,action='install',version='2.4.1'))
+        result=self.call('/api/updates',dict(auth,action='install',version='2.4.3'))
         self.assertTrue(result['error'])
         self.assertFalse(manager.db.exists())
 

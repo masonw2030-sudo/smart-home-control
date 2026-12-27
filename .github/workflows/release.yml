@@ -1,78 +1,118 @@
-name: Required Forma 2.4.1 in-app update
+name: Forma 2.4.2 engine update
 on:
   push:
     branches: [forma-2.4]
     paths: ['.github/workflows/release.yml']
 permissions: {}
 jobs:
-  verify:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '50fcc1278361fc1986a35a92b50a05b39af1ba17'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+  build:
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.ref == 'refs/heads/forma-2.4'
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, edition: Core, patch: Portable}
+          - {os: macos-15, edition: Mac, patch: Mac}
+          - {os: windows-2025, edition: Windows, patch: Windows}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      EDITION: ${{ matrix.edition }}
+      PATCH: ${{ matrix.patch }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 2
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Verify updater, test manual mode and preserve the saved room
+      - run: python -m pip install -r requirements-local.txt -r requirements-tv.txt
+      - name: Test size, verification, interruption and restart
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '50fcc1278361fc1986a35a92b50a05b39af1ba17'
-          git diff --exit-code HEAD^ HEAD -- . ':!updates.js' ':!test_app.py' ':!tools/test_auto_update.py' ':!.github/workflows/release.yml'
           node --check updates.js
+          python -m unittest -v test_local test_server
           python -m pip install playwright
           python -m playwright install chromium
           python tools/test_auto_update.py
+          python tools/package.py
+          python -m zipfile -e dist/Forma-Core.zip build/current
+      - name: Build desktop package and test launch
+        if: runner.os != 'Linux'
+        run: |
+          python -m pip install pyinstaller pillow -r requirements-google.txt
+          python tools/desktop_build.py
+      - name: Verify the original package and exercise the offline patch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="Forma-$EDITION.zip"
+          gh release download v2.4.0 --pattern "$file" --dir build/previous
+          expected="$(gh api repos/"$GITHUB_REPOSITORY"/releases/tags/v2.4.0 --jq ".assets[]|select(.name==\"$file\")|.digest")"
+          python -c 'import sys,hashlib; assert "sha256:"+hashlib.file_digest(open(sys.argv[1],"rb"),"sha256").hexdigest()==sys.argv[2]' "build/previous/$file" "$expected"
+          out=desktop-build
+          case "$EDITION" in
+            Mac)
+              ditto -x -k "build/previous/$file" build/previous
+              python tools/build_patch.py Mac build/previous/Forma.app build/launch-test/Forma.app "$out" ;;
+            Windows)
+              python -m zipfile -e "build/previous/$file" build/previous
+              python tools/build_patch.py Windows build/previous/Forma build/launch-test/Forma "$out" ;;
+            Core)
+              out=dist
+              python -m zipfile -e "build/previous/$file" build/previous
+              python tools/build_patch.py Portable build/previous/Forma-Core build/current/Forma-Core "$out" ;;
+          esac
+          mkdir packages
+          cp "$out/$file" "$out/$file.sha256" "$out/Forma-$PATCH-Patch.zip" "$out/Forma-$PATCH-Patch.zip.sha256" packages/
+      - uses: actions/upload-artifact@v6
+        with:
+          name: maintenance-${{ matrix.edition }}
+          path: packages/
+          if-no-files-found: error
+          retention-days: 5
   publish:
-    needs: verify
+    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: v2.4.0
+          ref: ed11049e0dc33a6f0cf3d7b6225ee8387a51c448
           path: previous
           persist-credentials: false
-      - name: Verify the in-app delta with the unmodified 2.4 updater
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: maintenance-*
+          path: packages
+          merge-multiple: true
+      - name: Test the one-file automatic upgrade and verify the six downloads
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/releases/latest" --jq .tag_name | grep -Fx v2.4.0
-          python3 -I - <<'PY'
-          from pathlib import Path
-          from contextlib import nullcontext
-          import json,os,sys,tempfile
-          root=Path('previous').resolve()
-          sys.path.insert(0,str(root))
-          import server,updates
-          paths=server.STATIC|{'index.html','login.html'}
-          meta=updates.manifest(Path.cwd(),paths)
-          assert meta['version']=='2.4.0' and len(paths)==24
-          meta.update(version='2.4.1',source=os.environ['GITHUB_SHA'])
-          notes="""**Required 2.4 maintenance update.** Open Forma with the main profile. If automatic updates were off, choose **Updates → Check for updates → Install and reload** once. From 2.4.1, compatible 2.4 maintenance fixes install in-app even when optional updates are disabled. Finish any open forms and save your changes first. Reconnect live devices after reload.
-
-          Includes the 2.4 TV remote, saved addresses and hub visibility controls. The desktop engine stays unchanged. For encrypted TV pairing, additional Samsung sensor support and the desktop window, use the [2.4.0 app downloads and checksums](https://github.com/masonw2030-sudo/smart-home-control/releases/tag/v2.4.0) and run the in-app update. Back up ~/.forma before replacing an older app."""
-          notes+='\n\n'+updates.MARKER+json.dumps(meta,separators=(',',':'))+updates.END+'\n'
-          with tempfile.TemporaryDirectory() as tmp:
-              m=updates.Manager(Path(tmp),root,paths,True)
-              m.fetch=lambda host,path,limit: json.dumps(dict(tag_name='v2.4.1',body=notes)).encode() if host=='api.github.com' else Path(path.rsplit('/',1)[1]).read_bytes()
-              assert m.run(dict(action='check'),nullcontext)['count']==1
-              assert m.changes()==['updates.js']
-              assert m.run(dict(action='install',version='2.4.1'),nullcontext)['installed']
-              assert updates.Manager(Path(tmp),root,paths).current=='2.4.1'
-          Path('notes.md').write_text(notes)
-          PY
-          gh release create v2.4.1 --target "$GITHUB_SHA" --title "Forma 2.4.1 · Required in-app update" --notes-file notes.md --latest
-          gh api "repos/$GH_REPO/releases/tags/v2.4.1" | jq -e --arg sha "$GITHUB_SHA" '.tag_name=="v2.4.1" and (.body|contains($sha)) and (.draft==false)'
+          python3 tools/verify_242.py previous "$GITHUB_SHA"
+          cd packages
+          for name in Core Mac Windows Portable-Patch Mac-Patch Windows-Patch; do
+            sha256sum --check "Forma-$name.zip.sha256"
+            unzip -tq "Forma-$name.zip"
+          done
+      - name: Publish only over the existing stable 2.4.1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v2.4.1
+          test "$(gh api "repos/$GH_REPO/commits/forma-2.4" --jq .sha)" = "$GITHUB_SHA"
+          files=(packages/Forma-{Mac,Windows,Core,Mac-Patch,Windows-Patch,Portable-Patch}.zip{,.sha256})
+          gh release create v2.4.2 --target "$GITHUB_SHA" --title "Forma 2.4.2 · Larger updates" --notes-file notes.md --latest "${files[@]}"
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg sha "$GITHUB_SHA" '.tag_name=="v2.4.2" and (.body|contains($sha)) and (.assets|length==12) and (.draft==false)'

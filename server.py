@@ -159,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
         self.cookie = None
 
     def reply(self, code, obj, mime="application/json"):
-        raw = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        raw = obj if isinstance(obj, (bytes, updates.DiskAsset)) else json.dumps(obj).encode()
         self.send_response(code)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         if mime == "text/html":
-            google = " https://accounts.google.com" if CLIENT and b"login.js" in raw else ""
+            google = " https://accounts.google.com" if CLIENT and (self.path=="/login.html" or raw is self.server.updates.files.get("login.html")) else ""
             self.send_header("Content-Security-Policy", (
                 "default-src 'self'; object-src 'none'; base-uri 'none'; "
                 "frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
@@ -183,7 +183,8 @@ class Handler(BaseHTTPRequestHandler):
                 expire="; Max-Age="+str(max(0,int(self.server.sessions.get(self.cookie,(None,0))[1]-time.time())))
             self.send_header("Set-Cookie", f"forma_{self.server.server_port}={self.cookie}; HttpOnly; SameSite=Strict; Path=/{expire}")
         self.end_headers()
-        self.wfile.write(raw)
+        if isinstance(raw, updates.DiskAsset):raw.write_to(self.wfile)
+        else:self.wfile.write(raw)
 
     def request_body(self, host):
         if self.headers.get("Origin") != "http://" + host or self.headers.get_content_type() != "application/json":
@@ -546,7 +547,7 @@ class Handler(BaseHTTPRequestHandler):
                     while block := source.read(65536):
                         self.wfile.write(block)
                 return
-            if isinstance(result, bytes):
+            if isinstance(result, (bytes, updates.DiskAsset)):
                 mime = "text/html" if self.path in ("/", "/guest") else mimetypes.guess_type(self.path)[0]
                 self.reply(200, result, mime or "application/octet-stream")
             else:

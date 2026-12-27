@@ -41,42 +41,51 @@ window.finishLaunch = (() => {
   // The installed 2.2 engine can verify and swap only the original UI files.
   // Native changes require an explicit OS hand-off, never an executable in a UI patch.
   const releases='https://github.com/masonw2030-sudo/smart-home-control/releases/';
+  function transferSize(bytes){
+    if(bytes<1024*1024)return (bytes/1024).toFixed(1)+' KiB';
+    if(bytes<1024**3)return (bytes/1024**2).toFixed(1)+' MiB';
+    return (bytes/1024**3).toFixed(2)+' GiB';
+  }
   function engineOptions(canManage){
     const area=ref('engineOptions');
     area.replaceChildren();
     area.hidden=true;
     if(!canManage||running||!status?.current)return;
+    // Older engines can only install interface files. Use a visible,
+    // user-approved native handoff, never execute a downloaded program here.
+    if(!status.streaming){
+      const platform=navigator.userAgentData?.platform||navigator.platform||'';
+      const kind=!profile.desktop?'Portable':/Mac/i.test(platform)?'Mac':/Win/i.test(platform)?'Windows':'';
+      const compatible=kind&&status.base==='2.4.0';
+      area.hidden=false;
+      const title=document.createElement('b');
+      title.textContent='Enable larger updates';
+      const help=document.createElement('p');
+      help.textContent=compatible?
+        'One-time '+kind+' engine patch for Forma 2.4. Back up ~/.forma and quit Forma before running the patch. It requires Python 3.11 or later.':
+        'Install a complete 2.4.2 app once to enable larger updates. Back up ~/.forma and quit Forma before switching.';
+      const details=document.createElement('a');
+      details.target='_blank';details.rel='noopener noreferrer';
+      details.href=releases+'tag/v2.4.2';
+      details.textContent='Downloads, instructions and checksums ↗';
+      area.append(title,help);
+      if(compatible){
+        const patch=document.createElement('a');
+        patch.href=releases+'download/v2.4.2/Forma-'+kind+'-Patch.zip';
+        patch.textContent='Get '+kind+' patch ↗';
+        patch.target='_blank';patch.rel='noopener noreferrer';
+        area.append(patch,document.createElement('br'));
+      }
+      area.append(details);
+      return;
+    }
     const needed=status.manual&&status.latest;
-    const optional=!profile.tvKeys&&/^2\.(?:[3-9]|[1-9]\d+)\./.test(status.current);
-    if(!needed&&!optional)return;
-    const platform=navigator.userAgentData?.platform||navigator.platform||'';
-    const kind=!profile.desktop?'Portable':/Mac/i.test(platform)?'Mac':/Win/i.test(platform)?'Windows':'';
+    if(!needed)return;
     area.hidden=false;
-    const heading=document.createElement('b');
-    heading.textContent=needed?'App update':'Optional app update';
-    const info=document.createElement('p');
-    info.textContent=needed?'This release also changes the local app. Check the available patches for your edition.':
-      'Your interface is updated. Install the 2.4 app for encrypted TV keys, SmartThings navigation and sound readings. Your profiles stay on this computer.';
-    area.append(heading,info);
     const open=document.createElement('a');
     open.target='_blank';open.rel='noopener noreferrer';
-    if(optional&&!needed&&(kind==='Mac'||profile.access)){
-      // A new interface may arrive before the matching Apple silicon build.
-      open.href=releases+'tag/v2.4.0';
-      open.textContent='View Forma 2.4 downloads ↗';
-      const help=document.createElement('p');
-      help.textContent='Quit Forma and back up ~/.forma. Choose a complete 2.4 app for a 2.3 installation. Patches require the 2.2.1 base.';
-      area.append(help);
-    }else if(optional&&!needed&&kind){
-      open.href=releases+'download/v2.4.0/Forma-'+kind+'-Patch.zip';
-      open.textContent='Get '+kind+' patch ↗';
-      const help=document.createElement('p');
-      help.textContent='Quit Forma, extract the patch and follow its instructions. Requires Python 3.11 or later. The original stays available as a backup.';
-      area.append(help);
-    }else{
-      open.href=releases+'latest';
-      open.textContent='View app updates ↗';
-    }
+    open.href=releases+'latest';
+    open.textContent='View app updates ↗';
     area.append(open);
   }
   // Required maintenance is scoped to verified, compatible 2.4 fixes.
@@ -95,7 +104,7 @@ window.finishLaunch = (() => {
       'Forma '+status.latest+(required()?' is required':' is available'):status?.checked?'Forma is up to date':'Check for updates';
     ref('updateDescription').textContent=running?'Contacting GitHub for the latest stable release.':status?.error||
       (available?(status.manual?'Open the app update options below. Local profiles stay in place.':
-        status.count+' changed '+(status.count===1?'file':'files')+' · '+(status.size/1024).toFixed(1)+' KB. '+
+        status.count+' changed '+(status.count===1?'file':'files')+' · '+transferSize(status.size)+'. '+
         (canManage?((required()||status.automatic)?'Forma will install automatically when it is safe.':'The page will reload after verification.')+' Reconnect your devices afterwards.':'Sign in to the main profile to install.')):
         status?.checked?'Last checked '+new Date(status.checked*1000).toLocaleString():'Find the latest version on GitHub.');
     ref('updateApply').hidden=!available||status.manual||!canManage||!!status.error;

@@ -90,7 +90,7 @@ def verify_upgrade(previous,browser):
                     page.click('#profile')
                     page.click('.accountActions button:has-text("Updates")')
                     page.wait_for_selector('#engineOptions a')
-                    assert page.get_attribute('#engineOptions a','href').endswith('/Forma-Portable-Patch.zip')
+                    assert page.get_attribute('#engineOptions a','href').endswith('/tag/v2.4.2')
                     page.click('#exitUpdate')
                     page.click('#homeViews button:text-is("Security")')
                     page.wait_for_selector('text=Shared access',state='visible')

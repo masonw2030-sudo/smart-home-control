@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
     files=app.updates.base.copy()
     files['style.css']+=b'\n:root{--forma-auto-test:verified}'
     downloads=[]
-    version='2.4.1'
+    version='2.4.3'
     meta=dict(engine=updates.ENGINE,version=version,source='9'*40,files=updates.describe(files))
     # Initially there is no update. Make it available only after a room is saved.
     available=False
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp, server.create_server(Path(tmp),0,onli
             page.wait_for_selector('#rooms .entry:has-text("Keep this room")')
             page.click('#profile')
             page.click('.accountActions button:has-text("Updates")')
-            page.wait_for_selector('#installed:has-text("2.4.1")')
+            page.wait_for_selector('#installed:has-text("2.4.3")')
             assert page.is_hidden('#updateRestore')
             assert not page.is_checked('#updateAutomatic')
             assert not app.updates.auto

@@ -50,7 +50,7 @@ def build(kind,old,new,output):
             command.chmod(0o755)
             if kind!='Windows':z.write(command,prefix+command.name)
             if kind!='Mac':z.writestr(prefix+'Update.cmd','@echo off\r\ncd /d "%~dp0"\r\npy -3 -I update.py\r\npause\r\n')
-            z.writestr(prefix+'README.txt',f"""Forma {updates.BASE} optional native patch for {kind} 2.2.1, including installations with interface updates.
+            z.writestr(prefix+'README.txt',f"""Forma {updates.BASE} optional native patch for {kind} 2.4.0, including installations with interface updates.
 
 Download only from the project release and check the ZIP checksum before opening. Quit Forma. Keep a separate backup of ~/.forma. Requires Python 3.11+. Extract this entire folder. Open Update.command on Mac or Update.cmd on Windows, or run python3 -I update.py from this folder. Follow the prompts. Respect OS security warnings. If blocked or incompatible, use the matching release package.
 
