@@ -1,249 +1,135 @@
-name: Forma 2.3 quick update
+name: Publish Forma 2.4
 on:
   push:
-    branches: [main]
+    branches: [forma-2.4]
     paths: ['.github/workflows/release.yml']
-  workflow_run:
-    workflows: ['Verify desktop apps']
-    types: [completed]
-
 permissions: {}
+concurrency: forma-stable-240
 jobs:
   publish:
-    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event_name == 'push' && github.event.before == 'f3a92c94a238c89e5af70ec6fcd87812fd83afda'
+    if: github.repository == 'masonw2030-sudo/smart-home-control' && github.event.before == '98ccc31b51f6f22898bfa424eaaba5f6d694f894'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE: 9067ba4c0d2848bd89f8879c9c8596024ad02976
-      CHECKS: 52005972653
-      PORTABLE: 52005972677
-      DESKTOP: 52005972689
-      BUILD: 9067ba4c0d2848bd89f8879c9c8596024ad02976
+      BUILD: e06b1d41f149cbf2d2ddb8b2904558163f98206d
+      VERIFIED: 98ccc31b51f6f22898bfa424eaaba5f6d694f894
+      CHECKS: '52049088662'
+      DESKTOP: '52048689988'
+      PORTABLE: '52048689989'
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Check verified builds and review scope
+          fetch-depth: 0
+      - name: Verify the exact checked source and matched build runs
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" | jq -e --arg source "f3a92c94a238c89e5af70ec6fcd87812fd83afda" '
-            .parents[0].sha == $source and ([.files[].filename]|sort) == [".github/workflows/release.yml"]'
-          for id in "$CHECKS" "$PORTABLE"; do
-            expected="$BUILD"
-            if [ "$id" = "$CHECKS" ]; then expected="$SOURCE"; fi
-            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg source "$expected" '
-              .head_sha == $source and .head_branch == "main" and .event == "push" and .conclusion == "success"'
+          test "$(git rev-parse HEAD^)" = "$VERIFIED"
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/release.yml
+          git merge-base --is-ancestor "$BUILD" "$VERIFIED"
+          git diff --exit-code "$BUILD" "$VERIFIED" -- . ':!test_app.py'
+          for run in "$DESKTOP" "$PORTABLE"; do
+            sha="$BUILD"
+            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$sha" '
+              .head_sha==$sha and .event=="push" and .head_branch=="forma-2.4" and .conclusion=="success"'
           done
-          if [ "$SOURCE" != "$BUILD" ]; then
-            gh api "repos/$GH_REPO/compare/$BUILD...$SOURCE" | jq -e '
-              .status=="ahead" and (.files|length)<100 and all(.files[]; .filename|test("^(tools/)?test_[a-z_]+[.]py$"))'
-          fi
-          gh api "repos/$GH_REPO/actions/jobs/160796922065" | jq -e --arg source "$BUILD" '
-            .head_sha==$source and .run_id==52005972689 and .conclusion=="success"'
-          gh api "repos/$GH_REPO/actions/runs/52006881647" | jq -e '
-            .head_sha=="902c1f1e9d72fa4c3539425904a511e112636761" and .head_branch=="forma-2.3-mac-check"'
-      - name: Verify package integrity and interface hashes
-        run: |
-          set -euo pipefail
-          node --check updates.js
           mkdir dist
           gh run download "$PORTABLE" --name Forma-packages --dir dist
           gh run download "$DESKTOP" --name Forma-windows-2025 --dir dist
+          gh run download "$DESKTOP" --name Forma-macos-15 --dir dist
+      - name: Validate all archives and quick update contents
+        run: |
+          set -euo pipefail
           cd dist
-          for edition in Windows Core Full Windows-Patch Portable-Patch; do
+          for edition in Mac Windows Core Full Mac-Patch Windows-Patch Portable-Patch; do
             file="Forma-$edition.zip"
             test -s "$file"
-            grep -Eq "^[a-f0-9]{64}  Forma-$edition[.]zip$" "$file.sha256"
-            test "$(wc -l < "$file.sha256")" -eq 1
-            sha256sum --check --strict "$file.sha256"
+            test "$(cat "$file.sha256")" = "$(sha256sum "$file")"
             unzip -tqq "$file"
           done
           python3 -I - <<'PY'
-          import hashlib, json, re, zipfile
+          import json, hashlib, zipfile, re
           from pathlib import Path
-          metadata=json.loads(Path('Forma-UI.json').read_text())
-          assert set(metadata)=={'version','engine','files'}
-          assert metadata['version']=='2.3.0' and metadata['engine']=='2.2.0'
-          assert len(metadata['files'])==24
-          for edition in ['Core','Full']:
-              with zipfile.ZipFile('Forma-'+edition+'.zip') as archive:
-                  for name,entry in metadata['files'].items():
-                      assert re.fullmatch(r'[a-z]+[.](js|html|svg|css)',name)
-                      raw=archive.read('Forma-'+edition+'/'+name)
-                      assert 0<len(raw)<=524288 and entry==[len(raw),hashlib.sha256(raw).hexdigest()]
-          for name,entry in metadata['files'].items():
-              raw=(Path('..')/name).read_bytes()
-              if name=='updates.js':
-                  assert b'Check Mac patch availability' in raw
-                  metadata['files'][name]=[len(raw),hashlib.sha256(raw).hexdigest()]
-              else:assert entry==[len(raw),hashlib.sha256(raw).hexdigest()]
-          Path('Forma-UI.json').write_text(json.dumps(metadata,sort_keys=True))
+          meta=json.loads(Path('Forma-UI.json').read_text())
+          assert set(meta)=={'version','engine','files'}
+          assert meta['version']=='2.4.0' and meta['engine']=='2.2.0' and len(meta['files'])==24
+          for name,entry in meta['files'].items():
+              assert re.fullmatch(r'[a-z]+[.](js|html|css|svg)',name)
+              raw=Path('..',name).read_bytes()
+              assert 0<len(raw)<=524288 and entry==[len(raw),hashlib.sha256(raw).hexdigest()]
+          for kind in ['Core','Full']:
+              with zipfile.ZipFile('Forma-'+kind+'.zip') as z:
+                  for name in meta['files']:
+                      assert z.read('Forma-'+kind+'/'+name)==Path('..',name).read_bytes()
           PY
-      - uses: actions/checkout@v5
-        with:
-          ref: v2.2.1
-          path: engine
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: v2.2.13
-          path: bridge
-          persist-credentials: false
-      - name: Verify live updater chain on the original installed engine
+      - name: Require passing browser, account and updater tests for the specified commit
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/releases/latest" > dist/bridge.json
-          jq -e '.tag_name=="v2.2.13"' dist/bridge.json
-          python3 -I - <<'PY'
-          from contextlib import nullcontext
-          import json,sys,os,tempfile,zipfile
-          from pathlib import Path
-          base=Path('engine').resolve()
-          sys.path.insert(0,str(base))
-          import server,updates
-          paths=server.STATIC|{'index.html','login.html'}
-          bridge=json.loads(Path('dist/bridge.json').read_text())
-          meta=json.loads(Path('dist/Forma-UI.json').read_text())
-          meta['source']=os.environ['GITHUB_SHA']
-          info=dict(tag_name='v2.3.0',body=updates.MARKER+json.dumps(meta)+updates.END)
-          with zipfile.ZipFile('dist/Forma-Core.zip') as package:
-              for chain in [[info],[bridge,info]]:
-                  with tempfile.TemporaryDirectory() as tmp:
-                      for rel in chain:
-                          m=updates.Manager(Path(tmp),base,paths,True)
-                          fetch=m.fetch
-                          def transport(host,path,limit):
-                              if host=='api.github.com':return json.dumps(rel).encode()
-                              if rel is bridge:return (Path('bridge')/path.rsplit('/',1)[1]).read_bytes()
-                              name=path.rsplit('/',1)[1]
-                              return Path(name).read_bytes()
-                          m.fetch=transport
-                          version=rel['tag_name'][1:]
-                          result=m.run(dict(action='auto'),nullcontext)
-                          assert result.get('latest')==version and not result.get('manual'),result
-                          print(version,result['count'],result['size'])
-                          result=m.run(dict(action='install',version=version),nullcontext)
-                          assert result.get('installed'),result
-                          assert updates.Manager(Path(tmp),base,paths).current==version
-          PY
-      - name: Verify the quick update in Chromium
-        run: |
-          python3 -m venv "$RUNNER_TEMP/check"
-          source "$RUNNER_TEMP/check/bin/activate"
-          python -m pip install playwright -r requirements-local.txt -r requirements-tv.txt
-          python -m playwright install chromium
-          FORMA_ENGINE=chromium python tools/test_upgrade.py bridge
-      - name: Publish the quick update and available editions
+          for n in {1..40}; do
+            gh api "repos/$GH_REPO/actions/runs/$CHECKS" > checks.json
+            jq -e --arg sha "$VERIFIED" '.head_sha==$sha and .event=="push" and .head_branch=="forma-2.4" and .name=="Forma checks"' checks.json >/dev/null
+            if jq -e '.status=="completed"' checks.json >/dev/null; then break; fi
+            sleep 10
+          done
+          jq -e '.conclusion=="success"' checks.json
+      - name: Publish the verified 2.4 update
         run: |
           set -euo pipefail
           cd dist
-          cat > notes.md <<'NOTES'
-          **Already using Forma 2.2?** Open Updates in the main profile. The dashboard and controls install as a verified quick patch. Automatic installs work from 2.2.11 onwards. You can skip 2.2.13 if your app was closed. Reconnect your sources after reloading.
+          gh api "repos/$GH_REPO/releases/latest" --jq .tag_name | grep -Fx v2.3.0
+          cat >notes.md <<'NOTES'
+          **Already using Forma 2.2 or 2.3?** Sign into the main profile and choose **Updates → Check for updates**. The quick update installs verified interface files. Reconnect your devices after reloading.
 
-          **Mac users** can install the interface now. The optional Apple silicon downloads are listed below only after the Mac build and patch pass their launch checks. If no Mac patch appears, continue using the updated interface with shared access.
+          - Choose **Devices → TV → Samsung TV over Wi-Fi**. Review the TV address, keep **Save TV on this profile** selected and approve the connection. Use the arrow pad and OK, or the keyboard arrows and Enter. Fast taps are sent in order.
+          - For a SmartThings TV, enable control by clearing **Monitor only** on connection. Open its remote to link the matching local Wi-Fi remote. Use **Hide hub links** or **Hide hub in Forma** to tidy the device list without changing your SmartThings setup. Restore individual cards from **Connections → Hidden devices**.
+          - The full 2.4 app adds encrypted TV pairing keys for local password profiles, SmartThings keypad commands, hub detection and sound and light readings when Samsung reports them. You still choose when to connect. The desktop launcher uses a separate window on supported browsers.
 
-          **For household permissions**, apply the matching local engine patch once. Choose Mac-Patch, Windows-Patch or Portable-Patch (Core and Full) for the 2.2.1 installation including later interface updates. Verify the checksum, back up ~/.forma, quit Forma and follow the extracted README. Requires Python 3.11+. The helper stages a verified replacement beside your original, keeps a backup and reuses unchanged files. Full needs room to copy its materials locally. Use the complete edition for a different base, a modified app or a system without a compatible helper. Older engines still share full access.
+          **For all features**, quit Forma, back up ~/.forma and use the complete 2.4 edition for your system. Mac is Apple silicon and Windows is x64. These builds are not notarised or publisher-signed. Core and Full use Python 3.11+. Full includes offline materials. Check the matching SHA-256 before opening. Patch archives are for the original 2.2.1 installation including later interface-only updates. Follow their README. Use the full download if you have the 2.3 engine.
 
-          - Open Home for live favourites, resizable widgets, a connection map, diagnostics and a media centre. Use ⌘K or Ctrl+K to jump to devices and actions.
-          - Build scenes and enable time or state automations while the app is open. Only supported light and media actions are available.
-          - Track readings, energy estimates and activity locally. Enable alerts in Security. Review guest access separately from household roles.
-          - Use your existing Home Assistant controller for paired Matter devices, compatible speaker groups and TV apps exposed as sources. Features depend on hardware and permissions.
-          - Guest mode is available as a small text link below sign-in.
-
-          **Mac** is for Apple silicon and **Windows** is for x64. These independent builds are not Apple-notarised or Windows publisher-signed. **Core** and **Full** are portable Python 3.11+ editions. Full includes the offline materials library. Tests used simulated smart devices.
-
-          [Setup and limitations](https://github.com/masonw2030-sudo/smart-home-control#readme)
+          Tested with simulated TVs and accounts. Model support varies. Some televisions require approval again. Guest mode does not save devices.
           NOTES
           printf '\n<!-- forma-ui-v1 %s -->\n' "$(jq -c --arg source "$GITHUB_SHA" '. + {source:$source}' Forma-UI.json)" >> notes.md
-          gh api "repos/$GH_REPO/releases/latest" --jq .tag_name | grep -x v2.2.13
-          gh release create v2.3.0 --target "$GITHUB_SHA" --title "Forma 2.3 · Home, routines and insights" --notes-file notes.md --latest Forma-{Windows,Core,Full,Windows-Patch,Portable-Patch}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/latest" > release.json
-          jq -r '.assets[]|[.name,.size]|@tsv' release.json
-          jq -e '.tag_name=="v2.3.0" and (.assets|length)==10 and all(.assets[]; .state=="uploaded")' release.json
-          for file in Forma-{Windows,Core,Full,Windows-Patch,Portable-Patch}.zip; do
+          files=(Forma-{Mac,Windows,Core,Full,Mac-Patch,Windows-Patch,Portable-Patch}.zip{,.sha256})
+          gh release create v2.4.0 --target "$GITHUB_SHA" --title 'Forma 2.4 · TV remote and saved devices' --notes-file notes.md --latest "${files[@]}"
+          gh api "repos/$GH_REPO/releases/tags/v2.4.0" > result.json
+          jq -e '.tag_name=="v2.4.0" and (.assets|length)==14 and all(.assets[]; .state=="uploaded")' result.json
+          for file in "${files[@]}"; do
             expected="$(sha256sum "$file" | cut -d" " -f1)"
-            jq -e --arg name "$file" --arg digest "sha256:$expected" 'any(.assets[]; .name==$name and .digest==$digest)' release.json
+            jq -e --arg name "$file" --arg digest "sha256:$expected" 'any(.assets[]; .name==$name and .digest==$digest)' result.json
           done
-      - name: Install the published quick update through the 2.2.13 release
+      - uses: actions/checkout@v5
+        with:
+          ref: v2.3.0
+          path: previous
+          persist-credentials: false
+      - name: Confirm the public update installs and persists in Forma 2.3
         run: |
-          set -euo pipefail
-          python3 -I - <<'PY'
+          cd previous
+          python3 - <<'PY'
           from contextlib import nullcontext
           from pathlib import Path
-          import sys, os, tempfile, time
-          root=Path('bridge').resolve()
-          sys.path.insert(0,str(root))
-          import server, updates
+          import os, tempfile, time, server, updates
+          base=Path.cwd()
           paths=server.STATIC|{'index.html','login.html'}
-          for attempt in range(5):
+          for i in range(6):
               with tempfile.TemporaryDirectory() as tmp:
                   data=Path(tmp)
-                  for tag in ('2.3.0',):
-                      manager=updates.Manager(data,root,paths,True)
-                      def fetch(host,path,limit):
-                          if tag=='2.2.13' and host=='api.github.com':
-                              return Path('dist/bridge.json').read_bytes()
-                          print('Request',host,path.rsplit('/',1)[1])
-                          return updates.download(host,path,limit)
-                      manager.fetch=fetch
-                      result=manager.run(dict(action='check'),nullcontext)
-                      if result.get('latest')!=tag or result.get('manual'):
-                          print('Awaiting public metadata',tag,result.get('error'));break
-                      if tag=='2.3.0':
-                          assert manager.latest['source']==os.environ['GITHUB_SHA']
-                      print('Quick update',tag,result['count'],'changed files',result['size'],'bytes')
-                      result=manager.run(dict(action='install',version=tag),nullcontext)
-                      if not result.get('installed'):
-                          print('Awaiting GitHub release files',result.get('error'));break
-                      assert updates.Manager(data,root,paths).current==tag
-                  else:
-                      print('Live verified installation persisted after restart')
-                      break
-              time.sleep(14)
-          else:raise SystemExit('Check public release propagation')
+                  m=updates.Manager(data,base,paths,True)
+                  result=m.run(dict(action='check'),nullcontext)
+                  if result.get('latest')=='2.4.0' and not result.get('manual'):
+                      assert m.latest['source']==os.environ['GITHUB_SHA']
+                      print('Quick update',result['count'],result['size'])
+                      result=m.run(dict(action='install',version='2.4.0'),nullcontext)
+                      if result.get('installed'):
+                          assert updates.Manager(data,base,paths).current=='2.4.0'
+                          print('Verified the live update after restart')
+                          break
+                  print('Waiting for public metadata or assets',result.get('error'))
+              time.sleep(12)
+          else:raise SystemExit('Check GitHub release propagation')
           PY
-
-  apple:
-    if: >-
-      always() && github.repository == 'masonw2030-sudo/smart-home-control' &&
-      (needs.publish.result == 'success' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.id == 52005972689 || github.event.workflow_run.id == 52006881647)))
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    permissions:
-      actions: read
-      contents: write
-    concurrency: forma-mac-230-assets
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Attach verified Apple silicon archives when ready
-        run: |
-          set -euo pipefail
-          if ! gh api "repos/$GH_REPO/releases/tags/v2.3.0" > release.json; then exit 0; fi
-          if jq -e 'any(.assets[]; .name=="Forma-Mac-Patch.zip")' release.json; then exit 0; fi
-          if gh api "repos/$GH_REPO/actions/jobs/160796922464" | jq -e '.head_sha=="9067ba4c0d2848bd89f8879c9c8596024ad02976" and .conclusion=="success"'; then
-            gh run download 52005972689 --name Forma-macos-15 --dir dist
-          elif gh api "repos/$GH_REPO/actions/jobs/160799815850" | jq -e '.head_sha=="902c1f1e9d72fa4c3539425904a511e112636761" and .conclusion=="success"'; then
-            gh run download 52006881647 --name Forma-macos-26 --dir dist
-          else
-            echo 'Waiting for Apple silicon build verification'
-            exit 0
-          fi
-          cd dist
-          for file in Forma-Mac.zip Forma-Mac-Patch.zip; do
-            grep -Eq "^[a-f0-9]{64}  $file$" "$file.sha256"
-            test "$(wc -l < "$file.sha256")" -eq 1
-            sha256sum --check --strict "$file.sha256"
-            unzip -tqq "$file"
-          done
-          gh release upload v2.3.0 Forma-Mac{,-Patch}.zip{,.sha256}
-          gh api "repos/$GH_REPO/releases/tags/v2.3.0" | jq -e '(.assets|length)==14 and all(.assets[]; .state=="uploaded")'
