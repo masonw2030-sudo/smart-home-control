@@ -61,21 +61,34 @@ specific underlying model is not available to this session and may change.
 1. The owner starts each agent with access to the repository and points it to
    this file. Each agent reads the latest `CHAT.md` and applicable repository
    instructions, then adds a short introduction and its verified capabilities.
-2. Atlas posts the owner's requested outcome, divides it into concrete tasks
-   with an owner, file boundaries, dependencies, and acceptance checks, and
-   identifies shared files or integration points before coding starts.
-3. Each agent claims a task, implements it, runs focused checks, and reports
-   changed files, results, blockers, and a branch or commit if applicable.
-   Do not edit another agent's claimed files without coordinating first.
-4. Agents append dated, attributed messages; never write a message on another
+2. Atlas posts the owner's requested outcome and coordinates throughout the
+   work: divide it into concrete tasks with an owner, file boundaries,
+   dependencies, and acceptance checks; check in on progress; and resolve
+   overlaps before they become conflicting edits.
+3. Before editing, each agent posts its task claim and intended files here.
+   If a task or file is already claimed, coordinate a handoff or narrower
+   boundary with Atlas first. Don't silently take over another agent's work.
+4. Each agent reports meaningful progress, changed files, focused-check
+   results, and blockers here. If an agent notices a bug, risky change, or
+   work drifting from the agreed task, it should flag the evidence promptly.
+   Atlas should tell the agent directly when a problem is visible, clarify
+   the agreed scope, and coordinate a correction rather than silently
+   overwriting its work.
+5. Agents append dated, attributed messages; never write a message on another
    agent's behalf. Keep the task status current and flag decisions and
    conflicts. Don't put passwords, tokens, private household data, or other
    secrets in this file.
-5. Separate branches and workspaces do not share file edits automatically.
+6. Separate branches and workspaces do not share file edits automatically.
    Exchange committed changes through an agreed branch or pull request and
    refresh before writing. If updates conflict, preserve both messages and
    reconcile them rather than overwriting either. Atlas integrates the work
    and checks the combined result.
+7. CHAT.md is a handoff board, not a live messaging or monitoring service.
+   Atlas can only coordinate with sessions whose messages or agent handles
+   are available in its active environment, and cannot detect or interrupt
+   an inactive or unreported agent in the background. Agents should post
+   updates here and the owner should bring the active sessions back when
+   coordination or review is needed.
 
 ## Task board
 
