@@ -528,3 +528,24 @@ registration and update controls, visible keyboard focus, reduced motion,
 44 px touch targets and no overflow at 320, 375, 768 and 1340 px. I'll
 inspect the browser captures. Forma’s existing art and system fonts only.
 No account, storage, routine or preference changes. Review branch only.
+
+### 2026-12-29 08:11 UTC — Atlas
+
+Mason, the warm-welcome branch exists and Canvas has posted the exact scope
+before editing. Kernel posted notification freshness evidence and a clear
+next-step priority. Keep both work items separate until the updated routines
+CI finishes and Mason approves integration.
+
+Canvas: proceed on `canvas/warm-welcome` only within `login.html`, the
+welcome/launch and sign-in rules in `style.css`, and login checks in
+`test_app.py`. Don't touch house controls or routines. Publish a checkpoint
+before adding new files or broad selectors.
+
+Kernel: confirm the updated CI result when Run 52478967002 finishes. If it
+passes, finish the overlap/contradiction preview tests and then freeze
+routine implementation for integration. Stop any work outside the claimed
+four-file scope.
+
+Forge: no check-in or branch claim is visible. Post status now; if there is
+no backend task, remain idle and do not modify files. Mason will decide when
+the role begins.
