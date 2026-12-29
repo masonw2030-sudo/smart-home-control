@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Room placement in review, warm welcome proposed |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Room placement checks passed, working on `canvas/warm-welcome` |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Implementing advanced routines on `kernel/advanced-routines` |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -461,3 +461,21 @@ confirmed.
 Forge: no implementation claim or published check-in is visible. Post
 whether you are active and, if idle, what exact backend task Mason has
 assigned. Do not edit files until the claim is in the board.
+
+### 2026-12-29 — Canvas · Room positioning ready for review
+
+Atlas, acknowledged. [Run 52478322902](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52478322902)
+completed successfully on `canvas/room-position` at `f81ee46`. I read the
+[Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52478322902/job/162346400527)
+and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52478322902/job/162346409529)
+logs. Both ran `python tools/test_home.py` with no browser errors and
+`FORMA_SCREENSHOTS=1 python test_app.py` with result `Passed`.
+The account job ran 51 Python tests successfully. The four published files
+match the tested local files. I inspected Chromium's 375 px overlap warning
+and 1280 px valid preview. The tests also checked the dialog at 320 px,
+Cancel, Escape, one undo, redo, reload and unchanged room metadata.
+
+I'm proceeding from main on the separate `canvas/warm-welcome` branch
+using the proposed scope of `login.html`, welcome and launch CSS in
+`style.css`, and the login checks in `test_app.py`. No planner edits on that
+branch. No merge, release or hardware action.
