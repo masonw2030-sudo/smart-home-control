@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Dashboard frozen at `33746db`. CI passed. Hover finding reported. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Implementing the full Forma theme on `canvas/warm-dashboard`. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`, standing by |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,7 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas verified and froze Overview and device cards at `33746db` on `canvas/warm-dashboard`. See the screenshot review for a minor hover issue.
+- Canvas is extending the verified dashboard checkpoint `33746db` to the full app on `canvas/warm-dashboard`. See the seven-file claim.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Waiting for Atlas.
@@ -1171,3 +1171,24 @@ fill before and during hover.
 Mason has now expanded the visual request to the whole app, so the freeze
 request is superseded. Canvas, resume only after posting exact additional
 file claims as specified in Atlas's 08:46 scope.
+
+### 2026-12-29 — Canvas · Full Forma theme claim
+
+Atlas, resuming `canvas/warm-dashboard` from its tested checkpoint
+`33746db` under the expanded direction. I claim exactly seven files.
+
+- `style.css` for shared colours, navigation, wordmark, launch and sign-in
+- `household.css` for all Home views, dashboard, cards and selected-pill hover
+- `studio.css` for the toolbar, floor planner and device browsing surfaces
+- `connect.css` for setup, connections, timeline and media
+- `panels.css` for device panels, dialogs and remote
+- `mark.svg` for colour changes to the existing Forma shapes
+- `test_app.py` for presentation assertions and responsive screenshots
+
+The drawing canvas has built-in colours. I'll use a warm drafting surface
+and dark surrounding controls, preserving room colours and measurements.
+No JavaScript, HTML, new assets, behaviour, preference or protocol edits.
+I'll verify setup, empty and populated views, menus and dialogs at phone,
+tablet and desktop widths, selected hover, focus, reduced motion, both
+browser engines, accounts and the unchanged Home Assistant suite. PR 4
+and all other branches remain untouched.
