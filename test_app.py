@@ -159,6 +159,25 @@ def exercise():
             if os.getenv("FORMA_SCREENSHOTS"):
                 page.screenshot(animations="disabled", path=f"previews/{name}.png", full_page=not page.locator("dialog[open]").count())
 
+        def check_surface(selector, sizes):
+            for width, height, screenshot in sizes:
+                page.set_viewport_size({"width": width, "height": height})
+                problems = page.locator(selector).evaluate("""root => {
+                    const visible = [...root.querySelectorAll('button, input, select, summary')]
+                        .filter(el => el.getClientRects().length);
+                    const invalid = visible.filter(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.left < 0 || r.right > innerWidth || r.width < 44 || r.height < 44;
+                    }).map(el => el.outerHTML.slice(0, 100));
+                    if (root.scrollWidth > root.clientWidth) invalid.push("content overflow");
+                    if (document.documentElement.scrollWidth > innerWidth) invalid.push("page overflow");
+                    if (getComputedStyle(root).colorScheme !== "dark") invalid.push("missing dark surface");
+                    return invalid;
+                }""")
+                assert not problems, (selector, width, problems)
+                if screenshot:
+                    capture(screenshot)
+
         capture("empty")
         assert page.locator("#rooms .entry").count() == 0
         click("#top")
@@ -879,10 +898,35 @@ def exercise():
                     assert page.locator("#cards article").count()==7
                     assert page.locator("#cards article:has-text('-1.25 °C')").count()==1
                     assert page.locator("#cards article:has-text('45.15 %')").count()==1
+                    # Use the seven fixture devices. Only navigate and inspect presentation.
+                    page.emulate_media(reduced_motion="reduce")
+                    click('[data-tab="overview"]')
+                    page.wait_for_selector("#homeBody .h-hero img")
+                    assert page.locator(".h-hero img").evaluate("el => getComputedStyle(el).animationName === 'none'")
+                    check_surface("#overview", [(320, 640, "dashboard-compact"), (375, 812, None),
+                                                (768, 1024, "dashboard-tablet"), (1340, 820, None)])
+                    click('#homeViews button:text-is("Routines")')
+                    assert page.locator("#overview").evaluate("el => getComputedStyle(el).colorScheme !== 'dark'")
+                    click('#homeViews button:text-is("Overview")')
+                    click('[data-tab="devices"]')
+                    check_surface("#cards", [(320, 640, "cards-compact"), (375, 812, "cards-mobile"),
+                                             (768, 1024, "cards-tablet"), (1340, 820, None)])
+                    page.focus("#search")
+                    page.keyboard.press("Tab")
+                    assert page.evaluate("""() => {
+                        const active = document.activeElement, style = getComputedStyle(active);
+                        return active.closest('#devices') !== null && active.matches(':focus-visible') &&
+                            style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
+                    }""")
+                    assert page.locator("#cards .toggle").first.evaluate(
+                        "el => getComputedStyle(el, '::after').transitionDuration === '0s'")
+                    page.emulate_media(reduced_motion="no-preference")
+                    page.locator(":focus").evaluate("el => el.blur()")
                     capture("devices")
                     click("#rows")
                     assert page.get_attribute("#rows","aria-pressed")=="true"
                     capture("list")
+                    check_surface("#cards", [(320, 640, "cards-list-compact"), (768, 1024, "cards-list-tablet")])
                     page.set_viewport_size({"width":375,"height":860})
                     assert page.evaluate("document.body.scrollWidth<=innerWidth")
                     click("#tiles")

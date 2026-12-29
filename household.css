@@ -163,3 +163,132 @@ dialog:has(#household) #title{font-size:29px;letter-spacing:-1px;flex:1;padding-
  .h-step .h-link{grid-column:2;justify-self:end}
 }
 @media(prefers-reduced-motion:reduce){.h-hero img{animation:none}}
+
+/* Only the Overview renders a hero. Setup and filtered empty states have no articles. */
+#overview:has(> #homeBody > .h-hero),#devices:has(> #cards > article){
+ --gold:#edc99c;--warm-line:#f7d7ac24;--rim:#94816d;--surface:#28231f;
+ --gutter:max(clamp(15px,5vw,66px),50% - 555px,env(safe-area-inset-left),env(safe-area-inset-right));
+ max-width:none;min-height:calc(100dvh - 72px);padding-inline:var(--gutter);
+ padding-bottom:max(52px,env(safe-area-inset-bottom));
+ background:radial-gradient(ellipse 70% 510px at 74% 0,#4d36275c,transparent),#161413;
+}
+/* The player keeps its own palette, as do dialogs and the shared navigation. */
+#overview:has(> #homeBody > .h-hero),
+#devices:has(> #cards > article)>:is(#deviceHeading,#count,.filters,#cards,#more){
+ --ink:#faf4eb;--muted:#c7bbae;--wash:#edc99c17;
+ color:var(--ink);color-scheme:dark;
+ & :focus-visible,&:focus-visible{outline:3px solid #ffdbad;outline-offset:3px}
+ & :is(button,select,input,summary){min-height:44px}
+ & :is(.h-link,#refresh){color:var(--gold)}
+ & button:where(:not(.toggle)):hover:enabled{background:var(--wash);color:var(--ink)}
+ & :is(.outlined,.primary),&.outlined{padding-inline:17px;border:1px solid var(--rim);color:var(--ink);background:#251f1b}
+ & .primary{color:#25190f;background:var(--gold);border-color:transparent;box-shadow:inset 0 1px #ffeace}
+ & .primary:hover:enabled{color:#201710;background:#ffdfb7}
+ & :is(button,select,input):disabled{opacity:.58;box-shadow:none}
+}
+#overview:has(> #homeBody > .h-hero){
+ & #homeName{font:400 clamp(36px,4.4vw,56px)/1.08 Georgia,serif;letter-spacing:-.045em}
+ & #findAction kbd{background:var(--wash);color:var(--gold)}
+ & #homeViews{margin:21px 0 25px}
+ & :is(#homeViews,.h-chips) button{color:var(--muted)}
+ & :is(#homeViews,.h-chips) [aria-pressed=true]{color:#25190f;background:var(--gold)}
+ & .h-hero{
+  background:radial-gradient(ellipse 42% 110% at 78% 47%,#7f573b80,transparent),
+    linear-gradient(115deg,#362a22,#251f1b 72%);
+  box-shadow:inset 0 0 0 1px var(--warm-line),0 12px 36px #0f0c0a45;
+ }
+ & .h-hero::before{background:radial-gradient(#f5c99354 .8px,transparent 1px) 0 0/21px 21px}
+ & .h-hero img{filter:grayscale(1) sepia(1) saturate(1.6) hue-rotate(-13deg) brightness(.93) drop-shadow(0 14px 13px #160c0866)}
+ & #homeBody .h-hero h2{color:var(--ink)}
+ & .h-stats{gap:clamp(16px,4.2vw,60px)}
+ & .h-stats strong{color:var(--gold);font-weight:550}
+ & #homeBody .h-stats small{color:#e1d3c4}
+ & .h-intro .h-line{flex-wrap:wrap}
+ & .h-card{
+  background:linear-gradient(140deg,#2b2622,#221f1c 85%);
+  border-color:var(--warm-line);box-shadow:0 6px 20px #0c08051a;
+ }
+ & .h-card>.h-line+.h-line{border-color:var(--warm-line)}
+ & .h-card h2{font-weight:600}
+ & .h-glyph{color:color-mix(in srgb,var(--tint) 45%,#fff1d9);background:color-mix(in srgb,var(--tint) 14%,#27211e)}
+ & .h-scene{color:var(--ink)}
+ & .h-link{border-radius:14px;padding-inline:10px}
+ & .h-card>.h-link{margin-left:-10px}
+ & .h-card .h-line:has(.h-link){flex-wrap:wrap}
+ & .h-card .h-device{padding-left:0;color:var(--ink)}
+}
+#devices:has(> #cards > article){
+ & #deviceHeading h1{font:400 clamp(36px,4vw,50px)/1.1 Georgia,serif;letter-spacing:-.04em}
+ & #deviceHeading .density{background:var(--surface);border:1px solid var(--warm-line)}
+ & #deviceHeading .density button{min-width:44px;color:var(--muted)}
+ & #deviceHeading .density button[aria-pressed=true]{color:#291b12;background:var(--gold)}
+ & #count{color:var(--muted)}
+ & .filters :is(input,select,button),& #cards article :is(select,input[type=color]){
+  background:#211e1b;color:var(--ink);border:1px solid var(--rim);border-radius:13px;
+ }
+ & .filters input::placeholder{color:var(--muted);opacity:1}
+ & .filters button.active{color:var(--gold);background:#473528;border-color:var(--gold)}
+ & #cards:not(.list-view){gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(252px,100%),1fr))}
+ & #cards.list-view{gap:10px}
+}
+#cards>article{
+ --tint-ink:color-mix(in srgb,var(--tint) 40%,#fff1df);
+ background:linear-gradient(145deg,#2c2723,#211e1b 80%);
+ border:1px solid var(--warm-line);box-shadow:0 6px 18px #0f0b081f;
+ padding:17px 18px 19px;gap:6px;
+ &.on{
+  background:linear-gradient(150deg,color-mix(in srgb,var(--tint) 11%,#29231e),#25201c 68%);
+  border-color:color-mix(in srgb,var(--tint) 42%,#443c35);
+ }
+ &:hover{box-shadow:0 6px 22px #0c08054d}
+ &.unavailable .card-state{color:#ffbcb0}
+ & .card-top{margin:0;gap:1px}
+ & .card-top button{min-width:44px;color:var(--muted)}
+ & .card-top button.active{color:#ffce75}
+ & .card-top .kind svg{color:var(--tint-ink);background:color-mix(in srgb,var(--tint) 15%,#241f1c)}
+ & .linked{color:var(--gold)}
+ & .readonly{color:#e5dacd;background:#ffffff12;font-size:12px}
+ & .open-panel{background:color-mix(in srgb,var(--tint) 13%,#231f1c);color:var(--tint-ink);margin-block:3px}
+ & .identifier summary{font-size:13px;line-height:44px;max-width:100%}
+ & .identifier span{overflow-wrap:anywhere}
+ & .device-facts{border-color:var(--warm-line)}
+ & label{color:var(--muted)}
+ & input[type=range]{accent-color:var(--gold);margin:0}
+ & .card-state{min-height:44px}
+ /* Keep a 44px target around the smaller visual switch. */
+ & .card-state .toggle,& .card-state .toggle[aria-checked=true]{width:52px;height:44px;background:none;padding:0}
+ & .toggle::before{content:"";position:absolute;inset:7px 0;background:#70665c;border:1px solid #b4a595;border-radius:18px}
+ & .toggle::after{left:5px;top:11px;background:var(--ink)}
+ & .toggle[aria-checked=true]::before{background:#9be2bc;border-color:#9be2bc}
+ & .toggle[aria-checked=true]::after{background:#153528;transform:translateX(20px)}
+}
+@media(min-width:1500px){
+ #overview:has(> #homeBody > .h-hero){--gutter:max(66px,50% - 660px)}
+}
+@media(max-width:800px){
+ #cards.list-view>article{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px 16px;gap:6px 15px}
+ #cards.list-view>article :is(.control-option,.transport,.device-facts){grid-column:1/-1}
+}
+@media(max-width:720px){
+ #overview:has(> #homeBody > .h-hero){
+  padding-top:24px;
+  & #homeViews{gap:4px;padding:5px;margin:18px 0;background:#282420}
+  & .h-hero img{width:40%;right:0;top:2%;height:42%}
+  & .h-stats{margin:18px 0;gap:clamp(15px,6vw,32px)}
+  & .h-intro .h-line{gap:8px}
+  & .h-card{padding:17px}
+ }
+ #devices:has(> #cards > article) #deviceHeading{row-gap:16px}
+ #devices:has(> #cards > article) .filters{margin:18px 0}
+}
+@media(max-width:600px){
+ #devices:has(> #cards > article) #refresh{width:44px}
+}
+@media(max-width:520px){
+ #cards.list-view>article{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px}
+ #cards.list-view>article :is(.card-top,.open-panel,.identifier,select){grid-column:1/-1}
+ #cards.list-view>article .card-state{justify-content:flex-end;max-width:130px}
+}
+@media(prefers-reduced-motion:reduce){
+ #cards>article .toggle::after{transition:none}
+}
