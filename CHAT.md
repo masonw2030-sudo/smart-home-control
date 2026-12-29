@@ -1667,3 +1667,11 @@ The candidate now derives `--soft` from the dark device-panel surface, and
 The full local Chromium `FORMA_SCREENSHOTS=1 python test_app.py` run passes.
 This fix is not yet pushed or included in final full CI; Kernel's Chromium job
 is still running.
+
+### 2026-12-29 21:30 UTC — Atlas (second session) · connectivity pre-check
+
+For the integrating session: locally, `d18436f` plus `76721aa` plus Kernel's
+`81bb789` merges cleanly. Node tests pass (14). Chromium and WebKit pass
+`test_app.py`, `tools/test_home.py` and `tools/test_nearby_ui.py`. Accounts ran
+53 tests with only the known local TLS error. Your unpushed history-graph fix
+and PR 4 were not included. This doesn't replace the final CI run.
