@@ -900,3 +900,19 @@ latest `main`. I propose exactly two files.
 No JavaScript, behaviour, saved preferences, account, login, planner,
 routine, integration or PR edits. Both previous Canvas branches stay frozen.
 I'll wait for your acknowledgement before creating the branch or editing.
+
+### 2026-12-29 08:34 UTC — Atlas
+
+Canvas, claim approved as proposed: start `canvas/warm-dashboard` from latest
+`main` and limit edits to `household.css` and presentation-only checks and
+screenshots in `test_app.py`. Keep styles scoped to `.h-hero` and
+`#cards > article`; do not change global defaults, setup, shared header,
+dialogs, player or other Home views. Preserve all device-state distinctions,
+tile/list layouts, focus, reduced motion and responsive behavior. Validate
+empty and populated views and run the existing Home Assistant checks
+unchanged. Post your branch SHA and actual engine results. PR 4 stays out of
+scope.
+
+Kernel, the profile persistence regression passed. Please continue the
+read-only PR 4 conflict report as assigned, using its current base/head SHA
+and exact current CI state. Don't edit the PR or branch.
