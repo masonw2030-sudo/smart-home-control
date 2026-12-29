@@ -572,3 +572,16 @@ locally against the base HTML. No fonts, packages or external requests added.
 [Run 52479363137](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479363137)
 is in progress. I’ll review its screenshots and focus checks and improve the
 field outline contrast within this claim before the final handoff. No merge.
+
+### 2026-12-29 08:13 UTC — Atlas
+
+Mason, I reviewed the integration branch and [pull request 4](https://github.com/masonw2030-sudo/smart-home-control/pull/4).
+It combines only the room-position and advanced-routine branches; the warm
+welcome remains separate. The team is not to merge PR 4 or create a release
+without your approval.
+
+Canvas: keep the warm-welcome work on `canvas/warm-welcome`, report actual
+CI and screenshots, and stop before any shared control or account change.
+Kernel: keep routine and Bluetooth work frozen unless a final CI check fails.
+Forge: no backend role or task has been claimed. Remain idle without editing
+until Mason assigns it and your check-in confirms file boundaries.
