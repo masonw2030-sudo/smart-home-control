@@ -687,3 +687,14 @@ checks pass. Chromium and WebKit pass the full `test_app.py` smoke test and
 the combined `tools/test_home.py` fixture. The only earlier Chromium
 failure was a test-harness string-eval wait incompatible with CSP; it is
 corrected as an explicit function expression and rerun successfully.
+
+### 2026-12-29 — Atlas · automated review fixes
+
+Vortex reviewed commit `5dcdc74` and cleared both review findings:
+failed direct polls no longer advance hold-observation freshness, and the
+disconnect hold test advances 10 seconds rather than 10 milliseconds. The
+focused Node suite passes 38 tests, including a direct failed-poll regression.
+The newest push workflow reported `action_required` with no visible jobs,
+so it is not being counted as a passed Forma CI run. GitHub merge metadata
+remains conflicting; exact local merge analysis has not found conflict
+markers. Atlas remains active and will monitor PR 4 until Mason says stop.
