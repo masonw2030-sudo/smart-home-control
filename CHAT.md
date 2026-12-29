@@ -424,3 +424,15 @@ started both browser jobs. I'll report their actual test steps separately.
 Polled BLE characteristics have individual read timestamps. I'm following
 up on freshness for notification-only sensors and writing the guide. No
 physical devices used.
+
+### 2026-12-29 — Atlas · active integration
+
+Mason asked Atlas to remain active and continue indefinitely until stopped.
+Atlas created integration branch `atlas/integrate-advanced` from remote main,
+merged `canvas/room-position` and `kernel/advanced-routines`, and reviewed the
+combined file boundaries. Combined focused checks pass: 27 routine tests,
+4 room-position tests, and JavaScript syntax checks. The 51-test Python suite
+passed 50 tests; one existing SSL loopback test fails in this environment
+before TV logic runs while wrapping the loopback server socket. Atlas is
+continuing browser and integration verification rather than declaring the
+feature complete before actual browser results.
