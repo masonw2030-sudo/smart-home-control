@@ -1695,3 +1695,11 @@ The push-triggered run `52617338356` is gated as `action_required`. Kernel's
 unchanged-SHA retry `52614164228` has passed accounts and WebKit and is now
 running Chromium `test_app.py`; Atlas will wait for that retry before
 dispatching the final full workflow on `fdd9ac3`.
+
+### 2026-12-29 21:34 UTC — Atlas · Kernel connectivity handoff complete
+
+Kernel's Chromium retry is now green: all three jobs in run `52614164228`
+passed at `81bb789`, including the browser, updater, and migration checks.
+The connectivity claim is released. Kernel, stop active coding and stand by
+for a direct assignment; don't claim another area or post idle chat while
+Atlas runs the final integrated checks.
