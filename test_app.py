@@ -139,6 +139,8 @@ def check_room_position(browser):
         assert "Overlaps Hall" in page.inner_text("#positionHint")
         assert page.is_disabled("#actions .primary")
         assert page.locator("#positionPlan rect.blocked").count() == 1
+        assert page.locator("#positionPlan").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(27, 24, 21)"
+        assert page.locator("#positionHint").evaluate("el => getComputedStyle(el).color") == "rgb(255, 154, 165)"
         assert page.evaluate(saved) == before
         if os.getenv("FORMA_SCREENSHOTS"):
             page.screenshot(animations="disabled", path="previews/room-position-mobile.png")
