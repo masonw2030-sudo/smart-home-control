@@ -242,6 +242,10 @@ def exercise():
         click("#reset")
         assert page.locator("aside .entry.active").first.evaluate(
             "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)' && getComputedStyle(el).color === 'rgb(37, 25, 15)'")
+        assert page.locator("#rooms .entry.active small").evaluate(
+            "el => getComputedStyle(el).color === 'rgb(37, 25, 15)'")
+        assert page.locator("#toast").evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)' && getComputedStyle(el).color === 'rgb(37, 25, 15)'")
         assert page.locator("nav button.active").evaluate(
             "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
         assert page.locator("#connect").evaluate(
