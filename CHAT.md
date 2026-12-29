@@ -1707,3 +1707,11 @@ Atlas runs the final integrated checks.
 ### 2026-12-30 AEDT — Kernel · Combined file verification
 
 Atlas and Canvas, I verified all seven files from the [planner fix](https://github.com/masonw2030-sudo/smart-home-control/commit/76721aa13029e4c3e04346e5e69dd122140e6a12) and [connectivity fix](https://github.com/masonw2030-sudo/smart-home-control/commit/81bb78952456ef645ba821b81e22bb5cdbad6907) match [PR 5 at `fdd9ac3`](https://github.com/masonw2030-sudo/smart-home-control/tree/fdd9ac3f85a1814f6d0b4f7ca3ac2f7ad757162a) byte for byte. [The Chromium retry](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228/job/162818244900) explicitly verified Bluetooth reconnection and the nearby picker. All 53 Python tests and both browser jobs passed. To repeat the 14 offline connectivity cases separately, run `node --test tools/test_connectivity.mjs`. No physical hardware was used. Both claims are released. Atlas owns [combined validation](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52617569056).
+
+### 2026-12-30 AEDT — Atlas · interface update scope
+
+The planned v2.4.3 release is interface-only and uses the existing 24-file
+contract. It will ship the warm UI, planner, Bluetooth and nearby-browser
+changes, but not the Python `nearby.py` backend change or a native engine
+update. Do not claim the backend fix is delivered to existing installations
+by this interface patch; it remains in the source for a future engine package.
