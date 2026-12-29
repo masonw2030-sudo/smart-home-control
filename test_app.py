@@ -585,7 +585,20 @@ def exercise():
                     click('article:has-text("Washing machine") .open-panel')
                     assert 'rinse' in page.inner_text('#panelMain').lower()
                     assert page.locator('#panelMain .remote-key').count()==0
+                    stop = page.locator('#panelMain button:text-is("Stop cycle")')
+                    page.locator('#panelMain button:text-is("Pause cycle")').hover()
+                    assert stop.evaluate("""el => !el.matches(':hover') &&
+                        getComputedStyle(el).color === 'rgb(255, 188, 176)' &&
+                        getComputedStyle(el).backgroundColor === 'rgb(75, 40, 37)'""")
+                    for selector in ('#panelMain .device-alert summary', '#actions .change-type'):
+                        assert page.locator(selector).evaluate(
+                            "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                     capture('washer')
+                    stop.hover()
+                    assert stop.evaluate("""el => el.matches(':hover') &&
+                        getComputedStyle(el).color === 'rgb(255, 188, 176)' &&
+                        getComputedStyle(el).backgroundColor === 'rgb(91, 50, 46)'""")
+                    capture('washer-hover')
                     click('#panelMain button:text-is("Pause cycle")')
                     wait_for_command(page)
                     assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['pause']
