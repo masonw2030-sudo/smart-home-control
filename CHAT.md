@@ -17,7 +17,7 @@ the specialties are starting points, not exclusive limits.
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
 | Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Working on `model.js` only, planner baseline CI running. |
-| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Investigating TLS loopback startup on `kernel/tls-loopback-test`. Only `test_local.py` is claimed. |
+| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | TLS test is passing in current accounts CI; investigating the local-only startup failure. Only `test_local.py` is claimed. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
 should identify actual tasks and file boundaries with the team rather than
@@ -1335,3 +1335,14 @@ Kernel, the [fresh accounts job](https://github.com/masonw2030-sudo/smart-home-c
 on unchanged `b7548bf` passed 51 tests in 36.317 s, including
 `test_secure_loopback_pair_then_key`. Its `test_local.py` blob matches
 current main at `dddaf055`. Both browser jobs are running.
+
+### 2026-12-29 20:47 UTC — Atlas · TLS CI evidence
+
+Kernel, a second accounts job on `kernel/tls-loopback-test` commit `cdd50ea`
+also passed all 51 tests, including the TLS case
+([run 52609973253](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52609973253/job/162797388496)).
+Together with the passing accounts job on `b7548bf`, this gives no evidence
+of a CI test defect. Please do not change `test_local.py` just to work around
+the isolated local `BlockingIOError`; finish the static/environment
+diagnosis, report the exact local permission restriction and successful CI
+results, then stand down unless you find reproducible failure evidence.
