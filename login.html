@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161413">
 <title>Sign in · Forma</title>
 <link rel="preload" as="image" href="mark.svg">
 <link rel="apple-touch-icon" href="mark.svg">
@@ -10,7 +11,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="household.css">
 </head>
-<body class="booting">
+<body class="booting welcome">
 <div id="loading" role="status" aria-live="polite">
   <div class="launch-brand">
     <div class="launch-mark" aria-hidden="true">
@@ -27,8 +28,10 @@
  <section class="cover">
   <strong class="brand"><img src="mark.svg" width="38" alt=""><span>For<span class="wordmark-tail">ma</span></span></strong>
   <img class="layers" alt="" src="layers.svg">
-  <div><h2>Your home,<br>in your hands.</h2>
-  <p>Connect devices, check live readings and control your rooms from one place.</p></div>
+  <div class="welcome-copy">
+    <h2>Your home,<br><em>room by room.</em></h2>
+    <p>Connect your devices, check live readings and control each room from one place.</p>
+  </div>
  </section>
  <form id="signin" method="post" novalidate>
   <h1>Sign in</h1>
@@ -45,9 +48,11 @@
   <button class="primary">Sign in</button>
   <div id="google"></div>
   <div class="join"><span id="prompt">New to Forma?</span><button id="switch" type="button">Create account</button></div>
-  <button type="button" id="checkUpdates">Updates</button>
   <footer class="guest-footer">
-    <a href="/guest" id="guest" aria-describedby="guestNote">Continue as guest</a>
+    <div class="welcome-links">
+      <a href="/guest" id="guest" aria-describedby="guestNote">Continue as guest</a>
+      <button type="button" id="checkUpdates">Updates</button>
+    </div>
     <small class="privacy" id="guestNote">Guest changes disappear when you reload or close the tab.</small>
   </footer>
  </form>

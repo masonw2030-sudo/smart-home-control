@@ -244,6 +244,7 @@ function openConnection(target,token,monitor,saveFor='',manualType=false){
           if(d?.state!==old?.state)record((d?friendly(d):id)+' → '+(d?stateLabel(d):'removed'),'pulse');
           if(!haReady)return;
           if(d&&validEntity(d)){d.source='ha';byId.set(id,d)}else byId.delete(id);
+          window.formaHome?.checkHold(id);
           scheduleCards();
           break;
         }
@@ -289,9 +290,10 @@ async function addDirect(data,manualType=false){
   }
   const source={id,name,items,provider,address:data.address,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
   source.lastRead=Date.now();
+  source.pollMs=data.provider==='homeconnect'?300000:source.cloud?60000:15000;
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
-  },data.provider==='homeconnect'?300000:source.cloud?60000:15000);
+  },source.pollMs);
   sources.set(id,source);
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
@@ -312,6 +314,7 @@ async function pollDirect(source,cmd){
   if(!sources.has(id))return;
   if(cmd && (source.monitor || !source.items.some(d=>d.entity_id===cmd.entity && d.state===cmd.before)))throw Error('Device changed. Review its state and try again.');
   source.polling=(async()=>{
+    let succeeded=false;
     try{
       const response=await api('device',{id,action:cmd?'send':'read',...cmd});
       if(!sources.has(id))return;
@@ -322,6 +325,7 @@ async function pollDirect(source,cmd){
       }
       source.items=response.items;
       source.error='';
+      succeeded=true;
     }catch(err){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
@@ -335,7 +339,8 @@ async function pollDirect(source,cmd){
       source.items=source.items.map(d=>({...d,state:'unavailable'}));
       throw err;
     }finally{
-      source.polling=null;source.lastRead=Date.now();
+      source.polling=null;
+      if(succeeded)source.lastRead=Date.now();
       if(sources.has(id)){combine();reviewChannels(source)}
     }
   })();
@@ -871,25 +876,83 @@ window.formaHome=(()=>{
   function sceneButton(rule){
     const b=button(rule.name,()=>run(rule),'h-scene');b.prepend(glyph('play','purple'));b.disabled=running.has(rule.id)||restricted();return b;
   }
+  const week=[1,2,3,4,5,6,0],dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const durations=[0,10,30,60,120,300,600,900,1800,3600];
+  const actionTitles={turn_on:'Turn on',turn_off:'Turn off',media_pause:'Pause',media_play:'Play',mute:'Mute'};
+  const opposite={turn_on:'turn_off',turn_off:'turn_on',media_pause:'media_play',media_play:'media_pause'};
+  const durationText=s=>s===0?'Immediately':s<60?s+' seconds':s===60?'1 minute':s/60+' minutes';
+  const minute=d=>d.toTimeString().slice(0,5);
+  function repeatDays(r){
+    if(r.days===undefined)return week; // Existing daily routines.
+    return Array.isArray(r.days)&&r.days.every(d=>week.includes(d))?week.filter(d=>r.days.includes(d)):[];
+  }
+  function dayLabel(days){
+    return days.length===7?'Daily':days.join()==='1,2,3,4,5'?'Weekdays':days.join()==='6,0'?'Weekends':
+      days.map(d=>dayNames[d].slice(0,3)).join(', ');
+  }
+  function describeTrigger(r){
+    if(r.trigger==='manual')return 'Manual scene';
+    if(r.trigger==='time'){
+      const name=dayLabel(repeatDays(r));
+      return name?name+' at '+r.time:'Choose repeat days';
+    }
+    const op={is:'becomes',above:'rises above',below:'falls below'}[r.op];
+    return r.watch.name+' '+op+' '+r.value+(r.holdSeconds?' for '+durationText(r.holdSeconds):'');
+  }
+  // Construct local dates rather than adding 24 hours. Skip a missing spring
+  // minute, and consider only the first occurrence of a repeated autumn minute.
+  function nextOccurrence(r,now,lastDay){
+    const days=repeatDays(r),[hour,min]=r.time.split(':').map(Number);
+    for(let offset=0;offset<=14;offset++){
+      const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset,hour,min);
+      if(d>now&&minute(d)===r.time&&days.includes(d.getDay())&&dateKey(d)!==lastDay)return d;
+    }
+    return null;
+  }
+  function dayPicker(selected){
+    const box=make(''),chips=make('h-chips'),summary=caption('');
+    chips.id='ruleDays';chips.setAttribute('role','group');chips.setAttribute('aria-label','Repeat on');
+    summary.setAttribute('aria-live','polite');
+    const buttons=week.map(day=>{
+      const name=dayNames[day],b=button(name.slice(0,3),()=>{
+        selected.has(day)?selected.delete(day):selected.add(day);
+        paint();
+      });
+      b.setAttribute('aria-label',name);chips.append(b);return b;
+    });
+    function paint(){
+      buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(selected.has(week[i]))));
+      summary.textContent=selected.size===7?'Every day':selected.size?selected.size+' '+(selected.size===1?'day':'days')+' a week':'Choose at least one day.';
+    }
+    function preset(name,days){
+      return link(name,()=>{selected.clear();days.forEach(d=>selected.add(d));paint()});
+    }
+    box.append(node('strong','Repeat'),make('h-controls',preset('Every day',week),preset('Weekdays',week.slice(0,5)),preset('Weekends',[6,0])),chips,summary);
+    paint();return box;
+  }
   function routines(){
     root.append(line(node('h2','Scenes & automations'),button('New routine',()=>ruleForm(null,'time'),'primary')));
     const list=card('Saved routines');
     if(!state.rules.length)list.append(empty('Combine lights and playback in a scene, or use a time or device change to run it.','Create a scene',()=>ruleForm()));
     for(const r of state.rules){
-      const details=r.trigger==='manual'?'Manual scene':r.trigger==='time'?'Daily at '+r.time:r.watch.name+' '+r.op+' '+r.value;
+      const details=describeTrigger(r);
       const row=make('h-rule',label(r.name,details+' · '+r.steps.length+(r.steps.length===1?' action':' actions')+(r.condition?' · If '+r.condition.name+' is '+r.equals:'')));
-      const bar=make('h-controls',link('Edit',()=>ruleForm(r)),link('Run now',()=>run(r)));
-      if(r.trigger!=='manual')bar.append(button(armed.has(r.id)?'Pause':'Enable',()=>{
-        if(armed.has(r.id))armed.delete(r.id);
-        else if(r.steps.every(s=>actions(resolve(s)).some(([v])=>v===s.action))){
-          armed.set(r.id,{last:test(r),stamp:minute(),lastRun:0});
-        }else return notify('Reconnect the action devices and enable controls first.');
-        render();
-      },'outlined'));
+      const editRule=link('Edit',()=>ruleForm(r)),runNow=link('Run now',()=>run(r));
+      editRule.disabled=runNow.disabled=restricted()||running.has(r.id);
+      const bar=make('h-controls',editRule,link('Preview',()=>previewRoutine(r)),runNow);
+      if(r.trigger!=='manual'){
+        const toggleRule=button(armed.has(r.id)?'Pause':'Enable',()=>{
+          if(armed.has(r.id))armed.delete(r.id);
+          else if(!enableRoutine(r))return;
+          render();
+        },'outlined');
+        toggleRule.disabled=restricted()&&!armed.has(r.id);
+        bar.append(toggleRule);
+      }
       row.append(bar);list.append(row);
     }
     list.append(line(link('New scene',()=>ruleForm()),link('New automation',()=>ruleForm(null,'time'))));
-    root.append(list,caption('Enable automations for this tab after connecting devices. Keep Forma open and awake. Missed times are skipped. Actions run in order and may partially complete.'));
+    root.append(list,caption('Enable automations in one open, awake tab. Times are local. Missed times are skipped. Preview sends no commands. Run now skips the trigger but checks the condition.'));
   }
   function ruleForm(rule=null,initial='manual'){
     if(restricted())return notify('This profile cannot run routines.');
@@ -901,7 +964,7 @@ window.formaHome=(()=>{
     modal(rule?'Edit routine':'New routine','<label>Name<input id="ruleName" maxlength="48" placeholder="Movie night" required></label><div id="whenRule"></div><div id="guardRule"></div><h2>Actions</h2><div id="steps"></div>','Save',()=>{
       const name=$('ruleName').value.trim(),kind=trigger.value;
       if(!name||!steps.length)throw Error('Enter a name and at least one action.');
-      const read=el=>{const d=byId.get(el.value);if(!d)throw Error('Select a connected device.');return reference(d)};
+      const read=el=>{const d=resolve(choices.get(el.value));if(!d)throw Error('Select a connected device.');return reference(d)};
       const next={name,trigger:kind,id:rule?.id||uid(),time:time.value,op:op.value,value:value.value.trim(),
         watch:kind==='state'?read(watch):null,condition:condition.value?read(condition):null,equals:equals.value.trim(),
         steps:steps.map(({device,action})=>{
@@ -909,7 +972,12 @@ window.formaHome=(()=>{
           if(!actions(resolve(ref)).some(([v])=>v===action.value))throw Error('This action is no longer available.');
           return {...ref,action:action.value};
         })};
-      if(kind==='time'&&!time.value)throw Error('Choose a time.');
+      if(kind==='time'){
+        if(!time.value)throw Error('Choose a time.');
+        if(!days.size)throw Error('Choose at least one repeat day.');
+        next.days=week.filter(d=>days.has(d));
+      }
+      if(kind==='state')next.holdSeconds=Number(hold.value);
       if(kind==='state'&&(!next.value||(op.value!=='is'&&!Number.isFinite(+next.value))))throw Error('Enter a valid trigger value.');
       if(next.condition&&!next.equals)throw Error('Enter the required state.');
       if(next.watch&&next.steps.some(s=>s.id===next.watch.id))throw Error('The trigger cannot control itself.');
@@ -917,26 +985,37 @@ window.formaHome=(()=>{
       armed.delete(next.id);state.rules=state.rules.filter(r=>r.id!==next.id).concat(next);save();go(1);
     });
     $('ruleName').value=rule?.name||'';
+    const choices=new Map(entities.map(d=>[d.entity_id,reference(d)]));
     const inputs=entities.map(d=>[d.entity_id,friendly(d)+' · '+stateLabel(d)]);
-    const trigger=pick([['manual','Run manually'],['time','At a time each day'],['state','When a device changes']],rule?.trigger||initial,'triggerKind');
+    const trigger=pick([['manual','Run manually'],['time','At a scheduled time'],['state','When a device changes']],rule?.trigger||initial,'triggerKind');
     const time=node('input','');time.type='time';time.value=rule?.time||'18:00';
-    const watch=pick([['','Choose a device'],...inputs],rule?.watch?.id);
+    const watch=pick([['','Choose a device'],...inputs],resolve(rule?.watch)?.entity_id);
     const op=pick([['is','Becomes'],['above','Rises above'],['below','Falls below']],rule?.op);
     const value=node('input','');value.value=rule?.value||'';value.maxLength=64;value.placeholder='State or number';
     const watchRow=make('h-stack',field('Device',watch),line(field('Trigger',op),field('Value',value)));
-    const timeField=field('Local time',time);
-    trigger.onchange=()=>{watchRow.hidden=trigger.value!=='state';timeField.hidden=trigger.value!=='time'};trigger.onchange();
-    $('whenRule').append(field('When',trigger),timeField,watchRow);
+    const days=new Set(repeatDays(rule||{})),schedule=make('',field('Local time',time),dayPicker(days));
+    const hold=pick(durations.map(s=>[String(s),durationText(s)]),String(rule?.holdSeconds||0),'ruleHold');
+    const holdField=field('Keep matching for',hold);
+    trigger.onchange=()=>{
+      watchRow.hidden=holdField.hidden=trigger.value!=='state';
+      schedule.hidden=trigger.value!=='time';
+    };trigger.onchange();
+    $('whenRule').append(field('When',trigger),schedule,watchRow,holdField);
     const condition=pick([['','Always'],...inputs],rule?.condition?.id,'ruleCondition');
+    // Never turn an unavailable guard into "Always" just by opening the editor.
+    if(rule?.condition&&!resolve(rule.condition)){
+      condition.add(new Option('Reconnect '+rule.condition.name,'!missing',true,true));
+    }
     const equals=node('input','');equals.placeholder='Exact state, e.g. on';equals.value=rule?.equals||'';equals.maxLength=64;
     const guard=field('Required state',equals);condition.onchange=()=>guard.hidden=!condition.value;condition.onchange();
     $('guardRule').append(field('Only if',condition),guard);
     const steps=[];
     function append(step){
       if(steps.length>=12)return;
-      const device=pick([['','Choose a device'],...targets.map(d=>[d.entity_id,friendly(d)])],step?.id,'');
+      const device=pick([['','Choose a device'],...targets.map(d=>[d.entity_id,friendly(d)])],resolve(step)?.entity_id);
       const action=pick([]);device.setAttribute('aria-label','Action device');action.setAttribute('aria-label','Action');
-      device.onchange=()=>options(action,actions(byId.get(device.value)),step?.action);device.onchange();
+      device.onchange=()=>options(action,actions(resolve(choices.get(device.value))),step?.action);device.onchange();
+      if(step&&device.value&&action.value!==step.action)action.selectedIndex=-1;
       const entry={device,action};steps.push(entry);
       const row=make('h-step',device,action,link('Remove',()=>{steps.splice(steps.indexOf(entry),1);row.remove()}));
       $('steps').append(row);
@@ -948,43 +1027,194 @@ window.formaHome=(()=>{
       armed.delete(rule.id);state.rules=state.rules.filter(r=>r!==rule);save();dialog.close();go(1);
     },'danger'));
   }
-  const minute=()=>new Date().toTimeString().slice(0,5);
-  function test(r){
-    const d=resolve(r.watch);
-    if(!d||offlineDevice(d)||d.state==='unknown')return null;
+  function reading(ref,now=Date.now()){
+    let d=resolve(ref);
+    const source=d&&sources.get(d.source);
+    if(!source||source.error)return null;
+    if(source.pollMs&&(!Number.isFinite(source.lastRead)||source.lastRead>now||now-source.lastRead>source.pollMs+10000))return null;
+    // The displayed BLE value can lag a notification by 350 ms. Consult the
+    // live channel, including its own sample time for polled characteristics.
+    if(source.device){
+      const c=source.channels?.find(c=>'sensor.'+source.id+':'+c.spec.uuid===ref.id);
+      if(!source.device.gatt?.connected||!Number.isFinite(c?.lastRead)||c.lastRead>now)return null;
+      if(now-c.lastRead>(c.changed?60000:40000))return null;
+      d={...d,state:c.state,observed:c.changed?null:c.lastRead};
+    }
+    return offlineDevice(d)||!d.state?.trim()||d.state==='unknown'?null:d;
+  }
+  function matchesTrigger(r,d){
+    if(!d)return null;
     if(r.op==='is')return d.state.toLowerCase()===r.value.toLowerCase();
     const n=numeric(d);return n===null?null:r.op==='above'?n>+r.value:n<+r.value;
   }
-  async function run(r){
-    if(ended||restricted()||running.has(r.id))return;
-    if(r.condition){
-      const d=resolve(r.condition);
-      if(!d||offlineDevice(d)||d.state.toLowerCase()!==r.equals.toLowerCase()){notify('Condition not met.');return}
+  function guardProblem(r){
+    if(!r.condition)return '';
+    const d=reading(r.condition);
+    if(!d)return 'Condition device unavailable.';
+    return d.state.toLowerCase()===r.equals.toLowerCase()?'':'Condition not met.';
+  }
+  function actionProblem(s){
+    const d=resolve(s);
+    if(!d||!sources.has(d.source))return 'Reconnect the original device.';
+    if(readOnly(d))return 'Controls are read-only.';
+    if(!reading(s))return 'Device unavailable.';
+    if(busy.has(s.id))return 'Device busy.';
+    return actions(d).some(([key])=>key===s.action)?'':'Action unavailable.';
+  }
+  // Compare saved references, not display names or the current controller.
+  // Guards on the same entity with different required states cannot coincide.
+  function scheduleConflicts(r){
+    const conflicts=[],days=repeatDays(r);
+    const same=(a,b)=>a.id===b.id&&a.origin===b.origin;
+    for(const other of state.rules){
+      if(other.id===r.id||other.trigger!=='time'||other.time!==r.time)continue;
+      if(r.condition&&other.condition&&same(r.condition,other.condition)&&
+         r.equals.toLowerCase()!==other.equals.toLowerCase())continue;
+      const common=repeatDays(other).filter(d=>days.includes(d));
+      if(!common.length)continue;
+      const clashes=new Set();
+      for(const s of r.steps){
+        if(other.steps.some(t=>same(s,t)&&opposite[s.action]===t.action)){
+          clashes.add(s.name+' · '+actionTitles[s.action]+' / '+actionTitles[opposite[s.action]]);
+        }
+      }
+      if(clashes.size)conflicts.push({other,common,clashes});
     }
-    running.add(r.id);let done=0;
+    return conflicts;
+  }
+  // A snapshot only. Do not call run, evaluate, command or any network API.
+  function previewRoutine(r){
+    modal('Routine preview','<div id="routinePreview"></div>');
+    const box=$('routinePreview'),a=armed.get(r.id),now=new Date();
+    box.append(label(r.name,describeTrigger(r)));
+    if(r.trigger==='time'){
+      const next=nextOccurrence(r,now,a?.lastDay);
+      box.append(node('p',(a?'Enabled':'Paused')+' · '+(next?'Next scheduled time: '+when(next):'No scheduled day.')));
+      const conflicts=scheduleConflicts(r);
+      if(conflicts.length){
+        box.append(node('h2','Schedule conflicts'),caption('These routines request opposite actions. Check the times and conditions before enabling both.'));
+        for(const {other,common,clashes} of conflicts){
+          const status=a&&armed.has(other.id)?'Both enabled':'At least one paused';
+          box.append(make('h-rule',label(other.name+' · '+dayLabel(common)+' at '+r.time,status+' · '+[...clashes].join(', '))));
+        }
+      }
+    }else if(r.trigger==='state'){
+      const d=reading(r.watch),match=matchesTrigger(r,d);
+      const status=match===null?'Reading unavailable':a?.since!=null?
+        'Matching for '+Math.max(0,Math.floor((now-a.since)/1000))+' seconds':
+        match?'Already matches. A new crossing is needed.':'Waiting for a match';
+      box.append(node('p',(a?'Enabled':'Paused')+' · '+(d?stateLabel(d)+' · ':'')+status));
+    }
+    if(r.condition){
+      const d=reading(r.condition);
+      box.append(label('Only if '+r.condition.name+' is '+r.equals,d?'Currently '+stateLabel(d):'Reading unavailable'));
+    }
+    let blocked=restricted()?'This profile is read-only.':running.has(r.id)?'Already running.':guardProblem(r);
+    box.append(node('h2','If you ran it now'),caption(blocked||'The trigger would be skipped. Actions run in order.'));
+    r.steps.forEach((step,i)=>{
+      const reason=actionProblem(step);
+      const text=blocked?'Skipped':reason?'Would stop here':'Ready';
+      box.append(make('h-rule',label((i+1)+'. '+step.name+' · '+(actionTitles[step.action]||'Unknown action'),text+(reason?' · '+reason:''))));
+      blocked=blocked||reason;
+    });
+    box.append(caption('No commands sent. This snapshot cannot guarantee a device will respond.'));
+    $('actions').append(button('Refresh preview',()=>previewRoutine(r),'outlined'));
+  }
+  function enableRoutine(r,now=new Date()){
+    if(ended||restricted())return false;
+    const problem=r.steps.map(actionProblem).find(Boolean);
+    if(problem){notify(problem);return false}
+    if(r.trigger==='time'&&!repeatDays(r).length){notify('Choose repeat days first.');return false}
+    if(r.trigger==='state'&&!durations.includes(r.holdSeconds??0)){notify('Choose a valid duration.');return false}
+    const d=reading(r.watch);
+    armed.set(r.id,{last:matchesTrigger(r,d),source:d&&sources.get(d.source),since:null,
+      checked:+now,lastRun:null,lastDay:minute(now)===r.time?dateKey(now):null});
+    return true;
+  }
+  async function run(r,automatic=null){
+    if(ended||restricted()||running.has(r.id))return;
+    const guard=guardProblem(r);
+    if(guard){notify(guard);return}
+    running.add(r.id);let done=0,reason='';
     try{
       for(const s of r.steps){
-        const d=resolve(s);
-        if(!actions(d).some(([v])=>v===s.action)||ended)break;
-        if(!await command(d,s.action==='mute'?'volume_mute':s.action,s.action==='mute'?{is_volume_muted:true}:{}))break;
+        if(ended||restricted()||!state.rules.includes(r)||(automatic&&armed.get(r.id)!==automatic)){
+          reason='Stopped.';break;
+        }
+        reason=actionProblem(s);
+        if(reason)break;
+        if(!await command(resolve(s),s.action==='mute'?'volume_mute':s.action,s.action==='mute'?{is_volume_muted:true}:{})){
+          reason='Command not confirmed.';break;
+        }
         done++;
       }
-      const ok=done===r.steps.length,msg=r.name+' · '+done+' of '+r.steps.length+(r.steps.length===1?' action':' actions')+' accepted';
+      const ok=done===r.steps.length,msg=r.name+' · '+done+' of '+r.steps.length+(r.steps.length===1?' action':' actions')+' accepted'+(reason?' · '+reason:'');
       if(!ended){record(msg,ok?'check':'warning');notify(msg)}
     }finally{running.delete(r.id);updateView()}
   }
-  function evaluate(){
-    if(ended||restricted()||!armed.size)return;
-    const now=minute();
+
+  // HA and BLE batch card refreshes. A brief false or missing sample must break
+  // continuity even when a second event replaces it in the very same batch.
+  function checkHold(id){
+    if(!armed.size)return;
     for(const r of state.rules){
-      const a=armed.get(r.id);if(!a)continue;
-      const matches=test(r);
-      const fire=r.trigger==='time'?now===r.time&&now!==a.stamp:a.last===false&&matches===true;
-      a.last=matches;a.stamp=now;
-      if(fire&&Date.now()-a.lastRun>60000){a.lastRun=Date.now();void run(r)}
+      const a=armed.get(r.id);
+      if(!a||!r.holdSeconds||r.watch?.id!==id)continue;
+      const match=matchesTrigger(r,reading(r.watch));
+      if(match!==true){a.since=null;a.last=match}
     }
   }
-  setInterval(evaluate,10000);
+  function suspendHolds(){
+    for(const r of state.rules){
+      const a=armed.get(r.id);
+      if(a&&r.holdSeconds){a.since=null;a.last=null}
+    }
+  }
+  function stateDue(r,a,now){
+    const d=reading(r.watch,now),source=d&&sources.get(d.source),match=matchesTrigger(r,d);
+    const crossed=a.last===false&&match===true;
+    a.last=match;
+    if(!r.holdSeconds)return crossed;
+    // Don't count time in a sleeping tab, a clock jump, a stale poll or a
+    // different connection. Start again only after a fresh crossing.
+    const gap=now-a.checked;
+    a.checked=now;
+    const observed=source?.device?d.observed:source?.pollMs?source.lastRead:null;
+    if(document.hidden||gap<0||gap>5000||source!==a.source){
+      a.source=source;a.since=null;
+      if(document.hidden)a.last=null;
+      return false;
+    }
+    if(match!==true)a.since=null;
+    else if(crossed)a.since=now;
+    if(a.since===null)return false;
+    const due=a.since+r.holdSeconds*1000;
+    // Polled devices must supply a confirming observation at/after the deadline.
+    if(now<due||(observed!=null&&observed<due))return false;
+    a.since=null;return true;
+  }
+  function timeDue(r,a,now){
+    if(minute(now)!==r.time||!repeatDays(r).includes(now.getDay()))return false;
+    const day=dateKey(now);
+    if(a.lastDay===day)return false;
+    a.lastDay=day;
+    // A fall-back can repeat an hour even if the first occurrence was missed.
+    const first=new Date(now.getFullYear(),now.getMonth(),now.getDate(),now.getHours(),now.getMinutes());
+    return now-first<60000;
+  }
+  function evaluate(){
+    if(!armed.size)return;
+    if(ended||restricted()){armed.clear();return}
+    const now=new Date();
+    for(const r of state.rules){
+      const a=armed.get(r.id);if(!a)continue;
+      const fire=r.trigger==='time'?timeDue(r,a,now):r.trigger==='state'&&stateDue(r,a,+now);
+      if(fire&&(a.lastRun===null||now-a.lastRun>=60000)){a.lastRun=+now;void run(r,a)}
+    }
+  }
+  document.addEventListener('visibilitychange',suspendHolds);
+  window.addEventListener('pagehide',suspendHolds);
+  setInterval(evaluate,1000);
 
   // Samples are opt-in and bounded. Power estimates never span a disconnection,
   // a page reload or a large sampling gap. Counters restart at their new value.
@@ -1354,5 +1584,5 @@ window.formaHome=(()=>{
     new MutationObserver(enforce).observe(document.body,{childList:true,subtree:true});enforce();
   }
   render();
-  return {render,update,event,flushHistory,registry,palette,matter,discovered:items=>{nearby=items;updateView()}};
+  return {render,update,event,checkHold,flushHistory,registry,palette,matter,discovered:items=>{nearby=items;updateView()}};
 })();

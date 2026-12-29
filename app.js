@@ -109,6 +109,9 @@ function swatches(el,entries,current,choose){
 const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
 const key='forma.plan.v1';
 let home={floors:[{id:uid(),name:'Ground floor',height:2.8,rooms:[]}]};
+function roomsOverlap(a,b){
+ return a.x<metres(b.x+b.w)&&b.x<metres(a.x+a.w)&&a.y<metres(b.y+b.d)&&b.y<metres(a.y+a.d);
+}
 function validate(obj){
  const ids=new Set();
  const v={...defaults,...obj.view};
@@ -129,7 +132,7 @@ function validate(obj){
      identity(r);
      if(r.surface!==undefined&&(typeof r.surface!=='string'||!(/^[a-z0-9_-]{1,100}$/i.test(r.surface))))throw Error('Invalid surface.');
      if(typeof r.color!=='string'||!/^#[0-9a-f]{6}$/i.test(r.color)||!['Plain','Boards','Tiles'].includes(r.finish??'Plain')||![r.x,r.y,r.w,r.d].every(v=>Number.isFinite(v)&&Number.isInteger(v*10)&&Math.abs(v)<=500)||r.w<.5||r.d<.5)throw Error('Use 0.1 m steps within 500 m.');
-     if(f.rooms.some(b=>b!==r&&r.x<metres(b.x+b.w)&&b.x<metres(r.x+r.w)&&r.y<metres(b.y+b.d)&&b.y<metres(r.y+r.d)))throw Error('Rooms overlap. Move or resize the room.');
+     if(f.rooms.some(b=>b!==r&&roomsOverlap(r,b)))throw Error('Rooms overlap. Move or resize the room.');
    }
  }
  return obj;
@@ -242,7 +245,10 @@ function render(){
  const r=floor().rooms.find(x=>x.id===selected);
  $('selection').replaceChildren();
  if(r){
-   $('selection').append(node('p',r.w+' × '+r.d+' m  ·  '+metres(r.w*r.d)+' m²'),
+   const position=button('Move precisely',()=>positionRoom(r.id),'outlined');
+   position.id='positionRoom';
+   position.insertAdjacentHTML('afterbegin',icon('pan'));
+   $('selection').append(node('p',r.w+' × '+r.d+' m  ·  '+metres(r.w*r.d)+' m²'),position,
      button('View devices',()=>{tab('devices');filterRoom(r.id)},'outlined'),
      button('Edit room',()=>roomForm(r)),button('Assign devices',()=>assignmentDialog(r),'assign'), node('div','','quick'));
    quickControls();
@@ -255,6 +261,119 @@ function render(){
  canvas.style.cursor={draw:'crosshair',orbit:'grab',select:'pointer',pan:'move'}[mode];
  draw();
 }
+// Hold offsets in whole decimetres. A different step must not re-snap older plans.
+function roomPlacement(rooms,room,dx,dy){
+ const next={...room,x:(Math.round(room.x*10)+dx)/10,y:(Math.round(room.y*10)+dy)/10};
+ const hit=rooms.find(other=>other.id!==room.id&&roomsOverlap(next,other));
+ const issue=Math.max(Math.abs(next.x),Math.abs(next.y))>500?'Keep X and Y within ±500 m.':
+   hit?'Overlaps '+hit.name+'. Move clear to apply.':'';
+ return {next,issue,changed:dx!==0||dy!==0};
+}
+
+function drawPlacement(rooms,room,next,issue){
+ const svg=$('positionPlan'),ns='http://www.w3.org/2000/svg';
+ // Keep the starting point steady until the move would leave the viewport.
+ const scale=Math.min(260/(room.w+1),112/(room.d+1));
+ function origin(span,size,start,now){
+   const offset=(span-size*scale)/2+(now-start)*scale;
+   return Math.min(span-size*scale-12,Math.max(12,offset))-now*scale;
+ }
+ const left=origin(360,room.w,room.x,next.x),top=origin(164,room.d,room.y,next.y);
+ function shape(tag,kind,attrs){
+   const el=document.createElementNS(ns,tag);
+   el.setAttribute('class',kind);
+   for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+   svg.append(el);
+   return el;
+ }
+ function block(r,kind){
+   const x=left+r.x*scale,y=top+r.y*scale,width=r.w*scale,height=r.d*scale;
+   if(x>=360||y>=164||x+width<=0||y+height<=0)return;
+   shape('rect',kind,{x,y,width,height,rx:Math.min(4,width/6,height/6)});
+   if(kind==='previous'||height<21||width<44)return;
+   const label=shape('text',kind,{x:x+width/2,y:y+height/2+4,'text-anchor':'middle'});
+   label.textContent=r.name;
+   if(label.getComputedTextLength()>width-12)label.remove();
+ }
+ svg.replaceChildren();
+ const spacing=scale*2**Math.ceil(Math.log2(16/scale));
+ let grid='';
+ for(let x=left%spacing;x<360;x+=spacing)grid+='M'+x+' 0v164';
+ for(let y=top%spacing;y<164;y+=spacing)grid+='M0 '+y+'h360';
+ shape('path','guides',{d:grid});
+ for(const other of rooms)if(other.id!==room.id)block(other,'neighbour');
+ block(next,issue?'blocked':'proposed');
+ if(room.x!==next.x||room.y!==next.y)block(room,'previous');
+}
+
+function positionRoom(id){
+ const storey=floor(),room=storey.rooms.find(r=>r.id===id);
+ if(!room)return;
+ let dx=0,dy=0;
+ modal('Move room',`<div class="position-title"><strong id="positionName"></strong><small id="positionSize"></small></div>
+   <svg id="positionPlan" viewBox="0 0 360 164" aria-hidden="true"></svg>
+   <div id="positionStatus" role="status" aria-atomic="true">
+     <strong id="positionXY"></strong><span id="positionHint"></span>
+   </div>
+   <div class="position-tools">
+     <div><label>Step size<select id="positionStep">
+       <option value="1">10 cm</option><option value="5">50 cm</option><option value="10">1 m</option>
+     </select></label><small id="positionHelp">Use the arrow keys when a direction button has focus.</small></div>
+     <div id="positionPad" role="group" aria-label="Move room" aria-describedby="positionHelp"></div>
+   </div>`,'Apply move',()=>{
+     if(storey!==floor()||!storey.rooms.includes(room))throw Error('The plan changed. Select the room again.');
+     const {next,issue,changed}=roomPlacement(storey.rooms,room,dx,dy);
+     if(!changed||issue)return false;
+     edit(()=>{room.x=next.x;room.y=next.y});
+     fit();
+   });
+ $('positionName').textContent=room.name;
+ $('positionSize').textContent=room.w+' × '+room.d+' m';
+ const step=$('positionStep'),pad=$('positionPad'),apply=$('actions').querySelector('.primary');
+ step.value=String(Math.round(settings().snap*10));
+ $('actions').prepend(button('Cancel',()=>dialog.close()));
+ const moves={ArrowUp:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1]};
+ function paint(){
+   const {next,issue,changed}=roomPlacement(storey.rooms,room,dx,dy);
+   apply.disabled=!changed||!!issue;
+   $('positionXY').textContent='X '+next.x+' m   ·   Y '+next.y+' m';
+   $('positionHint').textContent=issue||(changed?'Dashed outline shows the original position.':'Choose a direction to preview the move.');
+   $('positionHint').classList.toggle('danger',!!issue);
+   drawPlacement(storey.rooms,room,next,issue);
+ }
+ function move(key){
+   const [x,y]=moves[key];
+   dx+=x*Number(step.value);
+   dy+=y*Number(step.value);
+   paint();
+ }
+ for(const key of Object.keys(moves)){
+   const direction=key.slice(5).toLowerCase();
+   const b=button('',()=>move(key));
+   b.dataset.move=direction;
+   b.setAttribute('aria-label','Move '+direction);
+   b.innerHTML='<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M10 17V3m-6 6 6-6 6 6"/></svg>';
+   pad.append(b);
+ }
+ const reset=button('',()=>{dx=dy=0;paint()});
+ reset.setAttribute('aria-label','Reset position');
+ reset.title='Reset position';
+ reset.innerHTML=icon('undo');
+ pad.append(reset);
+ // Leave the browser's input, select, shortcut and dialog navigation intact.
+ pad.onkeydown=e=>{
+   if(!e.target.matches('button[data-move]')||!Object.hasOwn(moves,e.key)||
+      e.defaultPrevented||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
+   e.preventDefault();
+   move(e.key);
+ };
+ paint();
+ pad.firstElementChild.focus();
+ dialog.addEventListener('close',()=>{
+   if(!dialog.open&&!$('plan').hidden)$('positionRoom')?.focus({preventScroll:true});
+ },{once:true});
+}
+
 function removeAction(label,fn){
  $('actions').prepend(button('Delete',()=>{
    if(confirm(label)){edit(fn);dialog.close();fit()}

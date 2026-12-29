@@ -239,6 +239,7 @@ article .toggle[aria-checked=true]{background:#25bb59}
 #saveState.temporary:before{background:#d68c04}
 @media(max-width:410px){#profile.guest{font-size:12px;padding:0 9px}body.guest-mode #connect:not(.live) i{display:none}}
 
+
 /* Warm workbench surfaces, including navigation and the empty-device setup. */
 header{background:#211d1aec;border-color:var(--line);box-shadow:0 1px 8px #0003}
 nav,.density{background:#2a2520;box-shadow:inset 0 0 0 1px var(--line)}
@@ -285,3 +286,44 @@ article .readonly{background:#ffffff12;color:#e5dacd}
 #cards article.on{background:linear-gradient(150deg,#352b23,#25201c 68%);border-color:#94816d}
 #cards article .card-state .toggle[aria-checked=true]{background:#78c89a}
 .library{background:#211d1a}
+/* Floor plan · precision placement */
+#selection #positionRoom{width:100%;margin-bottom:6px;color:var(--accent);gap:6px}
+#selection #positionRoom:hover{background:var(--wash)}
+.position-title,.position-tools{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.position-title{margin-bottom:10px}
+.position-title strong{font-size:16px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.position-title small{white-space:nowrap}
+#positionPlan{display:block;width:100%;height:auto;background:#f4f7fb;border-radius:16px;box-shadow:inset 0 0 0 1px #1834510d}
+#positionPlan .guides{stroke:#dfe6ef;stroke-width:.7}
+#positionPlan rect{stroke-width:1.5}
+#positionPlan rect.neighbour{fill:#e1e8f1;stroke:#acbbcc}
+#positionPlan rect.proposed{fill:color-mix(in srgb,var(--accent) 17%,white);stroke:var(--accent);stroke-width:2}
+#positionPlan rect.blocked{fill:#ffc7cdcc;stroke:#b12237;stroke-width:2}
+#positionPlan rect.previous{fill:none;stroke:#495771;stroke-width:1.2;stroke-dasharray:4 4}
+#positionPlan text{font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;fill:#506077}
+#positionPlan text.proposed{fill:color-mix(in srgb,var(--accent) 75%,black)}
+#positionPlan text.blocked{fill:#8b1626}
+#positionStatus{display:grid;gap:2px;margin:12px 0 16px;text-align:center;font-variant-numeric:tabular-nums}
+#positionXY{white-space:pre-wrap}
+#positionHint{font-size:13px;overflow-wrap:anywhere}
+#positionHint:not(.danger){color:var(--muted)}
+.position-tools>div:first-child{min-width:0;max-width:168px}
+.position-tools label{margin:0 0 8px}
+#form #positionStep{font-variant-numeric:tabular-nums;font-size:16px;min-height:44px}
+#positionPad{display:grid;flex:none;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px}
+#positionPad button{border-radius:13px;padding:0;color:var(--accent);background:var(--wash);touch-action:manipulation}
+#positionPad button:hover{background:color-mix(in srgb,var(--accent) 15%,white)}
+#positionPad button:active{background:var(--accent);color:white}
+#positionPad [data-move=up]{grid-area:1/2}
+#positionPad [data-move=left]{grid-area:2/1}
+#positionPad [data-move=right]{grid-area:2/3}
+#positionPad [data-move=down]{grid-area:3/2}
+#positionPad button:last-child{grid-area:2/2;color:var(--muted);background:#f1f2f4}
+#positionPad [data-move=left] svg{transform:rotate(-90deg)}
+#positionPad [data-move=right] svg{transform:rotate(90deg)}
+#positionPad [data-move=down] svg{transform:rotate(180deg)}
+@media(max-width:380px){
+ .position-tools{gap:10px}
+ #form #positionStep{padding-inline:5px}
+ #positionHint{font-size:12px}
+}
