@@ -314,6 +314,7 @@ async function pollDirect(source,cmd){
   if(!sources.has(id))return;
   if(cmd && (source.monitor || !source.items.some(d=>d.entity_id===cmd.entity && d.state===cmd.before)))throw Error('Device changed. Review its state and try again.');
   source.polling=(async()=>{
+    let succeeded=false;
     try{
       const response=await api('device',{id,action:cmd?'send':'read',...cmd});
       if(!sources.has(id))return;
@@ -324,6 +325,7 @@ async function pollDirect(source,cmd){
       }
       source.items=response.items;
       source.error='';
+      succeeded=true;
     }catch(err){
       if(!sources.has(id))return;
       if(err.status===401){endSession();return}
@@ -337,7 +339,8 @@ async function pollDirect(source,cmd){
       source.items=source.items.map(d=>({...d,state:'unavailable'}));
       throw err;
     }finally{
-      source.polling=null;source.lastRead=Date.now();
+      source.polling=null;
+      if(succeeded)source.lastRead=Date.now();
       if(sources.has(id)){combine();reviewChannels(source)}
     }
   })();

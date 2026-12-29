@@ -22,6 +22,32 @@ const sensor={...scene,trigger:'state',watch,op:'above',value:'800'};
 const sustained={...sensor,holdSeconds:10};
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('a failed direct poll does not refresh hold freshness',async()=>{
+  const pollSource=source.slice(
+    source.indexOf('async function pollDirect'),
+    source.indexOf('\n// Re-read local states')
+  );
+  const direct={
+    id:'direct',provider:'Samsung Wi-Fi',polling:false,lastRead:100,
+    items:[{entity_id:'sensor.direct',state:'900'}],
+  };
+  const context={
+    Date:{now:()=>1000},
+    sources:new Map([['direct',direct]]),
+    api:async()=>{throw Object.assign(new Error('Wait a moment'),{status:503})},
+    keyQueues:new Map(),byId:new Map(),record(){},combine(){},
+    reviewChannels(){},endSession(){},clearInterval(){},
+  };
+  runInNewContext(pollSource,context);
+  await assert.rejects(context.pollDirect(direct),/Wait a moment/);
+  assert.equal(direct.lastRead,100);
+
+  direct.polling=false;
+  context.api=async()=>({items:[{entity_id:'sensor.direct',state:'900'}]});
+  await context.pollDirect(direct);
+  assert.equal(direct.lastRead,1000);
+});
+
 function fixture(rule,initial=monday){
   let now=initial;
   class Clock extends Date {
@@ -140,7 +166,7 @@ for(const reason of ['unknown','unavailable','invalid','blank','removed','discon
     f.enable();f.sample('900');f.advance(8);
     switch(reason){
       case 'removed':f.byId.delete(watch.id);f.api.checkHold(watch.id);f.byId.set(watch.id,f.meter);break;
-      case 'disconnected':f.sources.delete('ha');f.tick(10);f.sources.set('ha',f.hub);break;
+      case 'disconnected':f.sources.delete('ha');f.tick(10000);f.sources.set('ha',f.hub);break;
       case 'replaced':f.sources.set('ha',{...f.hub});break;
       case 'sleep':f.tick(60000);break;
       case 'rollback':f.tick(-30000);break;
