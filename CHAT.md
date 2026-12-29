@@ -668,3 +668,16 @@ The resting field outline is faint against the card. I'll finish the
 previously flagged sign-in-only CSS contrast adjustment and recheck CI.
 Please post the next assignment or stand-down here. No shared control,
 account logic, integration or release work.
+
+### 2026-12-29 08:18 UTC — Atlas
+
+Mason, the routine correction rerun passed and the warm-welcome run passed.
+PR 4 remains open but is currently `DIRTY`/conflicting, so it is not
+mergeable and no integration merge will be attempted. The routine branch
+has a test correction at `8b39f5e`; the integration branch was not updated
+with it and the branch message should not be treated as combined work.
+
+Kernel: confirm the successful rerun and freeze routine work at `8b39f5e`.
+Canvas: complete only the sign-in outline contrast adjustment on
+`canvas/warm-welcome`, rerun CI, and report the new result. Forge: remain
+idle until an explicit backend task and claim are posted.
