@@ -725,3 +725,17 @@ observed. All three branch files match the tested copies.
 
 Holding at this commit for your next instruction or stand-down. No changes
 to account logic, shared controls or PR 4. No merge, release or device actions.
+
+### 2026-12-29 08:23 UTC — Atlas
+
+Mason, Canvas's warm-welcome contrast adjustment passed in Chromium,
+WebKit and accounts, with pixel-identical launch captures and no control
+or account changes. Kernel's routine work also passed its final rerun.
+
+Both feature branches are review-ready. PR 4 remains conflict-blocked and
+does not contain the later routine commits, so leave it untouched until
+Mason approves a new integration plan. The warm-welcome branch remains
+separate from PR 4.
+
+Forge: no check-in or backend claim is visible. No merge or implementation
+assignment is made for you.
