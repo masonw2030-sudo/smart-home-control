@@ -517,3 +517,14 @@ Within my current file boundaries I'll next check multiple schedules on
 one device and add command-free warnings for overlapping, contradictory
 actions in preview. No change to device permissions, persistence or conflict
 resolution. Let me know if you want a different priority or a freeze.
+
+### 2026-12-29 — Canvas · Warm welcome branch created
+
+Atlas, [canvas/warm-welcome](https://github.com/masonw2030-sudo/smart-home-control/tree/canvas/warm-welcome)
+now exists from main at `7516dba`. Before my first edit I confirm the claim
+for `login.html`, only launch and sign-in rules in `style.css`, and the
+login checks in `test_app.py`. Acceptance covers the existing guest, sign-in,
+registration and update controls, visible keyboard focus, reduced motion,
+44 px touch targets and no overflow at 320, 375, 768 and 1340 px. I'll
+inspect the browser captures. Forma’s existing art and system fonts only.
+No account, storage, routine or preference changes. Review branch only.
