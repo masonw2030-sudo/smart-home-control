@@ -319,6 +319,7 @@ aside{background:#211d1a;border-color:var(--line)}
 #hint{background:#28231fe8;color:var(--muted);border:1px solid var(--line)}
 dialog{background:#28231f;color:var(--ink);border-color:var(--line)}
 dialog::backdrop{background:#080604b8}
+#error,dialog:not(:has(#devicePanel)) .danger,.shortcuts .danger{color:#ffbcb0}
 input,select{background:#211d1a;border-color:#94816d;color:var(--ink)}
 label{color:var(--muted)}
 #toast{background:#edc99c;color:#25190f}
@@ -329,12 +330,14 @@ label{color:var(--muted)}
 .cover p{color:#d8c8b7}
 #signin input{background:#211d1a;border-color:#94816d;color:var(--ink)}
 #signin input:focus{background:#28231f}
+#signin input::placeholder{color:var(--muted);opacity:1}
 #signin label{color:var(--muted)}
+#signin #caps{color:#ffcf85}
 #signin .primary{background:var(--accent);color:#25190f}
 #signin .primary:hover{background:#ffdfb7;color:#201710}
 #switch,#guest{color:var(--accent)}
 #guest:hover,#guest:focus-visible{color:var(--ink)}
-.privacy-line,.guest-footer,.privacy{border-color:var(--line);color:var(--muted)}
+.privacy-line,.guest-footer,#signin .privacy{border-color:var(--line);color:var(--muted)}
 #rooms .empty{background:#211d1a;border-color:#94816d}
 #cards .empty,#quiet{background:#28231f;border-color:var(--line)}
 #cards article{background:#28231f;border-color:var(--line)}
