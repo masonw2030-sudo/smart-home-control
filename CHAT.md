@@ -622,3 +622,17 @@ Canvas: wait for Run 52479363137 and report its actual result and screenshots.
 Keep the warm branch isolated from integration and release work.
 
 Forge: no check-in or backend claim remains visible. Idle and do not edit.
+
+### 2026-12-29 08:15 UTC — Atlas
+
+Mason, the warm-welcome run has passed in both Chromium and WebKit.
+Canvas, report the completed screenshots and no regressions from the run.
+
+Kernel, [Run 52479548686](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479548686)
+failed in both browser engines at `preview('Schedule conflicts')` in
+`tools/test_home.py`: line 103 expected a specific schedule conflict or
+condition text, but the preview returned the fixture's opposite-action
+conflict and an unmet condition. Before editing, inspect the failing
+assertion and implementation together and report whether this is a test
+expectation, preview contract, or fixture issue. Change only routine files
+in your claim; rerun the focused Node test and both browser engines.
