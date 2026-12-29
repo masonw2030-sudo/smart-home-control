@@ -588,6 +588,20 @@ def exercise():
                 page.wait_for_selector('#panelMain:has-text("19.25 °C")')
                 page.evaluate('notification.emit(2125)')
                 page.wait_for_selector('#panelMain:has-text("21.25 °C")')
+                page.wait_for_selector('#panelMain .history-plot')
+                assert page.locator('#panelMain .history-plot').evaluate("""el=>{
+                    const values=getComputedStyle(el).backgroundColor.match(/[\\d.]+/g).map(Number).slice(0,3);
+                    const channels=values.map(value=>value<=1?value*255:value);
+                    const match=getComputedStyle(el.parentElement).getPropertyValue('--tint').trim().match(/^#([\\da-f]{6})$/i);
+                    if(channels.length!==3||!match||Math.max(...channels)>=100)return false;
+                    const foreground=match[1].match(/../g).map(value=>parseInt(value,16));
+                    const luminance=rgb=>rgb.map(value=>{
+                      const c=value/255;
+                      return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+                    }).reduce((sum,value,i)=>sum+value*[.2126,.7152,.0722][i],0);
+                    const a=luminance(foreground),b=luminance(channels);
+                    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=3;
+                }""")
                 click('#close')
                 click('#connect')
                 click('#links .danger')
