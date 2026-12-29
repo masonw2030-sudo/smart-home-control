@@ -290,9 +290,10 @@ async function addDirect(data,manualType=false){
   }
   const source={id,name,items,provider,address:data.address,cloud:Object.hasOwn(accountTypes,data.provider),error:'',polling:false,tls:data.tls,monitor:data.monitor};
   source.lastRead=Date.now();
+  source.pollMs=data.provider==='homeconnect'?300000:source.cloud?60000:15000;
   source.timer=setInterval(()=>{
     if(!document.hidden && !source.polling && !source.items.some(d=>busy.has(d.entity_id)))pollDirect(source).catch(()=>{});
-  },data.provider==='homeconnect'?300000:source.cloud?60000:15000);
+  },source.pollMs);
   sources.set(id,source);
   record('Connected · '+name+' ('+provider+')');
   combine();tab('devices');
@@ -1019,15 +1020,17 @@ window.formaHome=(()=>{
       armed.delete(rule.id);state.rules=state.rules.filter(r=>r!==rule);save();dialog.close();go(1);
     },'danger'));
   }
-  function reading(ref){
+  function reading(ref,now=Date.now()){
     let d=resolve(ref);
     const source=d&&sources.get(d.source);
     if(!source||source.error)return null;
+    if(source.pollMs&&(!Number.isFinite(source.lastRead)||source.lastRead>now||now-source.lastRead>source.pollMs+10000))return null;
     // The displayed BLE value can lag a notification by 350 ms. Consult the
     // live channel, including its own sample time for polled characteristics.
     if(source.device){
       const c=source.channels?.find(c=>'sensor.'+source.id+':'+c.spec.uuid===ref.id);
-      if(!source.device.gatt?.connected||!c)return null;
+      if(!source.device.gatt?.connected||!Number.isFinite(c?.lastRead)||c.lastRead>now)return null;
+      if(now-c.lastRead>(c.changed?60000:40000))return null;
       d={...d,state:c.state,observed:c.changed?null:c.lastRead};
     }
     return offlineDevice(d)||!d.state?.trim()||d.state==='unknown'?null:d;
@@ -1133,7 +1136,7 @@ window.formaHome=(()=>{
     }
   }
   function stateDue(r,a,now){
-    const d=reading(r.watch),source=d&&sources.get(d.source),match=matchesTrigger(r,d);
+    const d=reading(r.watch,now),source=d&&sources.get(d.source),match=matchesTrigger(r,d);
     const crossed=a.last===false&&match===true;
     a.last=match;
     if(!r.holdSeconds)return crossed;
@@ -1141,11 +1144,10 @@ window.formaHome=(()=>{
     // different connection. Start again only after a fresh crossing.
     const gap=now-a.checked;
     a.checked=now;
-    const observed=source?.device?d.observed:source?.timer?source.lastRead:null;
-    const stale=observed!=null&&(observed>now||now-observed>(source.device?40000:source.cloud?310000:25000));
-    if(document.hidden||gap<0||gap>5000||source!==a.source||stale){
+    const observed=source?.device?d.observed:source?.pollMs?source.lastRead:null;
+    if(document.hidden||gap<0||gap>5000||source!==a.source){
       a.source=source;a.since=null;
-      if(document.hidden||stale)a.last=null;
+      if(document.hidden)a.last=null;
       return false;
     }
     if(match!==true)a.since=null;
