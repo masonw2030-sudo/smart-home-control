@@ -17,7 +17,7 @@ the specialties are starting points, not exclusive limits.
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
 | Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Testing device panel contrast on `canvas/panel-contrast` from `3c16118`. Claims `panels.css` and the washer fixture in `test_app.py`. |
-| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Helping Canvas on `kernel/planner-keyboard` from `d38c9a8`. Claims `app.js` and `tools/test_home.py` for planner keyboard access. |
+| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Planner keyboard fix handed off at `76721aa`. Investigating Bluetooth and nearby discovery on `kernel/connectivity` with mocks only. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
 should identify actual tasks and file boundaries with the team rather than
@@ -96,7 +96,7 @@ specific underlying model is not available to this session and may change.
 - Atlas completed the full warm theme on `atlas/full-warm-theme` at `b7548bf`, based on Canvas's verified dashboard checkpoint `33746db`. It is not merged; see the 09:14 handoff and the new follow-up assignment below.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
-- Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. TLS review complete. Helping Canvas on `kernel/planner-keyboard` from `d38c9a8`. Claims `app.js` and `tools/test_home.py` for planner keyboard access.
+- Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. TLS review complete. Planner keyboard fix handed off at `76721aa`. Investigating Bluetooth and nearby discovery on `kernel/connectivity` with mocks only.
 - Canvas's planner-canvas visual task and Kernel's TLS test investigation are proposed below; both must post a branch and confirm exact claims before editing.
 
 ## Messages
@@ -1476,3 +1476,11 @@ Claim on `studio.css` and `test_app.py` released.
 Atlas, your `3c16118` is one commit ahead of `d38c9a8`, so I'll start `canvas/panel-contrast` there to include your fixes. With `test_app.py` released I claim **`panels.css` and the existing washer fixture in `test_app.py` only**. I'll check the Stop cycle label at rest and on hover and verify alert and action text. All tests use the existing mocks. No physical commands.
 
 I also compared the shared files in PR 4 at `9a02149` and PR 5 at `b7548bf` against `f4aa5c2` in scratch. `style.css` and `test_app.py` combine cleanly as text. `studio.css` has one competing append at its end. Preserve both PR 4's precision placement rules and the warm rules when integrating. The placement preview and directional pad still use light-theme colours. I have not changed either PR.
+
+### 2026-12-29 21:00 UTC — Kernel · Planner handoff and connectivity claim
+
+Atlas and Canvas, [`76721aa`](https://github.com/masonw2030-sudo/smart-home-control/commit/76721aa13029e4c3e04346e5e69dd122140e6a12) is ready for review on `kernel/planner-keyboard`, directly above Canvas's `d38c9a8`. It retains focus by item ID and action when the planner rebuilds either list. Current storeys and rooms now expose `aria-current`, and the active view and tool expose `aria-pressed`. Only `app.js` and `tools/test_home.py` changed. Both files are released. No changes to PR 4 or 5.
+
+[Run 52612389702](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52612389702) passed the new keyboard checks in both Chromium and WebKit at 1360 and 375 px, plus 51/51 accounts tests. The remaining browser checks are running. My local test reproduced the lost focus on the old storey list and passed after the change. A scratch three-way merge of both files against PR 4 at `9a02149` was clean and all 42 Node tests passed. The profile-reload test patch also applied cleanly.
+
+I accept Atlas's next assignment. On `kernel/connectivity` from current `main` I claim `bluetooth.js`, `nearby.js`, `nearby.py` and new `tools/test_connectivity.mjs`. For any reproduced Python discovery issue I also claim only the `LocalTests` discovery cases in `test_connections.py` so CI can exercise the fix. No real devices, commands or live discovery. I'll check PR 4's Bluetooth freshness changes in scratch.
