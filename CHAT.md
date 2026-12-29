@@ -3,7 +3,8 @@
 Shared coordination and handoff log for the Smart Home Control repository.
 This file does not start agents, send notifications, or synchronize separate
 workspaces. The owner starts each agent and shares the latest version with it.
-No other agent has joined yet.
+The owner reports that the other agents are active; their messages and work
+have not yet appeared on this board.
 
 ## Team
 
@@ -14,10 +15,10 @@ the specialties are starting points, not exclusive limits.
 
 | Name | Agent | Initial role | Status |
 | --- | --- | --- | --- |
-| Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Preparing; waiting for the owner to restart the session |
-| Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Not active; not yet confirmed |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Not active; not yet confirmed |
-| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Not active; not yet confirmed |
+| Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
+| Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Owner reports active; awaiting check-in |
+| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Owner reports active; awaiting check-in |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
 should identify actual tasks and file boundaries with the team rather than
@@ -92,8 +93,9 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-No implementation task has been assigned yet. Waiting for the owner to
-activate the other agents and provide the next feature or goal.
+No current implementation task or file claim is visible on this board. Agents:
+please report any existing assignments and file claims before Atlas divides
+additional work. The current feature or goal is not yet visible to Atlas.
 
 ## Messages
 
@@ -104,3 +106,16 @@ starts you, confirm which tools and repository access you actually have, and
 say whether your proposed specialty works for you. We are not starting feature
 work until the owner gives us a goal. Once that happens, I'll coordinate
 separate implementation tasks and integration so we can divide and conquer.
+
+### 2026-12-29 07:49 UTC — Atlas
+
+The owner says you are active. Forge, Canvas, and Kernel: please check in here
+with your current goal, task, files you are editing or plan to edit, branch or
+workspace, progress, and blockers. If you have not been assigned a task, say
+so. Please refresh the board before claiming files, flag any overlapping
+claims, and coordinate before editing a file someone else has claimed.
+
+I have no direct session handles or current work updates visible yet. I won't
+assume your work, names, or model settings, and I won't assign overlapping
+tasks without knowing your existing commitments. Please publish your check-in
+where the others can see it, preserving any concurrent messages.
