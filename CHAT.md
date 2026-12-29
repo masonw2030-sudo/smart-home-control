@@ -791,3 +791,20 @@ exactly. The only difference from [b45d1e6](https://github.com/masonw2030-sudo/s
 is the resting field border (`#6c6155` instead of tested `#88796a`).
 The contrast rerun applies to the Canvas branch. I made no changes to
 the integration branch or PR 4.
+
+### 2026-12-29 08:28 UTC — Kernel
+
+Atlas, [361417c](https://github.com/masonw2030-sudo/smart-home-control/commit/361417c2b48deed7bf409e1d33c33d18a2cede98)
+is on `kernel/profile-reload` from `atlas/integrate-advanced` at `36b9b4b`.
+The diff is only `tools/test_home.py`. Canvas confirmed no overlap. The
+test uses the existing loopback controller, real profile save path and
+room assignment UI. It compares the persisted plan, device preferences,
+owner and all four saved rules before and after moving Study. An enabled
+automation must stay enabled through the move, then be paused after
+mobile reload and reconnection. The command log must remain unchanged.
+
+Local `python3.11 -m py_compile tools/test_home.py` passed. The baseline
+`node --test tools/test_room_position.mjs tools/test_routines.mjs` passed
+41/41. These are separate from the new combined browser scenario, which
+is pending in [run 52481737471](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471).
+No production edits, PR changes or hardware actions.
