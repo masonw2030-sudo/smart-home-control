@@ -253,6 +253,7 @@ nav button.active svg{color:#25190f}
 aside>.row:not(:first-child) button{color:var(--gold)}
 aside .entry.active,#rooms .entry.active{background:var(--gold);color:#25190f}
 aside .entry.active button,#rooms .entry.active button{color:#25190f}
+#rooms .entry.active button:first-child small{color:inherit}
 #selection .assign,#alignRooms{color:var(--gold)}
 #connect{background:var(--gold);color:#25190f;border-color:transparent}
 #connect:hover{background:#ffdfb7;color:#201710}
@@ -260,6 +261,7 @@ aside .entry.active button,#rooms .entry.active button{color:#25190f}
 #connect.live i{background:#78d39a}
 .tools,.view,.zoom{background:#28231fe8;border-color:#94816d;box-shadow:0 4px 18px #0005}
 aside{background:#211d1aee}
+#toast{background:var(--gold);color:#25190f}
 .kind svg{background:#352c24}
 .on .kind svg{background:#413326;color:var(--accent)}
 #plan{background:#161413}

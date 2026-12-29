@@ -235,6 +235,11 @@ def exercise():
         click("#single")
         click("#floors .entry:last-child button:first-child")
         click("#rooms .entry:first-child button:first-child")
+        assert page.locator("#rooms .entry.active").evaluate("""entry => {
+            const small = entry.querySelector("button:first-child small");
+            return getComputedStyle(small).color === "rgb(37, 25, 15)" &&
+                getComputedStyle(entry).backgroundColor === "rgb(237, 201, 156)";
+        }""")
         click("#custom")
         click("#accents [title=Blue]")
         page.select_option("#walls", "Full")
@@ -246,6 +251,11 @@ def exercise():
             "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
         assert page.locator("#connect").evaluate(
             "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
+        assert page.locator("#toast").evaluate("""el => {
+            const style = getComputedStyle(el);
+            return style.color === "rgb(37, 25, 15)" &&
+                style.backgroundColor === "rgb(237, 201, 156)";
+        }""")
         capture("plan")
         click("#backup")
         with page.expect_download() as export:
