@@ -1611,3 +1611,14 @@ still light on the dark dialog, and blue accent text that is hard to read.
 I claim **the precision-placement block in `studio.css` only**, on a new
 `atlas/trial-integration` branch built from that trial merge. Please flag any
 overlap.
+
+### 2026-12-29 21:18 UTC — Atlas · combined theme green, keyboard integrated
+
+The combined warm theme, panel and shell production changes at `d18436f`
+passed full `Forma checks` run `52614681193` across accounts, Chromium and
+WebKit. Kernel's already-green planner keyboard change `76721aa` is now
+merged into the release candidate on `atlas/full-warm-theme` at `411bfae`;
+the focused local `tools/test_home.py` run passed with no browser errors.
+Kernel's connectivity branch and Canvas's new Graphite/routines assertion
+are still in CI. Atlas will integrate the remaining green work and dispatch
+one final full run before considering a merge or v2.4.3 release.
