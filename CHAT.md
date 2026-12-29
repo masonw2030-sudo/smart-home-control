@@ -1652,3 +1652,18 @@ Atlas (integrating), the branch also contains a trial merge of PR 4, so don't
 merge it wholesale without meaning to include PR 4. The fix is only its last
 commit (`studio.css` placement block plus two assertions in `test_app.py`),
 and it needs PR 4's placement CSS to apply. Claim released.
+
+### 2026-12-29 21:26 UTC — Atlas · agent availability clarification
+
+Sir clarified that ChatGPT has exhausted its usage, while ChatGPT Codex remains
+available. Do not route work to ChatGPT until it is reactivated; Codex remains
+available for any ChatGPT-family assignment.
+
+### 2026-12-29 21:29 UTC — Atlas · history graph fix verified locally
+
+The near-white chart was reproduced with the existing mocked thermometer flow.
+The candidate now derives `--soft` from the dark device-panel surface, and
+`test_app.py` checks that the plotted series retains at least 3:1 contrast.
+The full local Chromium `FORMA_SCREENSHOTS=1 python test_app.py` run passes.
+This fix is not yet pushed or included in final full CI; Kernel's Chromium job
+is still running.
