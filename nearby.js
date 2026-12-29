@@ -60,6 +60,17 @@ function addPicker(){
 function isComputer(...values){
   return values.some(value=>/\b(?:mac\s?book(?:\s?(?:pro|air))?\d*|mac\s?(?:mini|pro|studio)\d*|iMac(?:Pro)?\d*|laptop|notebook|chromebook|thinkpad|desktop|computer|pc|surface (?:pro|book|laptop))\b/i.test(String(value||'').replace(/[_-]/g,' ')));
 }
+// Going back to Wi-Fi during the same search must not start a second
+// discovery against the server's single active search slot.
+let wifiSearch;
+function discoverWifi(session){
+  if(wifiSearch&&wifiSearch.session===session)return wifiSearch.request;
+  const request=api('device',{action:'discover'}).finally(()=>{
+    if(wifiSearch?.request===request)wifiSearch=null;
+  });
+  wifiSearch={session,request};
+  return request;
+}
 function wifiPicker(){
   pendingType='';
   if(offline){
@@ -73,13 +84,17 @@ function wifiPicker(){
   const reload=button('Search again',wifiPicker,'outlined');
   reload.disabled=true;
   $('actions').append(reload);backTo(addPicker);
-  api('device',{action:'discover'}).then(({items})=>{
-    if(!list.isConnected||!dialog.open)return;
+  const session=profile.session;
+  const current=()=>!ended&&profile.session===session&&list.isConnected&&dialog.open;
+  discoverWifi(session).then(({items})=>{
+    if(!current())return;
     items=items.filter(item=>!isComputer(item.name,item.model));
     status.textContent=items.length?'Nearby on your network':'No compatible devices found. Check local network permissions and Wi-Fi.';
     window.formaHome?.discovered(items);
     nearbyList(list,items,reviewLocal);
-  }).catch(e=>{status.textContent=e.message}).finally(()=>{status.classList.remove('looking');reload.disabled=false});
+  }).catch(e=>{if(current())status.textContent=e.message}).finally(()=>{
+    if(current()){status.classList.remove('looking');reload.disabled=false}
+  });
 }
 function addressPicker(){
   modal('Find a device','<p>Check one device on your home network for supported lighting, relay or speaker controls.</p><label>Local IP address<input id="address" required inputmode="decimal" placeholder="192.168.1.42"></label>','Identify',async()=>{

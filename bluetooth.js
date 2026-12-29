@@ -23,8 +23,13 @@ function decodeBluetooth(spec,data){
   }
   return 'unavailable';
 }
+// The browser can reuse a device and its GATT object after reconnecting.
+// An operation started by the previous connection still belongs to it.
+function checkBluetooth(source){
+  if(ended||source.closed||!source.device.gatt.connected)throw Error('Bluetooth disconnected.');
+}
 function publishBluetooth(source){
-  if(ended||!source.device.gatt.connected)throw Error('Bluetooth disconnected.');
+  checkBluetooth(source);
   const items=source.channels.map(({spec,state})=>({
     entity_id:'sensor.'+source.id+':'+spec.uuid,state,
     attributes:{model:source.model,measurement:bleType.get(spec.uuid),readingLabel:spec.label,
@@ -44,7 +49,7 @@ function publishBluetooth(source){
 async function listenBluetooth(source,channel){
   const {characteristic:c,spec}=channel;
   channel.changed=()=>{
-    if(ended||!source.device.gatt.connected)return;
+    if(ended||source.closed||!source.device.gatt.connected)return;
     const next=decodeBluetooth(spec,c.value);
     if(next===channel.state)return;
     channel.state=next;
@@ -53,7 +58,7 @@ async function listenBluetooth(source,channel){
     // Coalesce rapid deliveries. Don't open a new GATT request for every event.
     source.redraw=setTimeout(()=>{
       source.redraw=0;
-      if(!ended&&source.device.gatt.connected&&sources.get(source.id)===source)publishBluetooth(source);
+      if(!document.hidden&&!ended&&source.device.gatt.connected&&sources.get(source.id)===source)publishBluetooth(source);
     },350);
   };
   c.addEventListener('characteristicvaluechanged',channel.changed);
@@ -64,15 +69,26 @@ async function listenBluetooth(source,channel){
   }
 }
 async function readBluetooth(source) {
+  checkBluetooth(source);
   if(source.reading)return source.reading;
+  const live=sources.get(source.id)===source;
+  if(live&&document.hidden){source.refreshOnShow=true;return}
+  source.refreshOnShow=false;
   source.reading=(async()=>{
-    // Some GATT implementations allow only a single pending operation.
-    for(const channel of source.channels){
-      if(!source.device.gatt.connected||ended)break;
+    // Stage a complete poll, one GATT request at a time. Keep the actual
+    // notification channels so events arriving mid-poll aren't overwritten.
+    const readings=source.channels.map(channel=>channel.changed?channel:{...channel});
+    for(const channel of readings){
+      checkBluetooth(source);
+      if(source.refreshOnShow)return;
       if(channel.changed)continue;
       try{channel.state=decodeBluetooth(channel.spec,await channel.characteristic.readValue())}
       catch{channel.state='unavailable'}
+      channel.lastRead=Date.now();
     }
+    checkBluetooth(source);
+    if(source.refreshOnShow)return;
+    source.channels=readings;
     if(!source.items.length&&source.channels.some(c=>c.changed)&&source.channels.every(c=>c.state==='unavailable')){
       await new Promise(resolve=>{
         const timeout=setTimeout(resolve,4500);
@@ -83,10 +99,16 @@ async function readBluetooth(source) {
     publishBluetooth(source);
     if(source.error)throw Error(source.error);
   })();
-  try{await source.reading}finally{source.reading=null}
+  try{await source.reading}finally{
+    source.reading=null;
+    // A tab may have become visible again before the interrupted read settled.
+    if(source.refreshOnShow&&!document.hidden&&!ended&&!source.closed&&sources.get(source.id)===source)
+      readBluetooth(source).catch(()=>{});
+  }
 }
 
 function closeBluetooth(source) {
+  source.closed=true;
   clearInterval(source.timer);
   clearTimeout(source.redraw);
   source.arrived?.();
@@ -94,14 +116,18 @@ function closeBluetooth(source) {
     if(changed)characteristic.removeEventListener('characteristicvaluechanged',changed);
   }
   source.device.removeEventListener('gattserverdisconnected',source.lost);
-  if(source.device.gatt.connected)source.device.gatt.disconnect();
+  if(source.device.gatt.connected&&(!sources.has(source.id)||sources.get(source.id)===source))
+    source.device.gatt.disconnect();
 }
 
 const pairingBluetooth=new Set();
+let bluetoothPicking=false;
 async function selectBluetoothDevice(prefix=''){
   if(profile?.access==='none')throw Error('Device connections are disabled.');
   if(!navigator.bluetooth?.requestDevice||!window.isSecureContext)
     throw Error('Use a browser with Web Bluetooth on localhost, or pair through Home Assistant.');
+  if(bluetoothPicking)throw Error('A Bluetooth selection is already open.');
+  bluetoothPicking=true;
   let device;
   try{
     device=await navigator.bluetooth.requestDevice({
@@ -109,8 +135,8 @@ async function selectBluetoothDevice(prefix=''){
       optionalServices:[0x180f,0x181a,0x180a]
     });
   }catch(err){
-    throw Error(err.name==='NotFoundError'?'Selection cancelled.':'Bluetooth is unavailable. Check browser and system permissions.');
-  }
+    throw Error(['NotFoundError','AbortError'].includes(err.name)?'Selection cancelled.':'Bluetooth is unavailable. Check browser and system permissions.');
+  }finally{bluetoothPicking=false}
   if(isComputer(device.name))throw Error('This looks like a computer. Nothing was added.');
   return device;
 }
@@ -129,24 +155,43 @@ async function chooseBluetooth(picker,selectedDevice){
   const source={id,device,name:(device.name||'Bluetooth device').slice(0,70),
     provider:'Bluetooth LE',monitor:true,channels:[],items:[]};
   const lost=()=>{
-    if(sources.get(id)!==source)return;
-    sources.delete(id);
+    if(source.closed)return;
+    const live=sources.get(id)===source;
     closeBluetooth(source);
+    if(!live)return;
+    sources.delete(id);
+    newChannels.delete(id);
     record(source.name+' disconnected. Select the device again to reconnect.','warning');
     combine();
   };
   source.lost=lost;
+  let abandoned=false;
+  const cancelled=()=>abandoned||ended||!picker.isConnected||!dialog.open;
+  const cancel=()=>{
+    if(sources.get(id)===source)return;
+    abandoned=true;
+    closeBluetooth(source);
+  };
+  const checkPicker=()=>{if(cancelled())cancel()};
+  // Back replaces the dialog content without firing a close event.
+  const observer=new MutationObserver(checkPicker);
+  observer.observe(dialog,{childList:true,subtree:true});
+  dialog.addEventListener('close',checkPicker);
+  window.addEventListener('pagehide',cancel);
   device.addEventListener('gattserverdisconnected',lost);
   try{
     let server;
     try{server=await device.gatt.connect()}
     catch{throw Error('Can’t connect. Move the device closer, wake it and disconnect any other app using it.')}
-    if(ended||!picker.isConnected||!dialog.open)return;
     const model=[];
     for(const uuid of [0x2a29,0x2a24]){
+      if(cancelled())return;
+      checkBluetooth(source);
       try{
         const service=await server.getPrimaryService(0x180a);
+        if(cancelled())return;
         const info=await service.getCharacteristic(uuid);
+        if(cancelled())return;
         const name=new TextDecoder().decode(await info.readValue()).replace(/[\x00-\x1f]/g,'').trim().slice(0,48);
         if(name)model.push(name);
       }catch{ /* Device information is optional. */ }
@@ -154,10 +199,13 @@ async function chooseBluetooth(picker,selectedDevice){
     source.model=model.join(' · ');
     if(isComputer(source.model))throw Error('This looks like a computer. Nothing was added.');
     for(const spec of bleReadings){
-      if(ended||!picker.isConnected||!dialog.open)break;
+      if(cancelled())return;
+      checkBluetooth(source);
       try{
         const service=await server.getPrimaryService(spec.service);
+        if(cancelled())return;
         const characteristic=await service.getCharacteristic(spec.uuid);
+        if(cancelled())return;
         const channel={spec,characteristic,state:'unavailable'};
         const {read,notify,indicate}=characteristic.properties;
         if(!read){
@@ -167,30 +215,58 @@ async function chooseBluetooth(picker,selectedDevice){
         source.channels.push(channel);
       }catch{ /* An optional service or characteristic may be absent. */ }
     }
-    if(ended||!picker.isConnected||!dialog.open)return;
+    if(cancelled())return;
+    checkBluetooth(source);
     if(!source.channels.length)throw Error('This device does not expose a supported Bluetooth service. For audio, pair in system settings. For other controls, use its supported integration.');
     await readBluetooth(source);
+    if(cancelled())return;
     if(!offline && (await api('session')).session!==profile.session){endSession();return}
-    if(ended||!picker.isConnected||!dialog.open||!device.gatt.connected)return;
+    if(cancelled())return;
+    checkBluetooth(source);
     sources.set(id,source);
-    source.timer=setInterval(()=>{
-      if(!document.hidden&&!source.reading)readBluetooth(source).catch(()=>{});
+    if(source.channels.some(c=>!c.changed))source.timer=setInterval(()=>{
+      if(document.hidden)source.refreshOnShow=true;
+      else if(!source.reading)readBluetooth(source).catch(()=>{});
     },30000);
     record('Connected · '+source.name+' (Bluetooth LE)');
     combine();tab('devices');
     identifyNewDevices(source,source.items,true);
+  }catch(error){
+    if(!abandoned)throw error;
   }finally{
+    observer.disconnect();
+    dialog.removeEventListener('close',checkPicker);
+    window.removeEventListener('pagehide',cancel);
     pairingBluetooth.delete(id);
     if(sources.get(id)!==source)closeBluetooth(source);
   }
 }
 
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden||ended)return;
+  if(ended)return;
   for(const source of sources.values()){
-    if(source.device?.gatt.connected&&source.channels.some(c=>c.changed))publishBluetooth(source);
+    if(!source.device?.gatt.connected||source.closed)continue;
+    if(document.hidden){
+      if(source.reading)source.refreshOnShow=true;
+      clearTimeout(source.redraw);
+      source.redraw=0;
+      continue;
+    }
+    if(source.channels.some(c=>c.changed))publishBluetooth(source);
+    if(source.refreshOnShow||source.channels.some(c=>!c.changed&&Date.now()-c.lastRead>=30000))
+      readBluetooth(source).catch(()=>{});
   }
 });
+let restoreBluetoothList=false;
 window.addEventListener('pagehide',()=>{
-  for(const source of sources.values())if(source.device)closeBluetooth(source);
+  for(const source of sources.values())if(source.device){
+    closeBluetooth(source);
+    sources.delete(source.id);
+    newChannels.delete(source.id);
+    restoreBluetoothList=true;
+  }
+});
+window.addEventListener('pageshow',()=>{
+  if(restoreBluetoothList&&!ended)combine();
+  restoreBluetoothList=false;
 });
