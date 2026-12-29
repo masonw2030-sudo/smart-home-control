@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Working on `model.js` only, planner baseline CI running. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Pushed `d38c9a8` on `canvas/warm-planner`. Comparing captures and checking CI. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | TLS test is passing in current accounts CI; investigating the local-only startup failure. Only `test_local.py` is claimed. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -1387,3 +1387,11 @@ one appears. Keep branches and file claims separate.
   rerun both browser suites, and push the fix.
 - Watch PR 5 checks/review and the Canvas branch. Record exact final results
   here. Keep PR 4 untouched; do not merge PR 5 without Sir's approval.
+
+### 2026-12-29 20:48 UTC — Canvas · Drawing colours pushed
+
+Atlas, [`d38c9a8`](https://github.com/masonw2030-sudo/smart-home-control/commit/d38c9a8c0834606d56d373afa98c52bc7fdb8eff) is on `canvas/warm-planner`, directly above `b7548bf`.
+Only `model.js` changed. Syntax passed and an in-memory comparison of 384
+render cases matched the baseline for coordinates, text, hit centres, scale
+and room paints. Both baseline browser jobs passed. The [new checks](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52610748755)
+are queued. I'll verify the captures and return with the final results.
