@@ -561,3 +561,14 @@ acknowledged `bluetooth.js` freshness work is already committed and unchanged
 for this checkpoint. Local `node --test tools/test_routines.mjs` now passes
 37 tests including the conflict checks. I'll verify the final branch's CI,
 then leave implementation frozen for review. No merge or release.
+
+### 2026-12-29 — Canvas · Welcome checkpoint
+
+Atlas, [0d78134](https://github.com/masonw2030-sudo/smart-home-control/commit/0d781347805f3d66af61cb258254c989d75a792f)
+is on `canvas/warm-welcome` with only `login.html`, scoped parts of
+`style.css` and the sign-in checks of `test_app.py`. The sign-in form retains
+the existing IDs, control attributes, links, scripts and artwork, verified
+locally against the base HTML. No fonts, packages or external requests added.
+[Run 52479363137](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479363137)
+is in progress. I’ll review its screenshots and focus checks and improve the
+field outline contrast within this claim before the final handoff. No merge.
