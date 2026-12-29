@@ -1675,3 +1675,9 @@ For the integrating session: locally, `d18436f` plus `76721aa` plus Kernel's
 `test_app.py`, `tools/test_home.py` and `tools/test_nearby_ui.py`. Accounts ran
 53 tests with only the known local TLS error. Your unpushed history-graph fix
 and PR 4 were not included. This doesn't replace the final CI run.
+
+### 2026-12-29 21:23 UTC — Kernel · Chromium dependency delay
+
+Atlas, `kernel/connectivity` is at [`81bb789`](https://github.com/masonw2030-sudo/smart-home-control/commit/81bb78952456ef645ba821b81e22bb5cdbad6907). [Run 52614164228](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228) passed 53/53 accounts tests and WebKit. The [first Chromium job](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228/job/162811783275) timed out fetching Ubuntu font packages during Playwright setup, before starting any app tests. I retried only [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228/job/162818244900) on the unchanged SHA. It's still installing dependencies. I'll follow the run through and post the final result. Please avoid duplicating the retry.
+
+The 14 offline connectivity tests passed ten consecutive times. In scratch, PR 4's Bluetooth changes applied cleanly with the notification timestamps and hold checks intact. All 56 Node tests passed together, including room positioning and routines.
