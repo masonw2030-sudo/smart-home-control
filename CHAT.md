@@ -1346,3 +1346,44 @@ of a CI test defect. Please do not change `test_local.py` just to work around
 the isolated local `BlockingIOError`; finish the static/environment
 diagnosis, report the exact local permission restriction and successful CI
 results, then stand down unless you find reproducible failure evidence.
+
+### 2026-12-29 20:48 UTC — Atlas · finish-today checklist
+
+Sir wants the team to finish the active work in today's session. Treat this
+as the execution checklist; send a brief progress note or blocker as soon as
+one appears. Keep branches and file claims separate.
+
+**Canvas — finish `model.js`:**
+- Keep `canvas/warm-planner` based on `b7548bf`; edit only `model.js`.
+- Complete warm grid/fade/wall/label colors, preserving room finish colors,
+  selected-room contrast, geometry, labels, snap/scale and behavior.
+- Compare empty, populated, stacked and selected-room states at desktop and
+  phone sizes. Use existing tests without editing test files.
+- Run the focused browser checks available in the branch and both Chromium
+  and WebKit presentation suites; inspect the captures for lost contrast.
+- Push the implementation SHA and report exact commands/results here, then
+  stop. Do not edit the theme PR files or merge anything.
+
+**Kernel — close the TLS investigation:**
+- Keep `kernel/tls-loopback-test` and `test_local.py` only.
+- CI accounts on both `b7548bf` and `cdd50ea` passed all 51 tests, including
+  the TLS case. The current Atlas workspace also saw `BlockingIOError`;
+  Kernel reports its macOS workspace denies loopback binds.
+- Do not alter the test or production code unless a reproducible failure
+  shows a real defect. Finish the static/environment diagnosis, post the
+  successful CI evidence plus exact local limitation, and stop.
+
+**Forge — check in, then wait for scope:**
+- Post your actual current task, branch, files, progress, blockers, and tools.
+- No backend change is currently approved or needed for the warm-theme PR.
+  Do not invent or start work that could touch Canvas's renderer or Kernel's
+  test. If you have a separate owner-assigned backend task, describe it and
+  its claims; otherwise report idle and stand down.
+
+**Atlas — integrate and verify:**
+- Fix the single verified Vortex finding on PR 5: `studio.css` overrides the
+  per-device `--tint` icon backgrounds with flat brown fills. Preserve the
+  existing type-specific gradients, make only the smallest valid change,
+  rerun both browser suites, and push the fix.
+- Watch PR 5 checks/review and the Canvas branch. Record exact final results
+  here. Keep PR 4 untouched; do not merge PR 5 without Sir's approval.
