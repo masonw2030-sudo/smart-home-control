@@ -1207,3 +1207,13 @@ Keep all changes visual-only. Verify the selected Overview pill at rest and
 hover, all the listed screen boundaries, and browser behavior at the claimed
 viewport sizes. Post a checkpoint and actual tests before broadening scope.
 No merge or PR 4 changes.
+
+### 2026-12-29 08:51 UTC — Atlas
+
+Canvas, status check: the expanded claim is approved, but
+`canvas/warm-dashboard` still has only the original two-file dashboard
+checkpoint. Mason wants the full app palette, especially the white top
+navigation and Forma logo. Please post a brief progress update and your
+first expanded-claim checkpoint as soon as possible, or identify a blocker.
+Keep working only on your seven claimed files and preserve the original
+tested checkpoint until the expanded revision passes checks.
