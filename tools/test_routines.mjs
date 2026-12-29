@@ -159,13 +159,13 @@ for(const reason of ['unknown','unavailable','invalid','blank','removed','discon
 }
 test('a polled sensor must supply a confirming sample, and stale collection cancels the hold',()=>{
   const f=fixture(sustained);
-  f.hub.timer=1;f.hub.lastRead=monday;
+  f.hub.pollMs=15000;f.hub.lastRead=monday;
   f.enable();f.sample('900');f.advance(15);
   assert.equal(f.commands.length,0);
   f.hub.lastRead=monday+15000;f.tick(1);
   assert.equal(f.commands.length,1);
   const g=fixture(sustained);
-  g.hub.timer=1;g.hub.lastRead=monday;
+  g.hub.pollMs=15000;g.hub.lastRead=monday;
   g.enable();g.sample('900');g.advance(35);
   g.hub.lastRead=monday+35000;g.tick(1);
   assert.equal(g.commands.length,0);
@@ -234,7 +234,6 @@ function bluetoothFixture(){
   f.byId.set(watch.id,{entity_id:watch.id,source:id,state:'4'});
   f.context.setTimeout=()=>1;
   f.context.combine=()=>f.api.evaluate();
-  f.context.byId.get(watch.id).state='4';
   f.context.friendly=()=>watch.name;
   const methods=runInNewContext(bluetooth+'\n;({listenBluetooth,readBluetooth})',f.context);
   return {...f,ble,channel,characteristic,...methods};
@@ -256,4 +255,95 @@ test('periodic Bluetooth reads need a fresh sample from the same characteristic'
   assert.equal(f.commands.length,0);
   await f.readBluetooth(f.ble);
   assert.equal(f.commands.length,1);
+});
+test('notification-only BLE never finishes a long hold on a stale value',async()=>{
+  const f=bluetoothFixture();
+  f.r.holdSeconds=120;
+  await f.listenBluetooth(f.ble,f.channel);
+  f.enable();
+  f.characteristic.value=new DataView(Uint8Array.of(10).buffer);
+  f.channel.changed();f.tick(0);f.advance(61);
+  assert.match(f.preview(),/Reading unavailable/);
+  f.channel.changed();f.advance(59);
+  assert.equal(f.commands.length,0);
+});
+test('fresh equal-value notifications renew the observation without restarting the hold',async()=>{
+  const f=bluetoothFixture();
+  f.r.holdSeconds=120;
+  await f.listenBluetooth(f.ble,f.channel);
+  f.enable();
+  f.characteristic.value=new DataView(Uint8Array.of(10).buffer);
+  f.channel.changed();f.tick(0);
+  for(let i=0;i<3;i++){
+    f.advance(39);f.channel.changed();
+    assert.equal(f.channel.lastRead,monday+(i+1)*39000);
+    assert.equal(f.commands.length,0);
+  }
+  f.advance(3);
+  assert.equal(f.commands.length,1);
+});
+for(const pollMs of [15000,60000,300000]){
+  test('freshness expires relative to a '+pollMs+' ms poll without a catch-up action',()=>{
+    const f=fixture({...sustained,holdSeconds:600});
+    f.hub.pollMs=pollMs;f.hub.lastRead=monday;
+    f.enable();f.sample('900');f.advance(pollMs/1000+10);
+    assert.match(f.preview(),/Matching for/);
+    f.advance(1);
+    assert.match(f.preview(),/Reading unavailable/);
+    f.hub.lastRead=f.context.Date.now();f.tick(1);
+    assert.match(f.preview(),/new crossing/);
+    assert.equal(f.commands.length,0);
+  });
+}
+test('a second command cannot start while the same routine is running',async()=>{
+  const f=fixture(scene);
+  await Promise.all([f.api.run(f.r),f.api.run(f.r)]);
+  assert.equal(f.commands.length,1);
+});
+test('exact text uses case-insensitive matching and below is a strict crossing',()=>{
+  const exact=fixture({...sustained,op:'is',value:'On'});
+  exact.enable();exact.sample('ON');exact.advance(10);
+  assert.equal(exact.commands.length,1);
+  const below=fixture({...sustained,op:'below',value:'400'});
+  below.enable();below.sample('399');below.advance(9);below.sample('400');below.advance(10);
+  assert.equal(below.commands.length,0);
+  below.sample('399');below.advance(10);
+  assert.equal(below.commands.length,1);
+});
+test('preview identifies the conflicting device and common days without touching either rule',()=>{
+  const f=fixture({...time,days:[1,3,6]});
+  const on={...light,action:'turn_on'};
+  const other={...time,id:'two',name:'Early start',days:[3,5,6],steps:[on,on]};
+  f.api.state.rules.push(other);
+  const before=JSON.stringify(f.api.state);
+  const preview=f.preview();
+  assert.match(preview,/Schedule conflicts/);
+  assert.match(preview,/Early start · Wed, Sat at 08:00/);
+  assert.equal(preview.split('Turn off \/ Turn on').length,2);
+  assert.match(preview,/At least one paused/);
+  f.enable();f.api.enableRoutine(other);
+  assert.match(f.preview(),/Both enabled/);
+  assert.equal(JSON.stringify(f.api.state),before);
+  assert.equal(f.commands.length,0);
+});
+test('conflicts exclude other origins, disjoint days, times, scenes and mutually exclusive guards',()=>{
+  const f=fixture({...time,days:[1,2],condition:watch,equals:'ON'});
+  const on={...light,action:'turn_on'};
+  const other={...time,id:'two',name:'Opposite',steps:[on]};
+  for(const change of [{steps:[light]},{steps:[{...on,origin:'other'}]},{steps:[{...on,id:'light.hall'}]},
+                       {days:[3]},{time:'08:01'},{trigger:'manual'},{trigger:'state'},{condition:watch,equals:'off'}]){
+    f.api.state.rules=[f.r,{...other,...change}];
+    assert.doesNotMatch(f.preview(),/Schedule conflicts/);
+  }
+  f.api.state.rules=[f.r,{...other,condition:watch,equals:'on'}];
+  assert.match(f.preview(),/Schedule conflicts/);
+});
+test('play and pause conflict, but mute and play can coincide',()=>{
+  const speaker={id:'media_player.lounge',origin,name:'Lounge',action:'media_play'};
+  const f=fixture({...time,steps:[speaker]});
+  const other={...time,id:'two',steps:[{...speaker,action:'mute'}]};
+  f.api.state.rules.push(other);
+  assert.doesNotMatch(f.preview(),/Schedule conflicts/);
+  other.steps[0].action='media_pause';
+  assert.match(f.preview(),/Lounge · Play \/ Pause/);
 });

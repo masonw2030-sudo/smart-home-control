@@ -46,6 +46,8 @@ async function listenBluetooth(source,channel){
   channel.changed=()=>{
     if(ended||!source.device.gatt.connected)return;
     const next=decodeBluetooth(spec,c.value);
+    // An unchanged notification is still a fresh observation for routines.
+    channel.lastRead=Date.now();
     if(next===channel.state)return;
     channel.state=next;
     if(sources.get(source.id)===source)window.formaHome?.checkHold('sensor.'+source.id+':'+spec.uuid);

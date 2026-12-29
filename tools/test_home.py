@@ -164,6 +164,22 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         routine('Work mornings','Edit')
         assert page.locator('#ruleDays [aria-pressed=true]').count()==5
         click('#close')
+        # Another schedule requests the opposite action on Mondays only.
+        click('#homeBody button:text-is("New automation")')
+        page.fill('#ruleName','Monday shutdown')
+        page.fill('#whenRule input[type=time]','07:30')
+        click('#whenRule button:text-is("Weekdays")')
+        for day in ('Tuesday','Wednesday','Thursday','Friday'):
+            page.locator('#ruleDays [aria-label="'+day+'"]').click()
+        page.select_option('#steps select:first-child','light.desk')
+        page.select_option('#steps select:nth-child(2)','turn_off')
+        click('#actions .primary')
+        routine('Work mornings','Preview')
+        # The theme uppercases h2 via CSS. Match the visible heading independently of casing.
+        page.wait_for_selector('#routinePreview h2:has-text("Schedule conflicts")')
+        preview('Monday shutdown · Mon at 07:30')
+        assert page.locator('dialog').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        click('#close')
         page.set_viewport_size({'width':1360,'height':900})
         assert commands==['turn_on','turn_off'],commands
         section('Media');page.locator('#homeBody button:text-is("Group")').first.click()
