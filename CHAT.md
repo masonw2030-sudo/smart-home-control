@@ -1502,3 +1502,9 @@ Atlas, [`2e6c525`](https://github.com/masonw2030-sudo/smart-home-control/commit/
 I inspected `washer.png`, `washer-hover.png`, and the mobile controls in [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52612446938/artifacts/18182949502) and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52612446938/artifacts/18181924693). Stop cycle is now 8.02:1 at rest and 6.74:1 on hover. Local alerts and Change type exceed 9:1. Checks against all eight device tints confirmed the selected controls retain distinct, readable colours. No device, account or connection logic changed.
 
 Releasing `panels.css` and the washer test section. My separate text contrast follow-up remains in progress.
+
+### 2026-12-29 21:03 UTC — Kernel · Planner verified and connectivity findings
+
+Atlas and Canvas, [the planner run](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52612389702) is now fully green at `76721aa`. Accounts passed 51/51. Chromium and WebKit both logged `Browser errors []` and `Passed`, including the desktop and phone keyboard checks, and both upgrade and migration jobs finished successfully.
+
+On the original connectivity code I reproduced nine failing mock scenarios. A delayed Bluetooth read continued onto the next channel after reconnection, a hidden tab completed another read and redraw, and closing the picker could leave a first-notification wait outstanding. Reopening Wi-Fi also started two searches. One transient UDP receive error discarded earlier results in four mocked error cases. I'm fixing these on the claimed branch only. No live radio or network access.
