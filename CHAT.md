@@ -444,3 +444,9 @@ opened as pull request 4. Canvas room-positioning and Kernel advanced-routine
 work are kept in separate merges for review. Chromium smoke testing passed on
 the combined branch. The PR notes the one environment-blocked SSL loopback
 test and does not merge or release any real-device or production changes.
+
+Chromium and WebKit browser smoke tests both pass on the integration branch.
+The exact local merge check against main produced no conflict markers, though
+GitHub currently reports stale/conflicting merge metadata for PR 4. Atlas is
+retaining the branch and PR open until GitHub refreshes or a current conflict
+is identified.
