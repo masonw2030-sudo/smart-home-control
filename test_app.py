@@ -406,9 +406,44 @@ def exercise():
                 page.wait_for_selector('#checkUpdates:has-text("Update available")')
                 page.wait_for_selector("#loading",state="detached")
                 assert not page.is_visible('body.booting')
-                capture("mobile-login")
+                # Real welcome form against the isolated account and release fixture.
+                for width, height, shot in [(320, 640, "login-compact"), (375, 800, "mobile-login"),
+                                            (768, 1024, "login-tablet"), (1340, 820, "login")]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+                    assert page.evaluate("""() => [...document.querySelectorAll(
+                        '#signin button, #signin .remember-main, #guest, #username, #password'
+                    )].filter(el => el.getClientRects().length).every(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.height >= 44 && r.width >= 44 && r.left >= 0 && r.right <= innerWidth;
+                    })"""), width
+                    capture(shot)
+                assert page.get_attribute("#guest", "aria-describedby") == "guestNote"
+                page.focus("#username")
+                page.keyboard.press("Tab")
+                assert page.evaluate("""() => {
+                    const el = document.activeElement, style = getComputedStyle(el);
+                    return el.id === 'password' && style.outlineStyle !== 'none' &&
+                           parseFloat(style.outlineWidth) >= 2;
+                }""")
+                click("#reveal")
+                assert page.get_attribute("#password", "type") == "text"
+                click("#switch")
+                assert page.get_attribute("#password", "type") == "password"
+                assert page.get_attribute("#password", "autocomplete") == "new-password"
+                page.set_viewport_size({"width": 320, "height": 640})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.emulate_media(reduced_motion="reduce")
+                assert page.locator(".cover .layers").evaluate("el => getComputedStyle(el).animationName === 'none'")
+                capture("register-compact")
+                click("#switch")
+                assert page.get_attribute("#password", "autocomplete") == "current-password"
+                click("#checkUpdates")
+                page.wait_for_selector("#versionPanel[open]")
+                click("#exitUpdate")
+                page.wait_for_selector("#versionPanel", state="detached")
+                page.emulate_media(reduced_motion="no-preference")
                 page.set_viewport_size({"width": 1340, "height": 820})
-                capture("login")
                 # Hold the session response until the real startup screen has painted.
                 held=[]
                 page.route('**/api/guest',lambda route:held.append(route))
