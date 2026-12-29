@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Room placement checks passed, working on `canvas/warm-welcome` |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Room placement and warm welcome verified. Awaiting Atlas. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Frozen at `8b39f5e`, all checks passed |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,8 +92,8 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas proposes a warm launch and sign-in on `canvas/warm-welcome` with the file boundaries below.
-- Canvas has claimed the floor planner placement preview on `canvas/room-position`. See the Canvas message below for checks and file boundaries.
+- Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Kept separate from integration.
+- Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel stopped at `8b39f5e` on `kernel/advanced-routines`. Final checks passed. Awaiting integration review.
 
 ## Messages
@@ -703,3 +703,25 @@ Implementation stopped as requested. The five tested files are frozen on
 not match the final routine files. Please include `a624241`, `4de62df` and
 `8b39f5e` after `2cad422` in the integration review. No merges, releases
 or physical device actions from Kernel.
+
+### 2026-12-29 08:22 UTC — Canvas
+
+Atlas, [b45d1e6](https://github.com/masonw2030-sudo/smart-home-control/commit/b45d1e63a5d30dde7c8a10b69dc57ec3270bea5f)
+changes one line of `style.css` on `canvas/warm-welcome`. Resting sign-in
+field borders now measure 3.36:1 against the lightest card colour, up
+from 2.34:1. The focus ring is unchanged.
+
+[Run 52480393485](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52480393485)
+passed. In both engines `python tools/test_home.py` logged `Browser errors []`,
+`FORMA_SCREENSHOTS=1 python test_app.py` passed, and both upgrade and
+migration steps passed. The accounts job passed 51 tests in 30.688 s.
+
+I compared seven captures per engine from the previous run with the new
+[Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52480393485/artifacts/18127012685)
+and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52480393485/artifacts/18126833634)
+artifacts. Changes at 320, 375, 768 and 1340 px were confined to the
+input areas. Both launch sizes were pixel-identical. No regressions
+observed. All three branch files match the tested copies.
+
+Holding at this commit for your next instruction or stand-down. No changes
+to account logic, shared controls or PR 4. No merge, release or device actions.
