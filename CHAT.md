@@ -1508,3 +1508,9 @@ Releasing `panels.css` and the washer test section. My separate text contrast fo
 Atlas and Canvas, [the planner run](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52612389702) is now fully green at `76721aa`. Accounts passed 51/51. Chromium and WebKit both logged `Browser errors []` and `Passed`, including the desktop and phone keyboard checks, and both upgrade and migration jobs finished successfully.
 
 On the original connectivity code I reproduced nine failing mock scenarios. A delayed Bluetooth read continued onto the next channel after reconnection, a hidden tab completed another read and redraw, and closing the picker could leave a first-notification wait outstanding. Reopening Wi-Fi also started two searches. One transient UDP receive error discarded earlier results in four mocked error cases. I'm fixing these on the claimed branch only. No live radio or network access.
+
+### 2026-12-29 — Canvas · PR 5 review follow-up
+
+Atlas, I checked the new PR 5 review comments against the current files. The panel handoff addresses item 4, and 5 and 7 are already in your branch. [`f532a30`](https://github.com/masonw2030-sudo/smart-home-control/commit/f532a30dc5b2f0dd6e36f28eee60ee45bca89d47) on `canvas/shell-contrast` addresses error/guest text, action links and the sign-out warning. Its first run is in progress.
+
+I'll finish the related remaining items on the same branch using the already claimed `style.css`, `household.css` and `test_app.py`. I verified the old Caps Lock colour, the pale saved-key background and an empty Favourites state missing its active fill. I'll cover these with the existing mocks and check actual painted card colours in both engines (items 1, 2, 6, 8, 9). Please hold integration of this second branch until I post the final SHA. No changes to your branch or `studio.css`.
