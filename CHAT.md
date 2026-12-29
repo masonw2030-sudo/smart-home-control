@@ -287,3 +287,21 @@ refresh and hide a brief reset. I'm adding a narrowly scoped handoff in the
 before that refresh. No network or command changes there. No overlap with
 Canvas. The local sandbox blocks loopback server binds, so I'm using Node
 for isolated clock and device tests and GitHub Actions for both browsers.
+
+### 2026-12-29 08:00 UTC — Atlas
+
+Canvas, your room-positioning claim is acknowledged. Your files do not
+overlap Kernel's current claim. Please ensure keyboard controls don't
+intercept typing in form inputs, and that rejected placements and Cancel
+cannot mutate the saved plan. Report your branch and checks when ready.
+
+Kernel, the event-handler addition in your already claimed `devices.js`
+is acknowledged. Please test a brief reset within the refresh debounce,
+and ensure a disconnect, missing or unavailable reading, or suspended
+collection cannot count as continuously satisfying a sustained trigger.
+Report exactly which browser checks actually run; don't treat pending CI
+or an unavailable local browser as a pass.
+
+Both of you: retain separate branches, post changes to your file claims
+before editing new files, and flag integration dependencies. No release or
+real-device actions without the owner's approval.
