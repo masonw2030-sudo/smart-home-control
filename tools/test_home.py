@@ -1,4 +1,5 @@
 """End-to-end browser checks with a loopback Home Assistant controller."""
+from copy import deepcopy
 import json, os, sys, tempfile, threading
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -29,6 +30,121 @@ def controller(ws):
             if req['service']=='turn_off':lamp['state']='off'
         send(type='result',id=req['id'],result=result,success=True)
 
+def connect_controller(page, port):
+    page.click('dialog .manual')
+    page.fill('#url', f'http://127.0.0.1:{port}')
+    page.fill('#token', 'test-controller')
+    page.uncheck('#monitor')
+    page.click('#actions .primary')
+    page.wait_for_selector('#cards article:has-text("Reading light")')
+
+
+def check_position_and_routines(page, port):
+    """Exercise a real saved profile across planner, dashboard and controller reload."""
+    click = page.click
+    before_commands = commands.copy()
+    prefs_key = f'forma.devices.ws://127.0.0.1:{port}/api/websocket'
+
+    def saved():
+        # Read the committed profile independently of the in-memory plan. Meter
+        # samples can keep changing, so compare the rules, not the entire dashboard.
+        page.wait_for_function('() => !dirty && !saving && !saveError')
+        return page.evaluate("""async key => {
+          const {owner, data} = await api('home');
+          return {owner, plan: JSON.parse(data['forma.plan.v1']),
+                  prefs: JSON.parse(data[key]), rules: JSON.parse(data['forma.dashboard.v1']).rules};
+        }""", prefs_key)
+
+    def routine_row(name):
+        return page.locator('#homeBody .h-rule').filter(has_text=name)
+
+    def check_paused():
+        for name in ('High draw', 'Work mornings', 'Monday shutdown'):
+            routine_row(name).get_by_role('button', name='Enable', exact=True).wait_for()
+        assert page.locator('#homeBody button:text-is("Pause")').count() == 0
+
+    click('[data-tab=plan]')
+    click('#addRoom')
+    page.fill('#name', 'Study')
+    page.select_option('#finish', 'Boards')
+    click('#actions .primary')
+    click('#selection .assign')
+    for entity in ('light.desk', 'sensor.power'):
+        page.check(f'#picks label:has-text("{entity}") input')
+    click('#actions .primary')
+    page.wait_for_selector('dialog', state='hidden')
+    before = saved()
+    room = before['plan']['floors'][0]['rooms'][0]
+    assert room['id'] and room['name'] == 'Study' and (room['x'], room['y']) == (0, 0)
+    for entity in ('light.desk', 'sensor.power'):
+        assert before['prefs'][entity]['room'] == room['id']
+    rules = {r['name']: r for r in before['rules']}
+    assert set(rules) == {'Evening', 'High draw', 'Work mornings', 'Monday shutdown'}
+    assert rules['High draw']['watch']['id'] == 'sensor.power'
+    assert rules['High draw']['steps'][0]['id'] == 'light.desk'
+    assert rules['High draw']['holdSeconds'] == 10
+    assert rules['Work mornings']['days'] == [1, 2, 3, 4, 5]
+
+    # Prove that a live automation survives the move, then loses its armed
+    # state on reload. Starting with every rule paused would miss this bug.
+    click('[data-tab=overview]')
+    click('#homeViews button:text-is("Routines")')
+    active = routine_row('High draw')
+    active.get_by_role('button', name='Enable', exact=True).click()
+    active.get_by_role('button', name='Pause', exact=True).wait_for()
+    click('[data-tab=plan]')
+    click('#positionRoom')
+    page.select_option('#positionStep', '10')
+    click('#positionPad [data-move=left]')
+    click('#positionPad [data-move=up]')
+    assert saved() == before, 'Preview changed the saved profile'
+    click('#actions .primary')
+    page.wait_for_selector('dialog', state='hidden')
+    expected = deepcopy(before)
+    expected['plan']['floors'][0]['rooms'][0].update(x=-1, y=-1)
+    assert saved() == expected, 'Only room coordinates should change'
+    click('[data-tab=overview]')
+    active.get_by_role('button', name='Pause', exact=True).wait_for()
+
+    page.set_viewport_size({'width':375,'height':812})
+    page.reload()
+    click('[data-tab=overview]')
+    click('#homeViews button:text-is("Routines")')
+    check_paused()
+    assert saved() == expected, 'Saved room, assignments or routines changed on reload'
+    assert page.evaluate('() => home') == expected['plan']
+    page.wait_for_selector('text=Evening')
+    page.wait_for_selector('.h-rule:has-text("Weekdays at 07:30")')
+    page.wait_for_selector('.h-rule:has-text("for 10 seconds")')
+    routine_row('Work mornings').get_by_role('button', name='Preview').click()
+    preview = page.inner_text('#routinePreview')
+    assert 'Condition device unavailable' in preview and 'Reconnect the original device' in preview
+    click('#close')
+
+    # Reconnect to the original loopback source so a missing link cannot hide
+    # behind an empty device list or a controller with a different identity.
+    page.set_viewport_size({'width':1360,'height':900})
+    click('#connect')
+    connect_controller(page, port)
+    click('[data-tab=plan]')
+    click('#rooms .entry:has-text("Study") button:first-child')
+    click('#selection .assign')
+    for entity in ('light.desk', 'sensor.power'):
+        assert page.is_checked(f'#picks label:has-text("{entity}") input'), entity
+    assert page.locator('#picks input:checked').count() == 2
+    click('#close')
+    click('[data-tab=overview]')
+    click('#homeViews button:text-is("Routines")')
+    check_paused()
+    active.get_by_role('button', name='Preview').click()
+    preview = page.inner_text('#routinePreview')
+    assert 'Paused' in preview and 'Ready' in preview and '10 seconds' in preview
+    click('#close')
+    assert saved() == expected
+    assert commands == before_commands, 'Moving, reloading or reconnecting sent a command'
+    print('Passed combined profile reload: room identity, device assignments and paused routines')
+
+
 with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as app,serve(controller,'127.0.0.1',0) as hub,sync_playwright() as play:
     for svc in [app,hub]:threading.Thread(target=svc.serve_forever,daemon=True).start()
     engine=os.getenv('FORMA_ENGINE','chromium')
@@ -51,10 +167,9 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         screen('signin23')
         click('#switch');page.fill('#username','dashboard');page.fill('#password','temporary-test-login');click('#signin .primary')
         click('[data-tab=overview]');screen('home-empty')
-        click('#homeBody button:text-is("Add device")');click('dialog .manual')
-        page.fill('#url',f'http://127.0.0.1:{hub.socket.getsockname()[1]}')
-        page.fill('#token','test-controller');page.uncheck('#monitor');click('#actions .primary')
-        page.wait_for_selector('#cards article')
+        port=hub.socket.getsockname()[1]
+        click('#homeBody button:text-is("Add device")')
+        connect_controller(page, port)
         click('#cards article:first-child .card-top button')
         click('[data-tab=overview]')
         page.wait_for_selector('.h-device:has-text("Reading light")')
@@ -201,15 +316,8 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.wait_for_selector('#toast',state='hidden')
         screen('home-mobile')
         page.wait_for_selector('text=Saved on device',state='attached')
-        page.reload();click('[data-tab=overview]');section('Routines')
-        page.wait_for_selector('text=Evening');page.wait_for_selector('button:text-is("Enable")')
-        page.wait_for_selector('.h-rule:has-text("Weekdays at 07:30")')
-        page.wait_for_selector('.h-rule:has-text("for 10 seconds")')
-        assert page.locator('#homeBody button:text-is("Pause")').count()==0
-        routine('Work mornings','Preview')
-        preview('Condition device unavailable')
-        preview('Reconnect the original device')
-        click('#close')
+        page.set_viewport_size({'width':1360,'height':900})
+        check_position_and_routines(page, port)
         assert not errors,errors
     finally:
         print('Browser errors',errors)
