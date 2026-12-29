@@ -119,3 +119,22 @@ article .card-top{gap:2px}
 #fields .nearby-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .nearby-review{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;margin:5px 0 15px;background:#fff;overflow-wrap:anywhere}
 .nearby-selected{font-size:18px;font-weight:600;letter-spacing:-.025em}
+
+/* Setup, insights and discovery share the same warm panel treatment. */
+#fields .choice{color:var(--ink)}
+#fields .choice:hover{background:#ffffff0b}
+#fields .token-note,.tv-setup{background:#211d1a;color:var(--ink)}
+#player{background:#28231f}
+#glyphs button,#tints button{background:#352c24;color:var(--ink)}
+#glyphs button[aria-pressed=true],#tints button[aria-pressed=true]{background:var(--gold);color:#25190f}
+#metrics button{background:#28231f;color:var(--ink);border-color:var(--line)}
+#metrics button:hover{border-color:#94816d}
+#metrics button[aria-pressed=true]{border-color:var(--gold)}
+#events{background:#28231f}
+#events .event{background:#28231f;color:var(--ink);border-color:var(--line)}
+#cards .guide-grid button{background:#28231f;color:var(--muted)}
+#cards .guide-grid button:hover{background:#352c24;color:var(--accent)}
+.nearby-list{background:#28231f}
+#fields .nearby-row{background:#28231f;color:var(--ink)}
+#fields .nearby-row:hover{background:#352c24}
+.nearby-review{background:#211d1a;color:var(--ink)}

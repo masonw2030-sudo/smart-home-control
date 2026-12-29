@@ -240,6 +240,12 @@ def exercise():
         page.select_option("#walls", "Full")
         click("#actions .primary")
         click("#reset")
+        assert page.locator("aside .entry.active").first.evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)' && getComputedStyle(el).color === 'rgb(37, 25, 15)'")
+        assert page.locator("nav button.active").evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
+        assert page.locator("#connect").evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
         capture("plan")
         click("#backup")
         with page.expect_download() as export:
@@ -903,10 +909,19 @@ def exercise():
                     click('[data-tab="overview"]')
                     page.wait_for_selector("#homeBody .h-hero img")
                     assert page.locator(".h-hero img").evaluate("el => getComputedStyle(el).animationName === 'none'")
+                    assert page.locator("header").evaluate(
+                        "el => getComputedStyle(el).backgroundColor.includes('33, 29, 26')")
+                    page.locator('#homeViews button:text-is("Overview")').hover()
+                    assert page.locator('#homeViews button:text-is("Overview")').evaluate(
+                        "el => getComputedStyle(el).backgroundColor === 'rgb(255, 223, 183)'")
                     check_surface("#overview", [(320, 640, "dashboard-compact"), (375, 812, None),
                                                 (768, 1024, "dashboard-tablet"), (1340, 820, None)])
                     click('#homeViews button:text-is("Routines")')
-                    assert page.locator("#overview").evaluate("el => getComputedStyle(el).colorScheme !== 'dark'")
+                    assert page.locator("#overview").evaluate("el => getComputedStyle(el).colorScheme === 'dark'")
+                    page.locator('#homeViews button:text-is("Routines")').hover()
+                    routines_hover_color = page.locator('#homeViews button:text-is("Routines")').evaluate(
+                        "el => getComputedStyle(el).backgroundColor")
+                    assert routines_hover_color == "rgb(255, 223, 183)", routines_hover_color
                     click('#homeViews button:text-is("Overview")')
                     click('[data-tab="devices"]')
                     check_surface("#cards", [(320, 640, "cards-compact"), (375, 812, "cards-mobile"),
@@ -988,6 +1003,13 @@ def exercise():
                 page.wait_for_selector('text=Sign in to the original profile first.')
                 other.click('#profile')
                 other.click('#signOut')
+                other.wait_for_selector("#signin",state="visible")
+                assert other.locator(".layers").evaluate(
+                    "el => getComputedStyle(el).filter.includes('sepia')")
+                assert other.locator(".brand img").first.evaluate(
+                    "el => el.complete && el.naturalWidth > 0")
+                if os.getenv("FORMA_SCREENSHOTS"):
+                    other.screenshot(animations="disabled",path="previews/signin-warm.png")
                 other.fill('#username','tester')
                 other.fill('#password','a-new-password-for-tests')
                 other.click('#signin .primary')

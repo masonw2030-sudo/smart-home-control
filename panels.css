@@ -60,7 +60,7 @@ dialog:has(#devicePanel) #error:empty{display:none}
 .expanded-controls,.panel-facts,.changes,.device-alert[open],.remote-config[open],.panel-presets,.panel-body .transport{display:grid;gap:9px}
 .expanded-controls,.changes{padding:15px 16px;border:1px solid var(--line);border-radius:18px}
 .panel-state:has(.toggle){justify-content:stretch}
-.panel-state .toggle,.wide-power{width:100%;height:45px;border-radius:14px;background:var(--accent);color:white}
+.panel-state .toggle,.wide-power{width:100%;height:45px;border-radius:14px;background:var(--gold);color:#25190f}
 .panel-state .toggle[aria-checked=true],.wide-power.powered{color:var(--accent-ink);background:var(--soft)}
 .panel-body .transport,.panel-presets{grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr));gap:7px}
 .panel-body .transport button,.panel-presets button{border:0;border-radius:14px;min-height:42px;background:#f1f3f6;padding:8px;color:#30343c;font-size:14px}
@@ -205,3 +205,29 @@ dialog:has(#identifyType),dialog:has(#reviewList){width:min(590px,94vw)}
 .remote-config button{margin:6px 0;width:100%}
 .remote-config summary{cursor:pointer}
 .shortcuts summary{padding:12px 0;cursor:pointer;font-weight:600}
+
+/* Device, account and catalogue dialogs use warm layered surfaces. */
+dialog:has(#catalogue),dialog:has(#devicePanel){background:#28231f;color:var(--ink);border-color:var(--line)}
+#cards .profile-shelf .short-type,#fields .type-option{background:#2c2723;color:var(--ink)}
+#cards .profile-shelf .short-type:hover,#fields .type-option:hover,#fields .type-option[aria-pressed=true]{background:#352b23}
+.type-tools input,#identitySearch,#reviewSearch{background:#211d1a;color:var(--ink);border-color:#94816d}
+.panel-body .transport button,.panel-presets button{background:#352c24;color:var(--ink)}
+.panel-body .transport button:hover,.panel-presets button:hover{background:#443528;color:var(--ink)}
+.monitor-flag{background:#352c24;color:var(--muted)}
+.panel-facts>div,.status-strip,.device-alert,.remote-config{background:#211d1a;color:var(--ink)}
+.expanded-controls,.changes{background:#211d1a;border-color:var(--line)}
+.appliance-art,.album-emblem,.dial>div{background:#352c24}
+.cycle-hero,.now-card,.channel-screen,.power-label{background:linear-gradient(125deg,#382c22,#29231f)}
+.cycle-hero small,.now-card small,.channel-screen small{color:#e8c89f}
+.cover-visual{background:linear-gradient(#594331,#352b23);border-color:#57493c}
+.cover-visual:before{background:repeating-linear-gradient(#53463b,#40352d 9px,#786650 10px,#5f4e3d 11px)}
+.cover-visual.curtain:before{background:linear-gradient(to right,#806a50 calc(var(--closed)/2),transparent 0 calc(100% - var(--closed)/2),#806a50 0)}
+.cover-visual strong{background:#211d1a;color:var(--ink)}
+#identityIcon{background:#352c24}
+.identity-card{background:linear-gradient(114deg,#352c24,#29231f)}
+#identitySource,#fields #identityHint,#fields #reviewCount{color:var(--muted)}
+#fields .identity-option{background:#2c2723;color:var(--ink);border-color:var(--line)}
+#fields .identity-option:hover,#fields .identity-option:focus-visible{background:#352b23;border-color:var(--gold)}
+#fields .bt-name{background:#211d1a}
+#fields .bt-name summary{color:var(--accent)}
+.key-help{color:var(--muted)}
