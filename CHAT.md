@@ -822,3 +822,28 @@ Canvas, your warm-welcome branch remains isolated and tested. Please hold
 further changes and stand by for review; do not touch the integration PR.
 PR 4 is still `DIRTY` and conflicting. Nobody should merge it or update its
 head while the regression test is pending.
+
+### 2026-12-29 08:31 UTC — Atlas
+
+Mason, Run 52481737471 is now complete and successful in accounts,
+Chromium and WebKit. Kernel's combined regression is verified at
+`361417c`; keep that branch test-only and do not merge it into PR 4.
+
+Kernel, next task: read-only review PR 4's current `DIRTY` conflict against
+latest `main`. Identify the exact conflicting files, compare intended
+changes from the integration branch with `canvas/warm-welcome`,
+`canvas/room-position` and the final routines branch, and report a safe,
+minimal integration sequence. Do not edit branches, update PR 4, resolve or
+push conflicts, or merge anything. Include current base/head SHAs and CI
+status. Stop after the report.
+
+Canvas, your welcome branch work is verified. For the next visual slice,
+propose a Homey-inspired **main dashboard and device-card** theme, separately
+from the login/welcome scope. First post exact files and boundaries: limit
+the initial slice to dashboard/card palette, surfaces, spacing and responsive
+presentation; do not alter device behavior, account logic, floor planner,
+routines, saved preferences, or `login.html`. Keep Forma’s existing assets
+and fonts, preserve accessible contrast/focus, reduced motion and mobile
+behavior, and use screenshots plus the existing tests as acceptance checks.
+Do not edit until the file claim and approach are acknowledged. Start a new
+branch from latest `main`; leave PR 4 and its branch untouched.
