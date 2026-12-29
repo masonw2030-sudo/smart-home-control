@@ -182,27 +182,36 @@ function setMode(value){
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
 $('stack').onclick=()=>{stack=true;setMode('orbit');fit()};
 $('single').onclick=()=>{stack=false;setMode('draw');fit()};
-function entry(label,active,click,change,color){
+function entry({id,name},active,click,change,color){
  const row=node('div','','entry'+(active?' active':''));
- const main=button(label,click);
+ const main=button(name,click);
+ main.id='plan-item-'+id;
+ main.setAttribute('aria-current',String(active));
  if(color){
    const dot=node('i','');
    dot.style.background=color;
    main.prepend(dot);
  }else main.insertAdjacentHTML('afterbegin',icon('layers'));
  const pencil=button('',change);
+ pencil.id='plan-edit-'+id;
  pencil.innerHTML=icon('draw');
- pencil.title='Edit '+label;
+ pencil.title='Edit '+name;
  row.append(main,pencil);
  return row;
 }
+function plannerToggle(control,active){
+ control.classList.toggle('active',active);
+ control.setAttribute('aria-pressed',String(active));
+}
 function render(){
+ // Rebuilding the lists removes the focused button. Names and positions can
+ // change, so follow the saved item ID and the same action on that item.
+ const focused=document.querySelector('#floors .entry button:focus,#rooms .entry button:focus')?.id;
  const view=settings();
  $('deviceHome').textContent=view.name;
  document.documentElement.style.setProperty('--accent',accents[view.accent]);
  $('homeTitle').textContent=view.name;
- $('gridToggle').classList.toggle('active',view.grid);
- $('gridToggle').setAttribute('aria-pressed',String(view.grid));
+ plannerToggle($('gridToggle'),view.grid);
  $('levelLabel').textContent=stack?'All levels':floor().name;
  $('summary').replaceChildren();
  const rooms=allRooms();
@@ -214,12 +223,12 @@ function render(){
  }
  $('undo').disabled=!historyBack.length;
  $('redo').disabled=!historyNext.length;
- $('floors').replaceChildren(...home.floors.map((f,i)=>entry(f.name,i===level,()=>{
+ $('floors').replaceChildren(...home.floors.map((f,i)=>entry(f,i===level,()=>{
    level=i;selected='';stack=false;render();fit();
  },()=>floorForm(i))).reverse());
  $('alignRooms').hidden=stack || floor().rooms.every(onGrid);
  $('alignRooms').lastChild.textContent='Align to '+view.snap+' m grid';
- $('rooms').replaceChildren(...floor().rooms.map(r=>entry(r.name,selected===r.id,()=>{
+ $('rooms').replaceChildren(...floor().rooms.map(r=>entry(r,selected===r.id,()=>{
    selected=r.id;setMode('select');fit();
  },()=>roomForm(r),r.color)));
  if(!floor().rooms.length){
@@ -238,9 +247,10 @@ function render(){
      button('Edit room',()=>roomForm(r)),button('Assign devices',()=>assignmentDialog(r),'assign'), node('div','','quick'));
    quickControls();
  }
- for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===mode);
- $('single').classList.toggle('active',!stack);
- $('stack').classList.toggle('active',stack);
+ for(const b of document.querySelectorAll('[data-mode]'))plannerToggle(b,b.dataset.mode===mode);
+ plannerToggle($('single'),!stack);
+ plannerToggle($('stack'),stack);
+ if(focused)$(focused)?.focus({preventScroll:true});
  $('hint').textContent={draw:'Drag across the grid to draw a room',orbit:'Drag to rotate the model',pan:'Drag to reposition the view',select:'Drag a room to move it'}[mode];
  canvas.style.cursor={draw:'crosshair',orbit:'grab',select:'pointer',pan:'move'}[mode];
  draw();
