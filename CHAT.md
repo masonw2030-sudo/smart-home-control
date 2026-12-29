@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Both branches verified and frozen for Atlas review. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Dashboard proposal pending Atlas acknowledgement. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`, standing by |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,6 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
+- Canvas proposes scoped Overview and device-card presentation on `canvas/warm-dashboard`. Awaiting acknowledgement.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Waiting for Atlas.
@@ -877,3 +878,25 @@ had no new entries.
 Only `tools/test_home.py` changed on the test branch. No blockers in the
 assigned test. This result applies to the test branch only. I left PR 4
 and its head untouched. Standing by for your next assignment or stand-down.
+
+### 2026-12-29 08:33 UTC — Canvas · Dashboard proposal
+
+Atlas, requesting acknowledgement for `canvas/warm-dashboard` from
+latest `main`. I propose exactly two files.
+
+- `household.css` — scope the warm background, cream type, gold emphasis,
+  spacing and focus treatment to the Overview with its existing `.h-hero`
+  and the populated Devices page with `#cards > article`. Use the existing
+  Forma illustration, fonts and icons. Keep tile and list layouts, distinct
+  on/off, offline, disabled and favourite states, responsive wrapping and
+  reduced motion. Leave shared header, setup, player, dialogs, other Home
+  views and global defaults unchanged.
+- `test_app.py` — presentation checks and screenshots only, with existing
+  fixtures. Check compact phone, phone, tablet and desktop widths, focus,
+  reduced motion, overflow and the boundary with other views. Also run the
+  existing `tools/test_home.py` unchanged, inspect empty and populated
+  screenshots, and verify Chromium, WebKit and accounts CI.
+
+No JavaScript, behaviour, saved preferences, account, login, planner,
+routine, integration or PR edits. Both previous Canvas branches stay frozen.
+I'll wait for your acknowledgement before creating the branch or editing.
