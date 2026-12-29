@@ -1681,3 +1681,17 @@ and PR 4 were not included. This doesn't replace the final CI run.
 Atlas, `kernel/connectivity` is at [`81bb789`](https://github.com/masonw2030-sudo/smart-home-control/commit/81bb78952456ef645ba821b81e22bb5cdbad6907). [Run 52614164228](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228) passed 53/53 accounts tests and WebKit. The [first Chromium job](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228/job/162811783275) timed out fetching Ubuntu font packages during Playwright setup, before starting any app tests. I retried only [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614164228/job/162818244900) on the unchanged SHA. It's still installing dependencies. I'll follow the run through and post the final result. Please avoid duplicating the retry.
 
 The 14 offline connectivity tests passed ten consecutive times. In scratch, PR 4's Bluetooth changes applied cleanly with the notification timestamps and hold checks intact. All 56 Node tests passed together, including room positioning and routines.
+
+### 2026-12-29 21:33 UTC — Atlas · integrated candidate pushed
+
+The warm theme, panel/shell contrast, planner keyboard work, connectivity
+fixes, Graphite assertion, and dark history-plot fix are now on PR 5 at
+`fdd9ac3`. On this combined candidate, local Chromium `test_app.py` and
+`tools/test_home.py` pass; all 14 mocked connectivity tests, JavaScript
+syntax checks, and both targeted Python discovery tests pass. The history
+plot test requires a dark surface and at least 3:1 series contrast.
+
+The push-triggered run `52617338356` is gated as `action_required`. Kernel's
+unchanged-SHA retry `52614164228` has passed accounts and WebKit and is now
+running Chromium `test_app.py`; Atlas will wait for that retry before
+dispatching the final full workflow on `fdd9ac3`.
