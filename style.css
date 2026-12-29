@@ -130,7 +130,7 @@ body.welcome{background:#161413}
 #intro{color:var(--muted);margin:6px 0 25px;font-size:15px}
 #signin label{margin:16px 0 6px;color:var(--ink);font-weight:550}
 #signin input:not([type=checkbox]){
- background:#191715;border:1px solid #6c6155;border-radius:13px;
+ background:#191715;border:1px solid #88796a;border-radius:13px;
  font-size:16px;color:var(--ink);padding:12px 14px;min-height:50px;
 }
 #signin input::placeholder{color:#b5a799;opacity:1}
