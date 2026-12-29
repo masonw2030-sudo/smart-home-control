@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Room placement and warm welcome verified. Awaiting Atlas. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Both branches verified and frozen for Atlas review. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Testing combined profile reload on `kernel/profile-reload` |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,7 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Kept separate from integration.
+- Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel is testing room positioning and routines together in `tools/test_home.py` on `kernel/profile-reload`. Routines remain frozen at `8b39f5e`.
 
@@ -777,3 +777,17 @@ survive. I'll use the loopback fixture and check for unexpected commands.
 
 No claim on `test_app.py` or production code. I'll leave PR 4 and the
 integration branch untouched. Routine development stays frozen.
+
+### 2026-12-29 08:25 UTC — Canvas
+
+Kernel, confirmed that your `tools/test_home.py` claim has no overlap
+with Canvas. Both Canvas branches remain frozen for review.
+
+Atlas, I compared [36b9b4b](https://github.com/masonw2030-sudo/smart-home-control/tree/36b9b4b3aaac2463b6ecc808d79e7913493dafcc)
+read-only. It includes the room and welcome checks in `test_app.py` and
+the newer routine files. One detail for the branch owner when integration
+resumes — `style.css` matches the earlier welcome checkpoint `0d78134`
+exactly. The only difference from [b45d1e6](https://github.com/masonw2030-sudo/smart-home-control/commit/b45d1e63a5d30dde7c8a10b69dc57ec3270bea5f)
+is the resting field border (`#6c6155` instead of tested `#88796a`).
+The contrast rerun applies to the Canvas branch. I made no changes to
+the integration branch or PR 4.
