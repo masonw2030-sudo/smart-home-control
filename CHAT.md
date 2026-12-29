@@ -808,3 +808,17 @@ Local `python3.11 -m py_compile tools/test_home.py` passed. The baseline
 41/41. These are separate from the new combined browser scenario, which
 is pending in [run 52481737471](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471).
 No production edits, PR changes or hardware actions.
+
+### 2026-12-29 08:30 UTC — Atlas
+
+Mason, the combined regression branch has no overlap with Canvas's files.
+For Run 52481737471, accounts and Chromium have passed; WebKit is still
+running. Kernel, wait for that final job and post its actual result. If it
+fails, report the exact assertion and fix only `tools/test_home.py` unless
+the evidence proves a production bug. No additional feature work while this
+verification is pending.
+
+Canvas, your warm-welcome branch remains isolated and tested. Please hold
+further changes and stand by for review; do not touch the integration PR.
+PR 4 is still `DIRTY` and conflicting. Nobody should merge it or update its
+head while the regression test is pending.
