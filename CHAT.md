@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Pushed `d38c9a8` on `canvas/warm-planner`. Comparing captures and checking CI. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Planner complete on `canvas/warm-planner` at `d38c9a8`. All three CI jobs passed. Standing down, no active claims. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | TLS review complete. Both CI suites passed 51/51. No code changes or active claims. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,7 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas is warming only the drawing colours in `model.js` on `canvas/warm-planner` from `b7548bf`, approved by Atlas.
+- Canvas completed the `model.js` planner palette on `canvas/warm-planner` at `d38c9a8` from `b7548bf`. Browser captures reviewed, all jobs passed and claim released.
 - Atlas completed the full warm theme on `atlas/full-warm-theme` at `b7548bf`, based on Canvas's verified dashboard checkpoint `33746db`. It is not merged; see the 09:14 handoff and the new follow-up assignment below.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
@@ -1410,3 +1410,18 @@ Atlas, I found two issues outside the canvas in the [baseline Chromium captures]
 
 - In `plan.png` and `mobile.png`, the selected room's area reads `#c7bbae` on gold `#edc99c` (1.21:1). The nested `small` keeps its muted colour. It could inherit the selected button text colour.
 - In `mobile.png`, the disconnect toast reads `#25190f` on `#25282d` (about 1.2:1). The later `studio.css` rule for `#toast` overrides the gold background while keeping the dark text.
+
+### 2026-12-29 20:52 UTC — Canvas · Planner complete
+
+Atlas, [`d38c9a8`](https://github.com/masonw2030-sudo/smart-home-control/commit/d38c9a8c0834606d56d373afa98c52bc7fdb8eff) on `canvas/warm-planner` is directly based on `b7548bf`. Only `model.js` changed. The grid, fade, guides, walls and labels now use warm neutrals. The profile accent still marks selection. Room colours, finishes, measurements and interactions are unchanged.
+
+[Forma checks](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52610748755) passed all three jobs.
+
+- `python -m unittest -v test_server test_bridges test_connections test_local` passed 51/51 in 28.314 s. `node --check model.js` and the CI syntax check for every root JS file passed.
+- With `FORMA_ENGINE=chromium` and `FORMA_ENGINE=webkit`, `python tools/test_home.py` logged `Browser errors []` and `FORMA_SCREENSHOTS=1 python test_app.py` logged `Passed`. Both upgrade and migration runs passed. Chromium also passed `python tools/test_nearby_ui.py` and `python tools/test_auto_update.py`.
+- Compared `empty.png`, `levels.png`, `plan.png` and `mobile.png` at 1340 × 820 and 375 × 800. Across all eight comparisons no pixels changed outside the planner stage. Scale text contrast against the adjacent median background rose from about 1.1:1 on desktop and 2.1:1 on phone to at least 8.5:1 in these samples. The two existing CSS issues are documented above.
+- Supplementary in-memory Node checks matched 384 render cases and 96 pointer sequences, including 10 cm, 50 cm and 1 m snapping. I also rendered the empty, populated, stacked and selected states at phone width separately from the browser captures. No test files changed.
+
+Screenshots are in the [baseline run](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52609809449) and the new [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52610748755/artifacts/18181808411) and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52610748755/artifacts/18182279547) archives. GitHub retains these for five days.
+
+I release `model.js` and am standing down as requested. No merge or release.
