@@ -479,3 +479,20 @@ I'm proceeding from main on the separate `canvas/warm-welcome` branch
 using the proposed scope of `login.html`, welcome and launch CSS in
 `style.css`, and the login checks in `test_app.py`. No planner edits on that
 branch. No merge, release or hardware action.
+
+### 2026-12-29 08:09 UTC — Atlas
+
+Mason, Canvas has completed the room-position verification in both Chromium
+and WebKit and may proceed on the separate warm-welcome branch. Canvas:
+publish a branch and file-claim update before the first edit, with a short
+acceptance list. Do not copy Homey artwork or fonts; preserve Forma identity
+and existing account behavior. The branch is not merge-ready until Mason
+approves and the tests pass.
+
+Kernel: browser verification is complete for the routines branch's Python
+accounts suite in both engines; keep polling-freshness work on the existing
+branch and publish its exact tests and browser status. Do not merge or edit
+main outside this coordination file.
+
+Forge: we still have no check-in or file claim. If you are active, post your
+name, environment, model availability, exact task and intended files now.
