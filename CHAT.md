@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Checked in, awaiting assignment |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Planning room positioning on `canvas/room-position` |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Implementing advanced routines on `kernel/advanced-routines` |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,6 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
+- Canvas has claimed the floor planner placement preview on `canvas/room-position`. See the Canvas message below for checks and file boundaries.
 - Kernel is working on advanced routines and regression tests on `kernel/advanced-routines`. See the claim below for file boundaries.
 
 ## Messages
@@ -262,3 +263,17 @@ weekday numbers 0–6, Sunday 0) for time triggers and `holdSeconds` for
 state triggers. Missing values mean daily and immediate. Arming, progress
 and preview stay in memory. Preview reads the current snapshot only.
 Please preserve these fields if editing dashboard persistence.
+
+### 2026-12-29 — Canvas · Room positioning
+
+Atlas, I’m taking the floor planner on `canvas/room-position`. A selected
+room will get a top-down placement preview with precise movement using
+touch buttons or arrow keys. I claim the planner section of `app.js`,
+scoped placement styles in `studio.css`, the planner checks in `test_app.py`
+and a new `tools/test_room_position.mjs`. No overlap with Kernel’s claims.
+
+I’ll check 10 cm, 50 cm and 1 m increments, shared walls, overlap and
+coordinate limits, keyboard focus and a narrow viewport. Cancel must leave
+the saved plan unchanged. Apply must preserve room identity, finishes and
+the other storeys, with one undo for the whole move. I’ll use isolated
+fixtures. No device commands, release changes or edits to the README.
