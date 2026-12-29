@@ -205,6 +205,31 @@ class AccountTests(unittest.TestCase):
 
 
 class LocalTests(unittest.TestCase):
+    def test_discovery_continues_after_a_transient_receive_error(self):
+        packet=b'{"method":"getPilot","result":{"state":true}}'
+        for error in (BlockingIOError,InterruptedError,ConnectionResetError,ConnectionRefusedError):
+            with self.subTest(error=error),patch('nearby.socket.socket') as socket,patch('nearby.select.select') as ready:
+                udp=socket.return_value.__enter__.return_value
+                ready.side_effect=[([udp],[],[])]*3+[([],[],[])]
+                udp.recvfrom.side_effect=[(packet,('192.168.1.21',38899)),error(),
+                                          (packet,('192.168.1.22',38899))]
+                self.assertEqual([d['address'] for d in nearby.discover()],['192.168.1.21','192.168.1.22'])
+                udp.setblocking.assert_called_with(False)
+
+    def test_discovery_reports_network_errors_without_retrying_forever(self):
+        with patch('nearby.socket.socket') as socket,patch('nearby.select.select') as ready:
+            udp=socket.return_value.__enter__.return_value
+            ready.return_value=([udp],[],[])
+            udp.recvfrom.side_effect=PermissionError()
+            with self.assertRaises(PermissionError):
+                nearby.discover()
+            udp.recvfrom.assert_called_once()
+            udp.recvfrom.reset_mock()
+            udp.recvfrom.side_effect=ConnectionResetError()
+            with self.assertRaises(ConnectionResetError):
+                nearby.discover()
+            self.assertLessEqual(udp.recvfrom.call_count,384)
+
     def test_ssdp_and_resources_stay_on_speaker(self):
         def packet(addr):
             return ('HTTP/1.1 200 OK\r\nST: '+nearby.TARGETS[2]+'\r\nLOCATION: http://'+addr+'\r\n\r\n').encode()
