@@ -48,6 +48,7 @@ async function listenBluetooth(source,channel){
     const next=decodeBluetooth(spec,c.value);
     if(next===channel.state)return;
     channel.state=next;
+    if(sources.get(source.id)===source)window.formaHome?.checkHold('sensor.'+source.id+':'+spec.uuid);
     if(next!=='unavailable')source.arrived?.();
     if(document.hidden||source.redraw||sources.get(source.id)!==source)return;
     // Coalesce rapid deliveries. Don't open a new GATT request for every event.
@@ -72,6 +73,7 @@ async function readBluetooth(source) {
       if(channel.changed)continue;
       try{channel.state=decodeBluetooth(channel.spec,await channel.characteristic.readValue())}
       catch{channel.state='unavailable'}
+      channel.lastRead=Date.now();
     }
     if(!source.items.length&&source.channels.some(c=>c.changed)&&source.channels.every(c=>c.state==='unavailable')){
       await new Promise(resolve=>{

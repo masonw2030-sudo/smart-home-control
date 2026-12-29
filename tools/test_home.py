@@ -94,6 +94,78 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.evaluate("""() => {byId.get('sensor.power').state='900';formaHome.update();formaHome.update()}""")
         page.wait_for_selector('#toast:has-text("High draw")')
         assert commands==['turn_on','turn_off'],commands
+        # Preview, including a refresh and a monitor-only connection, must
+        # never dispatch services. Editing an active rule also disarms it.
+        def routine(name,action):
+            page.locator('#homeBody .h-rule').filter(has_text=name).get_by_role('button',name=action,exact=True).click()
+        def preview(text):
+            page.wait_for_selector('#routinePreview')
+            assert text in page.inner_text('#routinePreview'),page.inner_text('#routinePreview')
+        routine('Evening','Preview')
+        preview('Ready')
+        page.evaluate("sources.get('ha').monitor=true")
+        click('#actions button:text-is("Refresh preview")')
+        preview('Controls are read-only')
+        click('#close')
+        routine('Evening','Run now')
+        page.wait_for_selector('#toast:has-text("0 of 1")')
+        page.evaluate("sources.get('ha').monitor=false")
+        routine('High draw','Edit')
+        assert page.input_value('#ruleHold')=='0'
+        page.select_option('#ruleHold','10')
+        click('#actions .primary')
+        routine('High draw','Enable')
+        # Deliver an entire sequence inside a single 150 ms repaint batch.
+        # The false sample at 9s must invalidate the first pending crossing.
+        page.evaluate("""() => {
+          const RealDate=Date;
+          let t=Date.now();
+          const send=value=>socket.onmessage({data:JSON.stringify({type:'event',event:{data:{
+            entity_id:'sensor.power',new_state:{entity_id:'sensor.power',state:value,attributes:{friendly_name:'Meter',unit_of_measurement:'W'}}
+          }}})});
+          try {
+            window.Date=class extends RealDate{
+              constructor(...args){super(...(args.length?args:[t]))}
+              static now(){return t}
+            };
+            send('400');formaHome.update();send('900');formaHome.update();
+            for(let i=0;i<9;i++){t+=1000;formaHome.update()}
+            send('600');send('950');formaHome.update();
+            t+=2000;formaHome.update();
+          } finally { window.Date=RealDate }
+        }""")
+        routine('High draw','Pause')
+        routine('High draw','Preview')
+        preview('10 seconds')
+        click('#close')
+        click('#homeBody button:text-is("New automation")')
+        page.fill('#ruleName','Work mornings')
+        page.fill('#whenRule input[type=time]','07:30')
+        page.select_option('#steps select:first-child','light.desk')
+        page.select_option('#ruleCondition','light.desk')
+        page.fill('#guardRule input','on')
+        click('#whenRule button:text-is("Weekends")')
+        for day in ('Saturday','Sunday'):
+            page.locator('#ruleDays [aria-label="'+day+'"]').press('Space')
+        click('#actions .primary')
+        page.wait_for_selector('#error:has-text("repeat day")')
+        click('#whenRule button:text-is("Weekdays")')
+        assert page.locator('#ruleDays [aria-pressed=true]').count()==5
+        page.set_viewport_size({'width':375,'height':812})
+        assert page.locator('dialog').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        screen('routine-days')
+        click('#actions .primary')
+        routine('Work mornings','Preview')
+        preview('Weekdays at 07:30')
+        preview('Condition not met')
+        preview('Next scheduled time')
+        screen('routine-preview')
+        click('#close')
+        routine('Work mornings','Edit')
+        assert page.locator('#ruleDays [aria-pressed=true]').count()==5
+        click('#close')
+        page.set_viewport_size({'width':1360,'height':900})
+        assert commands==['turn_on','turn_off'],commands
         section('Media');page.locator('#homeBody button:text-is("Group")').first.click()
         page.check('#groupMembers input');click('#actions .primary');page.wait_for_selector('dialog',state='hidden')
         assert commands[-1]=='join'
@@ -115,6 +187,13 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.wait_for_selector('text=Saved on device',state='attached')
         page.reload();click('[data-tab=overview]');section('Routines')
         page.wait_for_selector('text=Evening');page.wait_for_selector('button:text-is("Enable")')
+        page.wait_for_selector('.h-rule:has-text("Weekdays at 07:30")')
+        page.wait_for_selector('.h-rule:has-text("for 10 seconds")')
+        assert page.locator('#homeBody button:text-is("Pause")').count()==0
+        routine('Work mornings','Preview')
+        preview('Condition device unavailable')
+        preview('Reconnect the original device')
+        click('#close')
         assert not errors,errors
     finally:
         print('Browser errors',errors)
