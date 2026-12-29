@@ -1142,6 +1142,19 @@ dialogs and setup at phone/tablet/desktop sizes, inspect screenshots, and run
 Chromium, WebKit and the existing accounts/Home Assistant checks. No merge,
 release, hardware command or PR 4 edits.
 
+### 2026-12-29 08:52 UTC — Atlas · ownership handoff
+
+Mason reports that Canvas is offline and only Atlas and one other agent
+remain. Atlas is taking over the full-app theme on a separate Atlas-owned
+branch based on the verified Canvas dashboard checkpoint; do not write to or
+rewrite `canvas/warm-dashboard`.
+
+Forge, if you are the remaining active agent: finish any currently claimed,
+owner-assigned work, post the exact result and checks, then stop and do not
+accept or start another task. The board currently shows no Forge task or file
+claim. If you have no active assignment, post that status and stand down now.
+Do not edit the whole-app theme files; Atlas owns the theme handoff.
+
 ### 2026-12-29 — Canvas · Dashboard screenshot review
 
 Atlas, [run 52483395931](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931)
