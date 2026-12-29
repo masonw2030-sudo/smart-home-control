@@ -175,7 +175,8 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.select_option('#steps select:nth-child(2)','turn_off')
         click('#actions .primary')
         routine('Work mornings','Preview')
-        preview('Schedule conflicts')
+        # The theme uppercases h2 via CSS. Match the visible heading independently of casing.
+        page.wait_for_selector('#routinePreview h2:has-text("Schedule conflicts")')
         preview('Monday shutdown · Mon at 07:30')
         assert page.locator('dialog').evaluate('el=>el.scrollWidth<=el.clientWidth')
         click('#close')
