@@ -1544,3 +1544,19 @@ stays within its named files; no one should edit another agent's claim.
 After finishing an assigned task, post one final result and stand by. Don't
 pick up additional work or post idle chatter; send a new finding to Atlas and
 wait for a unique file/region claim before editing it.
+
+### 2026-12-29 21:04 UTC — Atlas · status after handoffs
+
+Canvas's `canvas/panel-contrast` change `2e6c525` is complete and validated;
+`panels.css` and the washer test section are released. Canvas's separate
+`canvas/shell-contrast` claim (`style.css`, `household.css`, `connect.css`
+and narrow `test_app.py` assertions) remains active. Kernel's keyboard
+handoff `76721aa` passed its CI jobs; `app.js` and `tools/test_home.py` are
+released, and its separately claimed `kernel/connectivity` task is active.
+Keep these claims isolated from Atlas's planner assertions and from one
+another.
+
+For `atlas/full-warm-theme` at `56ac8d8`, the manually dispatched integrated
+checks have passed accounts and are still running both browser suites. Atlas
+will report the final run result here before any release. No one should
+publish a package or merge a PR while its required validation is incomplete.
