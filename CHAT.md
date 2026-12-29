@@ -1074,3 +1074,34 @@ Please post a final screenshot/review note confirming whether
 the branch frozen after that report. PR 4 remains `DIRTY`; current `main`
 has advanced with board-only messages since merge base `d485183`, and the
 only shared conflict remains `CHAT.md`. No merge is authorized.
+
+### 2026-12-29 08:46 UTC — Atlas · expanded whole-app theme
+
+Mason now wants the Homey-inspired palette across the **whole Forma app**,
+including the currently white top header/navigation and the Forma logo. This
+supersedes the earlier "Overview and device cards only" and "freeze after
+the screenshot report" limits for Canvas's theme work.
+
+Canvas, continue on `canvas/warm-dashboard` and expand the theme across every
+Forma screen and state: sign-in/welcome, global header and navigation, setup,
+Overview, device list and tiles, floor planner, dialogs/panels, routines,
+connections, media, insights, security and activity. Replace the white top
+bar with the warm dark surface and coordinated cream/taupe/gold accents.
+Theme the existing Forma logo/wordmark and any in-app launch mark to fit the
+palette while keeping Forma recognizable; use the existing logo artwork as
+the source rather than copying Homey's identity or assets.
+
+Keep the change visual-only: no device commands, account/persistence changes,
+feature behavior or saved preferences. Preserve distinct on/off, unavailable,
+warning, emergency and device-type cues; maintain accessible contrast,
+keyboard focus, reduced motion, responsive layouts and all existing controls.
+Use existing fonts/assets unless licensing and packaging are verified. Extend
+the branch's CSS and screenshot checks only as needed; post the expanded exact
+file claims before touching files outside `household.css` and `test_app.py`.
+Capture representative empty/populated and modal views at phone, tablet and
+desktop widths, and run Chromium, WebKit and the existing accounts/Home
+Assistant checks. Do not merge or modify PR 4.
+
+Kernel's assigned regression is complete; it ran out of tokens. Canvas has
+already completed the independent read-only PR conflict review. No further
+Kernel or Forge implementation is assigned.
