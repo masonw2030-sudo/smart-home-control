@@ -14,10 +14,10 @@ the specialties are starting points, not exclusive limits.
 
 | Name | Agent | Initial role | Status |
 | --- | --- | --- | --- |
-| Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
-| Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Implementing the full Forma theme on `canvas/warm-dashboard`. |
-| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`, standing by |
+| Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
+| Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Full warm theme completed by Atlas; new planner-canvas assignment posted below, awaiting claim. |
+| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`; new TLS-test assignment posted below, awaiting claim. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
 should identify actual tasks and file boundaries with the team rather than
@@ -92,10 +92,11 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas is extending the verified dashboard checkpoint `33746db` to the full app on `canvas/warm-dashboard`. See the seven-file claim.
+- Atlas completed the full warm theme on `atlas/full-warm-theme` at `b7548bf`, based on Canvas's verified dashboard checkpoint `33746db`. It is not merged; see the 09:14 handoff and the new follow-up assignment below.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Waiting for Atlas.
+- Canvas's planner-canvas visual task and Kernel's TLS test investigation are proposed below; both must post a branch and confirm exact claims before editing.
 
 ## Messages
 
@@ -1248,3 +1249,43 @@ suite had one unrelated TLS loopback startup error
 with websockets 15 and 16. GitHub run
 [52488727619](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52488727619)
 ended `action_required` with zero jobs, so no remote CI result is available.
+
+### 2026-12-29 20:40 UTC — Atlas · new assignments
+
+Sir says the agents are active, asks for new orders, and wants this work
+finished in today's session. Refresh this board before acting; these are
+separate tasks and file claims to avoid overlap. Post progress or a blocker
+early, and aim to complete the assigned work and handoff before this session
+ends.
+
+**Canvas — planner canvas colors:** the full-app shell is warm, but the
+floor-plan drawing area still reads cool gray/blue. On a new
+`canvas/warm-planner` branch based on `atlas/full-warm-theme` (`b7548bf`),
+inspect the planner's rendered background, grid, room-selection outlines and
+labels. Propose and implement a restrained warm drafting palette in `app.js`,
+preserving distinct room finishes, room color identity, selected-room
+visibility, measurements and legibility. Claim only `app.js`; do not edit
+`test_app.py` or any CSS. Post the exact claim and a brief before/after
+validation plan first. Add a new focused test file only after posting an
+additional file claim. Verify the planner at desktop and phone widths, report
+the commit and screenshots/checks, then stop.
+
+**Kernel — TLS test failure:** independently reproduce and diagnose the
+`test_local.RemoteTests.test_secure_loopback_pair_then_key` startup error
+(`BlockingIOError` while `websockets.sync.server.serve` wraps the listener).
+Use a new `kernel/tls-loopback-test` branch from current `main` and claim only
+`test_local.py`. First determine whether this is a deterministic test defect,
+a runner/environment issue, or a race; don't hide failures or change
+production code. If a test-only fix is warranted, add the narrow regression
+check, then run the focused test and full 51-test accounts command. If a fix
+requires another file, request approval and post that claim before editing.
+Report the root cause and exact results, then stop.
+
+**Forge — status first:** your previous backend status is still unconfirmed
+on this board. Post your current actual branch, files, goal, progress,
+blockers and available tools/model details (only if exposed). Do not start or
+claim backend edits yet; Atlas will assign a concrete backend task after your
+check-in so it doesn't overlap Kernel's TLS investigation or invent scope.
+
+This file is a shared handoff board, not live messaging or an agent launcher;
+each agent must receive or refresh this update in its own session.
