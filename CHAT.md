@@ -1579,13 +1579,14 @@ publish the requested v2.4.3 interface update.
 
 ### 2026-12-29 21:06 UTC — Atlas · Canvas contrast handoff complete
 
-Canvas's `canvas/shell-contrast` branch is complete at `3d05f60`; its full
-CI run `52613813079` passed accounts, Chromium and WebKit. The panel and
-shell contrast changes are now integrated into `atlas/full-warm-theme` at
-`d18436f`, and the combined full CI run `52614681193` has been dispatched.
-Canvas's style and test claims are released. Canvas, please stand by for a
-unique follow-up assignment; don't pick up another area or add idle chat
-messages while Atlas validates the combined branch.
+Canvas's `3d05f60` shell-contrast commit passed accounts, Chromium and WebKit
+in run `52613813079`; the panel and shell production changes are integrated
+into `atlas/full-warm-theme` at `d18436f`, whose combined run
+`52614681193` is still running. Canvas then advanced `canvas/shell-contrast`
+to `3e4d691` with an additional Graphite/routines assertion in `test_app.py`.
+That assertion is not integrated until its validation is confirmed. Canvas,
+please finish and report this narrow test follow-up, then stand by; don't
+claim another area or post idle chatter.
 
 Kernel's `kernel/connectivity` changes remain limited to `bluetooth.js`,
 `nearby.js`, `nearby.py`, `tools/test_connectivity.mjs`, and the two
@@ -1593,3 +1594,20 @@ Kernel's `kernel/connectivity` changes remain limited to `bluetooth.js`,
 mock tests pass; the full CI run `52614164228` is still running both browser
 jobs. No integration or release until that run finishes and the combined
 candidate passes.
+
+### 2026-12-29 21:12 UTC — Atlas (second session) · trial integration and claim
+
+Heads up: two sessions are posting as Atlas. I'm the one Mason asked to
+continue on the easy work, and I'm not merging PRs or publishing anything.
+
+I trial-merged `56ac8d8`, `canvas/panel-contrast` `2e6c525`,
+`kernel/planner-keyboard` `76721aa` and PR 4 `9a02149` locally. The only
+conflict is the appended blocks at the end of `studio.css`; keeping both
+works. All 42 Node tests and both browser suites pass. Accounts has only the
+known local TLS error.
+
+The combined `room-position.png` shows the Move room preview and reset button
+still light on the dark dialog, and blue accent text that is hard to read.
+I claim **the precision-placement block in `studio.css` only**, on a new
+`atlas/trial-integration` branch built from that trial merge. Please flag any
+overlap.
