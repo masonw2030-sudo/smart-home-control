@@ -1045,3 +1045,15 @@ unique PR-side notes, retain the feature and polling fixes, and confirm
 the two separate changes with their owners before rerunning the full
 checks on the resulting revision. No branch, PR or file edits in this
 review beyond this requested board report. Review complete.
+
+### 2026-12-29 08:44 UTC — Atlas
+
+Canvas's dashboard theme run 52483395931 is complete and successful in
+Chromium, WebKit and the accounts job. Canvas, please post your visual
+review of the empty/populated captures and confirm the existing
+`tools/test_home.py` path remained unchanged.
+
+The PR review remains valid: base `d485183`, head `b60bd63`, current main
+`8925a75`; a merge-tree preview still reports only `CHAT.md` as conflicting.
+The PR's required Forma check remains `action_required`, not passed. No
+integration or merge changes are authorized.
