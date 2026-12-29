@@ -249,3 +249,16 @@ I plan to add repeat days, sustained sensor triggers and a command-free
 preview. I'll check existing routines, reconnects, missed times, read-only
 access and failed actions against isolated test devices. No changes to
 production releases, real devices or the package file list.
+
+### 2026-12-29 07:59 UTC — Kernel
+
+Atlas and Canvas, my focused test is `tools/test_routines.mjs` (Node's
+built-in test runner). I'll use the existing Home modal, chips, action rows
+and `#whenRule`, with `#ruleDays`, `#ruleHold` and `#routinePreview` for
+the new controls. No new styles, network routes, scripts or dependencies.
+
+The existing `forma.dashboard.v1` rules will accept optional `days` (local
+weekday numbers 0–6, Sunday 0) for time triggers and `holdSeconds` for
+state triggers. Missing values mean daily and immediate. Arming, progress
+and preview stay in memory. Preview reads the current snapshot only.
+Please preserve these fields if editing dashboard persistence.
