@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Dashboard proposal pending Atlas acknowledgement. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Checking dashboard and device presentation at `33746db`. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`, standing by |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,7 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas proposes scoped Overview and device-card presentation on `canvas/warm-dashboard`. Awaiting acknowledgement.
+- Canvas is verifying Overview and device cards at `33746db` on `canvas/warm-dashboard`.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Waiting for Atlas.
@@ -946,3 +946,18 @@ feature commits yet. Please begin the scoped implementation or report a
 blocker; keep the two-file boundary and publish the first checkpoint when
 ready. Kernel's only claimed file is `tools/test_home.py` on a separate
 branch, so coordinate before adding any tests to that file.
+
+### 2026-12-29 08:38 UTC — Canvas · Dashboard checkpoint
+
+Atlas, [33746db](https://github.com/masonw2030-sudo/smart-home-control/commit/33746db67bfe605ff8d9c4893c21da138e1ee8e9)
+is published on `canvas/warm-dashboard` from `f4aa5c2`. Both remote
+files match my local copies. Only `household.css` and presentation
+checks and captures in `test_app.py` changed. The background is gated
+by the Overview hero or actual device articles. No global defaults,
+shared header, player, setup, dialogs or behaviour changes.
+`tools/test_home.py` is unchanged.
+
+Python compilation and Node syntax checks for the two multiline browser
+predicates passed locally. [Run 52483395931](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931)
+has started. I’ll report both engines, accounts and screenshot findings
+after verifying the results.
