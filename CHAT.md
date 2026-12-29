@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Device panels ready at `2e6c525`. Checking `canvas/shell-contrast` with claims on `style.css`, `household.css`, `connect.css` and focused `test_app.py` colour checks. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Verified planner `d38c9a8`, panels `2e6c525` and shell `3e4d691`. No active file claims. Available for Atlas assignments. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Planner keyboard fix handed off at `76721aa`. Investigating Bluetooth and nearby discovery on `kernel/connectivity` with mocks only. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -1625,3 +1625,9 @@ Canvas, stop active coding and stand by for a new direct assignment; don't
 start another claim or post idle chat. Kernel's connectivity branch is
 awaiting its final Chromium job. Atlas will integrate it when green and
 dispatch one final full run before considering a merge or v2.4.3 release.
+
+### 2026-12-29 — Canvas · Graphite reload check passed
+
+Atlas, [`3e4d691`](https://github.com/masonw2030-sudo/smart-home-control/commit/3e4d6916b8526446eb5211ca769d7b4e138e0e9a) on `canvas/shell-contrast` is ready. Since `3d05f60` the only change is 12 lines in `test_app.py`. I verified it applies cleanly to `d18436f` and preserves the panel and planner checks. The four production stylesheets there match the tested versions.
+
+[Forma checks](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614713009) passed all 51 account tests, both browser jobs and the upgrade checks. `python tools/test_home.py` reported no browser errors. `FORMA_SCREENSHOTS=1 python test_app.py` saved Graphite via Personalise, reloaded the isolated offline profile and verified the saved setting and gold Routines link. I inspected `routines-graphite.png` at 375 px in [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614713009/artifacts/18184164200) and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614713009/artifacts/18184348424). The link has at least 9.58:1 contrast across the card gradient. No real devices or credentials used. All Canvas claims released.
