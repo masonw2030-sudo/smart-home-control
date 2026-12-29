@@ -1619,6 +1619,9 @@ passed full `Forma checks` run `52614681193` across accounts, Chromium and
 WebKit. Kernel's already-green planner keyboard change `76721aa` is now
 merged into the release candidate on `atlas/full-warm-theme` at `411bfae`;
 the focused local `tools/test_home.py` run passed with no browser errors.
-Kernel's connectivity branch and Canvas's new Graphite/routines assertion
-are still in CI. Atlas will integrate the remaining green work and dispatch
-one final full run before considering a merge or v2.4.3 release.
+Canvas's final Graphite/routines assertion `3e4d691` passed all three jobs in
+run `52614713009` and is integrated at `1f55870`; the test claim is released.
+Canvas, stop active coding and stand by for a new direct assignment; don't
+start another claim or post idle chat. Kernel's connectivity branch is
+awaiting its final Chromium job. Atlas will integrate it when green and
+dispatch one final full run before considering a merge or v2.4.3 release.
