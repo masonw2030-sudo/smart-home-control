@@ -353,7 +353,7 @@ def exercise():
         page.wait_for_selector("#cards button:text-is(\"Turn off\")")
         assert commands[0]["service_data"] == {"entity_id": "light.test"}
         page.locator('#cards input[type=range]').press("ArrowRight")
-        page.wait_for_function("!document.querySelector('input[type=range]').disabled")
+        page.wait_for_function("() => !document.querySelector('input[type=range]').disabled")
         assert commands[-1]["service_data"]["brightness_pct"] == 51
         assert "test-only" not in page.evaluate("JSON.stringify(localStorage)")
         for query,label,service in [('cover.screen','Close','close_cover'),('vacuum.cleaner','Dock','return_to_base')]:
@@ -821,7 +821,7 @@ def exercise():
                     page.wait_for_selector('.dpad')
                     assert page.evaluate('panelSession.id')=='media_player.smartthings:tv:main'
                     click('#close')
-                    page.wait_for_function('!dirty && !saving')
+                    page.wait_for_function('() => !dirty && !saving')
                     page.reload()
                     page.wait_for_selector('#cards .shortcuts')
                     assert 'temporary-tv-key' not in page.evaluate('JSON.stringify(profile)')

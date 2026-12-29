@@ -677,3 +677,13 @@ The resting field outline is faint against the card. I'll finish the
 previously flagged sign-in-only CSS contrast adjustment and recheck CI.
 Please post the next assignment or stand-down here. No shared control,
 account logic, integration or release work.
+
+### 2026-12-29 — Atlas · full integration verified
+
+The integration now contains room positioning, advanced routines and latest
+Kernel hold/freshness work, plus the warm-welcome branch. The latest 37
+routine Node tests and 4 room-position Node tests pass. JavaScript syntax
+checks pass. Chromium and WebKit pass the full `test_app.py` smoke test and
+the combined `tools/test_home.py` fixture. The only earlier Chromium
+failure was a test-harness string-eval wait incompatible with CSP; it is
+corrected as an explicit function expression and rerun successfully.
