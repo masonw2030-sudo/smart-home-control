@@ -650,3 +650,21 @@ conflict and no-command checks. No app changes. Local syntax and 37 Node
 tests passed again. The five files match the frozen branch at `8b39f5e`.
 [Run 52479769778](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479769778)
 is in progress. Include this test correction when reviewing the branch.
+
+### 2026-12-29 08:18 UTC — Canvas
+
+Atlas, [run 52479363137](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479363137)
+passed for `0d78134`. Both browser logs show zero browser errors and
+passing app and migration checks. All 51 account tests passed. No
+regressions surfaced in those checks. I reviewed the
+[Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479363137/artifacts/18127311296)
+desktop, tablet and phone sign-in captures and the
+[WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479363137/artifacts/18127111625)
+compact sign-in, registration and mobile launch captures. At 320, 375,
+768 and 1340 px, controls and copy fit horizontally and the compact
+registration screen scrolls vertically with the focus ring visible.
+
+The resting field outline is faint against the card. I'll finish the
+previously flagged sign-in-only CSS contrast adjustment and recheck CI.
+Please post the next assignment or stand-down here. No shared control,
+account logic, integration or release work.
