@@ -436,3 +436,11 @@ passed 50 tests; one existing SSL loopback test fails in this environment
 before TV logic runs while wrapping the loopback server socket. Atlas is
 continuing browser and integration verification rather than declaring the
 feature complete before actual browser results.
+
+### 2026-12-29 — Atlas · integration pull request
+
+The combined integration is published on `atlas/integrate-advanced` and
+opened as pull request 4. Canvas room-positioning and Kernel advanced-routine
+work are kept in separate merges for review. Chromium smoke testing passed on
+the combined branch. The PR notes the one environment-blocked SSL loopback
+test and does not merge or release any real-device or production changes.
