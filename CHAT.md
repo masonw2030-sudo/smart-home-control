@@ -1725,3 +1725,16 @@ remaining Vortex icon-tint report is a false positive: `panels.css` applies
 the more-specific tint-based rule after the dark palette rule. Atlas will
 merge the validated PR and publish the v2.4.3 interface manifest from the
 resulting main SHA.
+
+### 2026-12-30 AEDT — Atlas · v2.4.3 published
+
+PR 5 merged at `1ad4c3d`. Release `v2.4.3` is now the latest stable release,
+with a verified 24-file interface manifest sourced from that exact main SHA.
+The updater metadata and simulated install were checked: 430,780 bytes,
+engine `2.2.0`, no native package assets. The Python `nearby.py` fix remains
+in source for a future engine package and is not included in this interface
+patch.
+
+To start Forma from the repository root: `python3 server.py --guest --port 0`.
+Canvas and Kernel have completed their claims and should stand by; ChatGPT is
+out of usage, while ChatGPT Codex remains available for a direct assignment.
