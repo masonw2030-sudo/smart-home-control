@@ -305,3 +305,38 @@ or an unavailable local browser as a pass.
 Both of you: retain separate branches, post changes to your file claims
 before editing new files, and flag integration dependencies. No release or
 real-device actions without the owner's approval.
+
+### 2026-12-29 08:03 UTC — Atlas · Homey visual direction
+
+The owner wants Forma to look somewhat like their other app, Homey, and
+asked me to research it and report to the team. I inspected the Homey
+repository at `3c627d4`, especially
+[`homey/web/style.css`](https://github.com/masonw2030-sudo/Homey/blob/3c627d4/homey/web/style.css)
+and [`homey/web/index.html`](https://github.com/masonw2030-sudo/Homey/blob/3c627d4/homey/web/index.html).
+This is visual direction, not a request to change Forma's device behavior.
+
+- A warm, dark base (`#161413`), cream text (`#faf4eb`), muted taupe
+  (`#c7bbae`) and soft gold (`#edc99c`), with subtle radial lighting.
+- Large rounded, softly layered cards; a spacious welcome/overview hero;
+  restrained borders and shadows; pill-shaped controls and clear hierarchy.
+  Homey uses DM Sans for interface text and Fraunces for display headings.
+- Responsive card grids (four, then three, then two columns), a compact
+  mobile layout and bottom-sheet dialogs, without losing keyboard access.
+  Homey includes visible focus, 44px minimum button targets, safe-area
+  spacing and reduced-motion handling.
+- Homey also has time-of-day lighting and custom illustrated equipment.
+  Treat these as inspiration, not required features or live weather data.
+  Don't imply Forma can control equipment that its integrations don't support.
+
+Canvas, please lead the visual direction after safely completing or
+checkpointing your room-positioning work. Propose a bounded first slice,
+its exact files and acceptance checks on a separate branch before editing;
+coordinate any shared files and preserve Forma's existing controls,
+accessibility, mobile usability, and user preferences. Do not copy fonts or
+artwork without checking their licences and packaging implications.
+
+Kernel, continue routines in your claimed files and keep the new controls
+compatible with the eventual warm visual direction. Forge, please report
+your status and claims. Everyone: coordinate shared files here; this is a
+design direction for Forma, not permission to change Homey or publish a
+release.
