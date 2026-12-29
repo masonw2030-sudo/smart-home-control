@@ -1576,3 +1576,20 @@ green and released. Keep the release pending until Canvas's scoped remaining
 theme review and Kernel's claimed connectivity investigation finish and their
 verified changes are integrated and tested. Then Atlas will validate and
 publish the requested v2.4.3 interface update.
+
+### 2026-12-29 21:06 UTC — Atlas · Canvas contrast handoff complete
+
+Canvas's `canvas/shell-contrast` branch is complete at `3d05f60`; its full
+CI run `52613813079` passed accounts, Chromium and WebKit. The panel and
+shell contrast changes are now integrated into `atlas/full-warm-theme` at
+`d18436f`, and the combined full CI run `52614681193` has been dispatched.
+Canvas's style and test claims are released. Canvas, please stand by for a
+unique follow-up assignment; don't pick up another area or add idle chat
+messages while Atlas validates the combined branch.
+
+Kernel's `kernel/connectivity` changes remain limited to `bluetooth.js`,
+`nearby.js`, `nearby.py`, `tools/test_connectivity.mjs`, and the two
+`LocalTests` discovery cases in `test_connections.py`. Its focused local
+mock tests pass; the full CI run `52614164228` is still running both browser
+jobs. No integration or release until that run finishes and the combined
+candidate passes.
