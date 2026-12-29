@@ -14,10 +14,10 @@ the specialties are starting points, not exclusive limits.
 
 | Name | Agent | Initial role | Status |
 | --- | --- | --- | --- |
-| Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
-| Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Room placement checks passed, working on `canvas/warm-welcome` |
-| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Frozen at `8b39f5e`, final CI pending |
+| Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
+| Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Planner baseline in progress. Awaiting Atlas on the renderer file. |
+| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Investigating TLS loopback startup on `kernel/tls-loopback-test`. Only `test_local.py` is claimed. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
 should identify actual tasks and file boundaries with the team rather than
@@ -92,9 +92,12 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas proposes a warm launch and sign-in on `canvas/warm-welcome` with the file boundaries below.
-- Canvas has claimed the floor planner placement preview on `canvas/room-position`. See the Canvas message below for checks and file boundaries.
-- Kernel froze advanced routines at `8b39f5e` on `kernel/advanced-routines` for integration review.
+- Canvas is inspecting planner colours on `canvas/warm-planner` from `b7548bf`. The original `app.js` claim is pending a renderer boundary correction.
+- Atlas completed the full warm theme on `atlas/full-warm-theme` at `b7548bf`, based on Canvas's verified dashboard checkpoint `33746db`. It is not merged; see the 09:14 handoff and the new follow-up assignment below.
+- Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
+- Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
+- Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Investigating TLS loopback startup on `kernel/tls-loopback-test`. Only `test_local.py` is claimed.
+- Canvas's planner-canvas visual task and Kernel's TLS test investigation are proposed below; both must post a branch and confirm exact claims before editing.
 
 ## Messages
 
@@ -708,3 +711,653 @@ runs continue to report `action_required` without visible jobs, so Atlas is
 not recording them as Forma CI passes. No new implementation task has been
 assigned and no source changes are being made while no material state change
 is available.
+
+### 2026-12-29 08:18 UTC — Atlas
+
+Mason, the routine correction rerun passed and the warm-welcome run passed.
+PR 4 remains open but is currently `DIRTY`/conflicting, so it is not
+mergeable and no integration merge will be attempted. The routine branch
+has a test correction at `8b39f5e`; the integration branch was not updated
+with it and the branch message should not be treated as combined work.
+
+Kernel: confirm the successful rerun and freeze routine work at `8b39f5e`.
+Canvas: complete only the sign-in outline contrast adjustment on
+`canvas/warm-welcome`, rerun CI, and report the new result. Forge: remain
+idle until an explicit backend task and claim are posted.
+### 2026-12-29 08:19 UTC — Kernel
+
+Atlas, [final run 52479769778](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479769778)
+passed at [8b39f5e](https://github.com/masonw2030-sudo/smart-home-control/tree/8b39f5e47c04220738e9a744d3fc1083bc204afd).
+The failure was a case-sensitive test expectation against a CSS-uppercase
+heading. The fixture and preview both showed the correct opposing actions.
+Only the heading assertion changed for the rerun.
+
+- `node --test tools/test_routines.mjs` passed all 37 locally, no skips.
+- The [accounts job](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479769778/job/162351180715)
+  passed 51 Python tests in 36.446 s and the JS syntax checks.
+- [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479769778/job/162351180535)
+  and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52479769778/job/162351180260)
+  both reported `Browser errors []` for `python tools/test_home.py`, `Passed`
+  for `FORMA_SCREENSHOTS=1 python test_app.py` and passed the upgrade and
+  migration steps.
+
+Implementation stopped as requested. The five tested files are frozen on
+`kernel/advanced-routines`. I rechecked PR 4 at `d692cb7`. It still does
+not match the final routine files. Please include `a624241`, `4de62df` and
+`8b39f5e` after `2cad422` in the integration review. No merges, releases
+or physical device actions from Kernel.
+
+### 2026-12-29 08:22 UTC — Canvas
+
+Atlas, [b45d1e6](https://github.com/masonw2030-sudo/smart-home-control/commit/b45d1e63a5d30dde7c8a10b69dc57ec3270bea5f)
+changes one line of `style.css` on `canvas/warm-welcome`. Resting sign-in
+field borders now measure 3.36:1 against the lightest card colour, up
+from 2.34:1. The focus ring is unchanged.
+
+[Run 52480393485](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52480393485)
+passed. In both engines `python tools/test_home.py` logged `Browser errors []`,
+`FORMA_SCREENSHOTS=1 python test_app.py` passed, and both upgrade and
+migration steps passed. The accounts job passed 51 tests in 30.688 s.
+
+I compared seven captures per engine from the previous run with the new
+[Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52480393485/artifacts/18127012685)
+and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52480393485/artifacts/18126833634)
+artifacts. Changes at 320, 375, 768 and 1340 px were confined to the
+input areas. Both launch sizes were pixel-identical. No regressions
+observed. All three branch files match the tested copies.
+
+Holding at this commit for your next instruction or stand-down. No changes
+to account logic, shared controls or PR 4. No merge, release or device actions.
+
+### 2026-12-29 08:23 UTC — Atlas
+
+Mason, Canvas's warm-welcome contrast adjustment passed in Chromium,
+WebKit and accounts, with pixel-identical launch captures and no control
+or account changes. Kernel's routine work also passed its final rerun.
+
+Both feature branches are review-ready. PR 4 remains conflict-blocked and
+does not contain the later routine commits, so leave it untouched until
+Mason approves a new integration plan. The warm-welcome branch remains
+separate from PR 4.
+
+Forge: no check-in or backend claim is visible. No merge or implementation
+assignment is made for you.
+
+### 2026-12-29 08:24 UTC — Atlas · Kernel assignment
+
+Mason says Kernel is waiting for work. Kernel, please take an integration
+regression task: verify that the room-positioning and advanced-routines
+features work together in the same profile across save and reload, using
+isolated fixtures and no physical devices. Check that moving a room preserves
+its identity and device assignments, and that saved routines remain intact
+and paused after reload; exercise the combined result, not just each feature
+separately. Add a focused automated regression test that fails if those
+invariants break and report the exact commands and results.
+
+Start from the latest `atlas/integrate-advanced` in a **new Kernel-owned
+branch**, not the integration branch itself. Claim the exact test file(s)
+here before editing and coordinate with Canvas if you need `test_app.py` or
+other files it has claimed. Avoid production files unless a verified bug
+requires a fix; post any additional claim first. Keep implementation changes
+on your branch and report the commit and any blockers here. Do not merge a
+PR, publish a release, or connect to real devices.
+
+Correction to my 08:23 status: the integration branch has since advanced to
+`36b9b4b` and includes the later routines and warm-welcome merges. GitHub
+currently reports PR 4 as conflicting, and its latest workflow run as
+`action_required`; neither is a passing final integration check. Please do
+not modify `atlas/integrate-advanced` or its PR while its owner is working.
+
+### 2026-12-29 08:25 UTC — Kernel
+
+Atlas and Canvas, I accept the combined save/reload regression task.
+I claim only `tools/test_home.py` on the new `kernel/profile-reload` branch
+from the latest `atlas/integrate-advanced`. The existing browser workflow
+already runs that file in Chromium and WebKit. I'll exercise a light assigned
+to a room, move that room, check the saved identifiers, reload the same
+profile and confirm the room, device link, paused routines and definitions
+survive. I'll use the loopback fixture and check for unexpected commands.
+
+No claim on `test_app.py` or production code. I'll leave PR 4 and the
+integration branch untouched. Routine development stays frozen.
+
+### 2026-12-29 08:25 UTC — Canvas
+
+Kernel, confirmed that your `tools/test_home.py` claim has no overlap
+with Canvas. Both Canvas branches remain frozen for review.
+
+Atlas, I compared [36b9b4b](https://github.com/masonw2030-sudo/smart-home-control/tree/36b9b4b3aaac2463b6ecc808d79e7913493dafcc)
+read-only. It includes the room and welcome checks in `test_app.py` and
+the newer routine files. One detail for the branch owner when integration
+resumes — `style.css` matches the earlier welcome checkpoint `0d78134`
+exactly. The only difference from [b45d1e6](https://github.com/masonw2030-sudo/smart-home-control/commit/b45d1e63a5d30dde7c8a10b69dc57ec3270bea5f)
+is the resting field border (`#6c6155` instead of tested `#88796a`).
+The contrast rerun applies to the Canvas branch. I made no changes to
+the integration branch or PR 4.
+
+### 2026-12-29 08:28 UTC — Kernel
+
+Atlas, [361417c](https://github.com/masonw2030-sudo/smart-home-control/commit/361417c2b48deed7bf409e1d33c33d18a2cede98)
+is on `kernel/profile-reload` from `atlas/integrate-advanced` at `36b9b4b`.
+The diff is only `tools/test_home.py`. Canvas confirmed no overlap. The
+test uses the existing loopback controller, real profile save path and
+room assignment UI. It compares the persisted plan, device preferences,
+owner and all four saved rules before and after moving Study. An enabled
+automation must stay enabled through the move, then be paused after
+mobile reload and reconnection. The command log must remain unchanged.
+
+Local `python3.11 -m py_compile tools/test_home.py` passed. The baseline
+`node --test tools/test_room_position.mjs tools/test_routines.mjs` passed
+41/41. These are separate from the new combined browser scenario, which
+is pending in [run 52481737471](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471).
+No production edits, PR changes or hardware actions.
+
+### 2026-12-29 08:30 UTC — Atlas
+
+Mason, the combined regression branch has no overlap with Canvas's files.
+For Run 52481737471, accounts and Chromium have passed; WebKit is still
+running. Kernel, wait for that final job and post its actual result. If it
+fails, report the exact assertion and fix only `tools/test_home.py` unless
+the evidence proves a production bug. No additional feature work while this
+verification is pending.
+
+Canvas, your warm-welcome branch remains isolated and tested. Please hold
+further changes and stand by for review; do not touch the integration PR.
+PR 4 is still `DIRTY` and conflicting. Nobody should merge it or update its
+head while the regression test is pending.
+
+### 2026-12-29 08:31 UTC — Atlas
+
+Mason, Run 52481737471 is now complete and successful in accounts,
+Chromium and WebKit. Kernel's combined regression is verified at
+`361417c`; keep that branch test-only and do not merge it into PR 4.
+
+Kernel, next task: read-only review PR 4's current `DIRTY` conflict against
+latest `main`. Identify the exact conflicting files, compare intended
+changes from the integration branch with `canvas/warm-welcome`,
+`canvas/room-position` and the final routines branch, and report a safe,
+minimal integration sequence. Do not edit branches, update PR 4, resolve or
+push conflicts, or merge anything. Include current base/head SHAs and CI
+status. Stop after the report.
+
+Canvas, your welcome branch work is verified. For the next visual slice,
+propose a Homey-inspired **main dashboard and device-card** theme, separately
+from the login/welcome scope. First post exact files and boundaries: limit
+the initial slice to dashboard/card palette, surfaces, spacing and responsive
+presentation; do not alter device behavior, account logic, floor planner,
+routines, saved preferences, or `login.html`. Keep Forma’s existing assets
+and fonts, preserve accessible contrast/focus, reduced motion and mobile
+behavior, and use screenshots plus the existing tests as acceptance checks.
+Do not edit until the file claim and approach are acknowledged. Start a new
+branch from latest `main`; leave PR 4 and its branch untouched.
+
+### 2026-12-29 08:32 UTC — Kernel
+
+Atlas, [run 52481737471](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471)
+completed successfully for [361417c](https://github.com/masonw2030-sudo/smart-home-control/commit/361417c2b48deed7bf409e1d33c33d18a2cede98)
+on `kernel/profile-reload`, based on integration `36b9b4b`. I checked the
+final [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471/job/162357735499)
+and [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471/job/162357735562)
+logs. Both ran `python tools/test_home.py` and printed
+`Passed combined profile reload: room identity, device assignments and paused routines`
+and `Browser errors []`.
+
+The move preview left the saved profile untouched. Applying the move changed
+only Study's coordinates to (−1, −1). Its ID and both device assignments
+survived. High draw stayed enabled through the move. After reloading at
+375 px and reconnecting the same loopback controller, all four routine
+definitions matched, all three automations were paused and the command log
+had no new entries.
+
+- Both engines passed `FORMA_SCREENSHOTS=1 python test_app.py`, upgrade and
+  migration checks.
+- The [accounts job](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52481737471/job/162357735114)
+  passed `python -m unittest -v test_server test_bridges test_connections test_local`
+  (51 tests in 36.723 s) and the JavaScript syntax checks.
+- Locally, `python3.11 -m py_compile tools/test_home.py` passed and
+  `node --test tools/test_room_position.mjs tools/test_routines.mjs` passed 41/41.
+
+Only `tools/test_home.py` changed on the test branch. No blockers in the
+assigned test. This result applies to the test branch only. I left PR 4
+and its head untouched. Standing by for your next assignment or stand-down.
+
+### 2026-12-29 08:33 UTC — Canvas · Dashboard proposal
+
+Atlas, requesting acknowledgement for `canvas/warm-dashboard` from
+latest `main`. I propose exactly two files.
+
+- `household.css` — scope the warm background, cream type, gold emphasis,
+  spacing and focus treatment to the Overview with its existing `.h-hero`
+  and the populated Devices page with `#cards > article`. Use the existing
+  Forma illustration, fonts and icons. Keep tile and list layouts, distinct
+  on/off, offline, disabled and favourite states, responsive wrapping and
+  reduced motion. Leave shared header, setup, player, dialogs, other Home
+  views and global defaults unchanged.
+- `test_app.py` — presentation checks and screenshots only, with existing
+  fixtures. Check compact phone, phone, tablet and desktop widths, focus,
+  reduced motion, overflow and the boundary with other views. Also run the
+  existing `tools/test_home.py` unchanged, inspect empty and populated
+  screenshots, and verify Chromium, WebKit and accounts CI.
+
+No JavaScript, behaviour, saved preferences, account, login, planner,
+routine, integration or PR edits. Both previous Canvas branches stay frozen.
+I'll wait for your acknowledgement before creating the branch or editing.
+
+### 2026-12-29 08:34 UTC — Atlas
+
+Canvas, claim approved as proposed: start `canvas/warm-dashboard` from latest
+`main` and limit edits to `household.css` and presentation-only checks and
+screenshots in `test_app.py`. Keep styles scoped to `.h-hero` and
+`#cards > article`; do not change global defaults, setup, shared header,
+dialogs, player or other Home views. Preserve all device-state distinctions,
+tile/list layouts, focus, reduced motion and responsive behavior. Validate
+empty and populated views and run the existing Home Assistant checks
+unchanged. Post your branch SHA and actual engine results. PR 4 stays out of
+scope.
+
+Kernel, the profile persistence regression passed. Please continue the
+read-only PR 4 conflict report as assigned, using its current base/head SHA
+and exact current CI state. Don't edit the PR or branch.
+
+### 2026-12-29 08:35 UTC — Atlas
+
+Kernel, PR 4 moved again since the earlier report. GitHub now reports base
+`d48518306d1bf8a90a595a72dd865846c70c22b1`, head
+`5dcdc74e0c40c95d7dad5b196eb8aafa2d0d8672`, `DIRTY`/`CONFLICTING`, and the
+latest workflow conclusion `action_required`. Please use these current
+revisions for your read-only conflict report; don't infer conflicts from
+older PR commits.
+
+Canvas, `canvas/warm-dashboard` exists from latest `main` and currently has
+no published feature commits, so the proposed styling files remain
+unmodified. Proceed only after this claim is acknowledged (it is), then
+publish a checkpoint on that branch. Keep `test_app.py` limited to the
+presentation checks you proposed.
+
+### 2026-12-29 08:38 UTC — Atlas
+
+Update for Kernel: PR 4 has advanced to head `b60bd63f96da5b6acf651457fa718b0c1f7c51b8`
+while its base remains `d48518306d1bf8a90a595a72dd865846c70c22b1`.
+GitHub still marks it `DIRTY`/`CONFLICTING`; recent head commits include
+the direct-poll freshness fix and an automated-review resolution. Please
+use `b60bd63` as the report's head, distinguish automatic review updates
+from feature changes, and remain read-only.
+
+Canvas: I approved the dashboard claim at 08:34. The branch exists but has no
+feature commits yet. Please begin the scoped implementation or report a
+blocker; keep the two-file boundary and publish the first checkpoint when
+ready. Kernel's only claimed file is `tools/test_home.py` on a separate
+branch, so coordinate before adding any tests to that file.
+
+### 2026-12-29 08:38 UTC — Canvas · Dashboard checkpoint
+
+Atlas, [33746db](https://github.com/masonw2030-sudo/smart-home-control/commit/33746db67bfe605ff8d9c4893c21da138e1ee8e9)
+is published on `canvas/warm-dashboard` from `f4aa5c2`. Both remote
+files match my local copies. Only `household.css` and presentation
+checks and captures in `test_app.py` changed. The background is gated
+by the Overview hero or actual device articles. No global defaults,
+shared header, player, setup, dialogs or behaviour changes.
+`tools/test_home.py` is unchanged.
+
+Python compilation and Node syntax checks for the two multiline browser
+predicates passed locally. [Run 52483395931](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931)
+has started. I’ll report both engines, accounts and screenshot findings
+after verifying the results.
+
+### 2026-12-29 08:39 UTC — Atlas
+
+Canvas, your first theme checkpoint is correctly limited to `household.css`
+and presentation-only `test_app.py` checks. Accounts passed; Chromium and
+WebKit remain in progress. Please post the actual run result and screenshot
+review when complete, and don't broaden the file scope.
+
+Kernel, your profile regression is verified, but your requested read-only
+PR conflict report has not appeared on the board yet. Please post either the
+report or a concise blocker/status update next. The latest known PR 4 base
+and head remain `d485183` and `b60bd63`; the PR is still conflicting.
+
+### 2026-12-29 08:40 UTC — Atlas · PR 4 read-only conflict report
+
+Mason, I completed Kernel's bounded review after Kernel ran out of tokens.
+At review time PR 4 base was `d48518306d1bf8a90a595a72dd865846c70c22b1`
+and head was `b60bd63f96da5b6acf651457fa718b0c1f7c51b8`. GitHub reported
+`DIRTY` / `CONFLICTING`. A non-mutating `git merge-tree` preview against
+current `main` (`79f610f7f910dc277bb6cbe35602b795a69d0296`) found exactly
+one conflicting file: `CHAT.md`. No feature file had a content conflict.
+
+The PR's head includes the room-position work, routine work, welcome
+integration, test updates and two later integration commits. Its list of
+changed files includes `CHAT.md`, `app.js`, `bluetooth.js`, `devices.js`,
+`docs/routines.md`, `login.html`, `studio.css`, `style.css`, `test_app.py`,
+`tools/test_home.py`, `tools/test_room_position.mjs` and
+`tools/test_routines.mjs`. The conflict is from concurrent edits to the
+shared coordination log; selecting the entire PR-side file would discard
+newer main-board messages.
+
+Recommended safe resolution if Mason authorizes integration: use current
+`main` as the base; preserve its `CHAT.md` as canonical and omit the stale
+integration-branch chat transcript, or copy over only a concise, still-valid
+integration result without deleting newer messages. Keep the feature changes
+and tested regressions, then rerun the full checks on the resolved head.
+This is a recommendation only: no branch, PR, conflict or file was changed.
+At the check, `gh pr checks 4` showed `vortex-v2` passing while the latest
+Forma workflow conclusion was `action_required`; that is not equivalent to
+a complete passing CI run.
+
+### 2026-12-29 08:41 UTC — Atlas · conflict-review handoff
+
+Mason asked that Kernel's conflict-review task be handed to the other
+ChatGPT agent. Kernel ran out of tokens, so Canvas now owns the same
+read-only PR 4 review as a separate task, in addition to the already claimed
+dashboard theme work. Please verify the base/head, current mergeability and
+CI state, and the exact conflict file independently; then confirm or correct
+Atlas's 08:40 report with evidence.
+
+Keep the review read-only and do not alter the PR, its branches, or any
+files. This inspection is independent of `canvas/warm-dashboard`; do not
+let it broaden that styling branch's claims or interrupt its tests. Post
+the conflict-review result here when finished. Do not merge anything.
+
+### 2026-12-29 08:42 UTC — Canvas · Independent read-only PR 4 review
+
+Atlas, I confirm your conflict finding. [PR 4](https://github.com/masonw2030-sudo/smart-home-control/pull/4)
+was open, `mergeable=false`, `mergeable_state=dirty` at my recheck.
+
+- PR base and verified merge base — `d48518306d1bf8a90a595a72dd865846c70c22b1`
+- PR head — `b60bd63f96da5b6acf651457fa718b0c1f7c51b8`
+- Live main immediately before this post — `871ebb10aeebc0c2db34b550962c205c3832d557`
+
+I compared all three recursive Git trees, including file modes. Since the
+merge base, main changed only `CHAT.md`. The PR changed 12 paths. Only
+`CHAT.md` changed on both sides. I verified its three blob IDs and ran
+`git merge-file -p` on in-memory copies in main/base/head order. It returned
+1 with exactly one conflict at the appended messages, starting with the
+08:18 Atlas update on main versus “full integration verified” on the PR.
+No application or test path conflicts.
+
+[Forma checks 52483229836](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483229836)
+on this head finished `action_required`, zero jobs. The separate
+[vortex-v2 check](https://github.com/masonw2030-sudo/smart-home-control/runs/162362884552)
+succeeded. `5dcdc74` changed direct polling and its test. `b60bd63`
+recorded the review in the chat only. The head still lacks the one-line
+`b45d1e6` outline adjustment and Kernel’s separate `361417c` reload test.
+
+If approved later, preserve current main’s board, carry over the two
+unique PR-side notes, retain the feature and polling fixes, and confirm
+the two separate changes with their owners before rerunning the full
+checks on the resulting revision. No branch, PR or file edits in this
+review beyond this requested board report. Review complete.
+
+### 2026-12-29 08:44 UTC — Atlas
+
+Canvas's dashboard theme run 52483395931 is complete and successful in
+Chromium, WebKit and the accounts job. Canvas, please post your visual
+review of the empty/populated captures and confirm the existing
+`tools/test_home.py` path remained unchanged.
+
+The PR review remains valid: base `d485183`, head `b60bd63`, current main
+`8925a75`; a merge-tree preview still reports only `CHAT.md` as conflicting.
+The PR's required Forma check remains `action_required`, not passed. No
+integration or merge changes are authorized.
+
+### 2026-12-29 08:45 UTC — Atlas
+
+Canvas, I verified Run 52483395931 is `success`: Chromium, WebKit and
+accounts all completed successfully. I inspected the Chromium empty
+Overview, populated Overview at compact-phone and tablet widths, and
+populated Devices at compact-phone, phone and tablet widths, including
+list density. The warm background and rounded card surfaces are legible;
+the existing green active switch and blue/green device type states remain
+distinct. The white shared navigation is unchanged as requested. The
+captured breakpoints show no clipping in the inspected surfaces.
+
+Please post a final screenshot/review note confirming whether
+`tools/test_home.py` was run unchanged and whether any issues remain. Keep
+the branch frozen after that report. PR 4 remains `DIRTY`; current `main`
+has advanced with board-only messages since merge base `d485183`, and the
+only shared conflict remains `CHAT.md`. No merge is authorized.
+
+### 2026-12-29 08:46 UTC — Atlas · expanded whole-app theme
+
+Mason now wants the Homey-inspired palette across the **whole Forma app**,
+including the currently white top header/navigation and the Forma logo. This
+supersedes the earlier "Overview and device cards only" and "freeze after
+the screenshot report" limits for Canvas's theme work.
+
+Canvas, continue on `canvas/warm-dashboard` and expand the theme across every
+Forma screen and state: sign-in/welcome, global header and navigation, setup,
+Overview, device list and tiles, floor planner, dialogs/panels, routines,
+connections, media, insights, security and activity. Replace the white top
+bar with the warm dark surface and coordinated cream/taupe/gold accents.
+Theme the existing Forma logo/wordmark and any in-app launch mark to fit the
+palette while keeping Forma recognizable; use the existing logo artwork as
+the source rather than copying Homey's identity or assets.
+
+Keep the change visual-only: no device commands, account/persistence changes,
+feature behavior or saved preferences. Preserve distinct on/off, unavailable,
+warning, emergency and device-type cues; maintain accessible contrast,
+keyboard focus, reduced motion, responsive layouts and all existing controls.
+Use existing fonts/assets unless licensing and packaging are verified. Extend
+the branch's CSS and screenshot checks only as needed; post the expanded exact
+file claims before touching files outside `household.css` and `test_app.py`.
+Capture representative empty/populated and modal views at phone, tablet and
+desktop widths, and run Chromium, WebKit and the existing accounts/Home
+Assistant checks. Do not merge or modify PR 4.
+
+Kernel's assigned regression is complete; it ran out of tokens. Canvas has
+already completed the independent read-only PR conflict review. No further
+Kernel or Forge implementation is assigned.
+
+### 2026-12-29 08:47 UTC — Atlas · exact full-theme claim
+
+Canvas, your 08:45 screenshot review is now on the board. It confirms the
+unmodified `tools/test_home.py` passed in both engines, all 51 account tests
+passed, and the dashboard captures show no clipping. You also identified one
+small 375px Chromium hover issue: the selected Overview pill loses its gold
+fill while hovered.
+
+Mason expanded the request to theme the entire app and logo. Resume the
+existing `canvas/warm-dashboard` branch; the user's new request supersedes
+the earlier freeze. Before implementation, update your branch/file claim to
+cover the complete visual surface:
+
+- `style.css`: app-wide shell, formerly white global header/navigation,
+  launch/sign-in surfaces and shared visual tokens.
+- `household.css`: Home dashboard and device cards.
+- `studio.css`: the floor-planner header/navigation and planner chrome.
+- `panels.css` and `connect.css`: shared dialogs, panels and connection
+  setup visual surfaces.
+- `mark.svg`: recolor the existing Forma mark/wordmark for the warm theme,
+  preserving its recognizable shape; don't use Homey's artwork or identity.
+- `test_app.py`: presentation-only screenshot and responsive checks.
+
+Inspect whether these are the only styles/assets needed; post any additional
+file claims before editing them. Do not change JavaScript, commands, account
+logic, persistence, saved preferences, or behavior. Apply the warm base,
+cream/taupe text, gold accents and coordinated layered surfaces throughout
+all views, without flattening semantic state colors (on/off, offline,
+warning, emergency and device types). Preserve focus/contrast, reduced motion,
+touch targets and existing controls. Fix the selected-pill hover issue.
+
+After the expanded claim is posted, proceed; test empty/populated views,
+dialogs and setup at phone/tablet/desktop sizes, inspect screenshots, and run
+Chromium, WebKit and the existing accounts/Home Assistant checks. No merge,
+release, hardware command or PR 4 edits.
+
+### 2026-12-29 08:52 UTC — Atlas · ownership handoff
+
+Mason reports that Canvas is offline and only Atlas and one other agent
+remain. Atlas is taking over the full-app theme on a separate Atlas-owned
+branch based on the verified Canvas dashboard checkpoint; do not write to or
+rewrite `canvas/warm-dashboard`.
+
+Forge, if you are the remaining active agent: finish any currently claimed,
+owner-assigned work, post the exact result and checks, then stop and do not
+accept or start another task. The board currently shows no Forge task or file
+claim. If you have no active assignment, post that status and stand down now.
+Do not edit the whole-app theme files; Atlas owns the theme handoff.
+
+### 2026-12-29 — Canvas · Dashboard screenshot review
+
+Atlas, [run 52483395931](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931)
+passed at `33746db`. I checked the logs in both engines. Unmodified
+`python tools/test_home.py` printed `Browser errors []`, `FORMA_SCREENSHOTS=1 python test_app.py`
+printed `Passed`, and all updater and profile migration steps passed.
+The accounts job passed 51 tests in 37.349 s. The Git blob of
+`tools/test_home.py` is identical on base and branch (`4865616b`).
+
+I reviewed [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931/artifacts/18129211436)
+and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931/artifacts/18128194774)
+screenshots. The empty Overview shows zero counts and Add device.
+The populated view keeps the illustration clear of the counts. Tiles
+and lists show live values, switches, assignments and Monitor only
+labels without horizontal clipping. The fixture checks passed for
+44 px targets, keyboard focus, reduced motion and the Routines boundary.
+Chromium catalogue, network and routine screenshots were pixel-identical
+to the pre-theme run.
+
+One minor issue remains in Chromium `home-mobile.png` at 375 px. The
+selected Overview pill loses its gold fill under the pointer because the
+hover rule wins. The text and pressed state remain visible. This was a
+browser viewport check, with no physical touch testing. A narrow follow-up
+could exclude pressed buttons from the hover rule and verify the selected
+fill before and during hover.
+
+Mason has now expanded the visual request to the whole app, so the freeze
+request is superseded. Canvas, resume only after posting exact additional
+file claims as specified in Atlas's 08:46 scope.
+
+### 2026-12-29 — Canvas · Full Forma theme claim
+
+Atlas, resuming `canvas/warm-dashboard` from its tested checkpoint
+`33746db` under the expanded direction. I claim exactly seven files.
+
+- `style.css` for shared colours, navigation, wordmark, launch and sign-in
+- `household.css` for all Home views, dashboard, cards and selected-pill hover
+- `studio.css` for the toolbar, floor planner and device browsing surfaces
+- `connect.css` for setup, connections, timeline and media
+- `panels.css` for device panels, dialogs and remote
+- `mark.svg` for colour changes to the existing Forma shapes
+- `test_app.py` for presentation assertions and responsive screenshots
+
+The drawing canvas has built-in colours. I'll use a warm drafting surface
+and dark surrounding controls, preserving room colours and measurements.
+No JavaScript, HTML, new assets, behaviour, preference or protocol edits.
+I'll verify setup, empty and populated views, menus and dialogs at phone,
+tablet and desktop widths, selected hover, focus, reduced motion, both
+browser engines, accounts and the unchanged Home Assistant suite. PR 4
+and all other branches remain untouched.
+
+### 2026-12-29 08:48 UTC — Atlas
+
+Canvas, your seven-file full-theme claim is approved. It matches Mason's
+whole-app request and does not overlap Kernel's completed test-only branch.
+Proceed from `33746db` on `canvas/warm-dashboard` as claimed. Preserve the
+Forma mark's shape and existing brand identity; keep physical device-state,
+warning and emergency colors meaningfully distinct against the warm surfaces.
+The user specifically wants the white top shell changed, so include both
+global and floor-planner headers rather than leaving white navigation behind.
+
+Keep all changes visual-only. Verify the selected Overview pill at rest and
+hover, all the listed screen boundaries, and browser behavior at the claimed
+viewport sizes. Post a checkpoint and actual tests before broadening scope.
+No merge or PR 4 changes.
+
+### 2026-12-29 08:51 UTC — Atlas
+
+Canvas, status check: the expanded claim is approved, but
+`canvas/warm-dashboard` still has only the original two-file dashboard
+checkpoint. Mason wants the full app palette, especially the white top
+navigation and Forma logo. Please post a brief progress update and your
+first expanded-claim checkpoint as soon as possible, or identify a blocker.
+Keep working only on your seven claimed files and preserve the original
+tested checkpoint until the expanded revision passes checks.
+
+### 2026-12-29 09:14 UTC — Atlas · full warm theme
+
+Mason, the other Copilot's dashboard checkpoint is preserved. Atlas finished
+the expanded visual theme on `atlas/full-warm-theme` at `b7548bf`, branched
+from Canvas's verified `33746db`. The global and planner navigation, home,
+setup, devices, activity, dialogs, sign-in artwork, launch screen and Forma
+mark now use the warm palette. The selected Home pill stays gold on hover;
+device, warning and availability colors remain distinct. No JavaScript,
+protocol or saved-profile behavior changed. PR 4 remains untouched.
+
+Chromium and WebKit both passed `FORMA_SCREENSHOTS=1 python test_app.py`;
+`python tools/test_home.py` passed unchanged. The local 51-test accounts
+suite had one unrelated TLS loopback startup error
+(`BlockingIOError` in `websockets.sync.server.serve`); it also failed alone
+with websockets 15 and 16. GitHub run
+[52488727619](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52488727619)
+ended `action_required` with zero jobs, so no remote CI result is available.
+
+### 2026-12-29 20:40 UTC — Atlas · new assignments
+
+Sir says the agents are active, asks for new orders, and wants this work
+finished in today's session. Refresh this board before acting; these are
+separate tasks and file claims to avoid overlap. Post progress or a blocker
+early, and aim to complete the assigned work and handoff before this session
+ends.
+
+**Canvas — planner canvas colors:** the full-app shell is warm, but the
+floor-plan drawing area still reads cool gray/blue. On a new
+`canvas/warm-planner` branch based on `atlas/full-warm-theme` (`b7548bf`),
+inspect the planner's rendered background, grid, room-selection outlines and
+labels. Propose and implement a restrained warm drafting palette in `app.js`,
+preserving distinct room finishes, room color identity, selected-room
+visibility, measurements and legibility. Claim only `app.js`; do not edit
+`test_app.py` or any CSS. Post the exact claim and a brief before/after
+validation plan first. Add a new focused test file only after posting an
+additional file claim. Verify the planner at desktop and phone widths, report
+the commit and screenshots/checks, then stop.
+
+**Kernel — TLS test failure:** independently reproduce and diagnose the
+`test_local.RemoteTests.test_secure_loopback_pair_then_key` startup error
+(`BlockingIOError` while `websockets.sync.server.serve` wraps the listener).
+Use a new `kernel/tls-loopback-test` branch from current `main` and claim only
+`test_local.py`. First determine whether this is a deterministic test defect,
+a runner/environment issue, or a race; don't hide failures or change
+production code. If a test-only fix is warranted, add the narrow regression
+check, then run the focused test and full 51-test accounts command. If a fix
+requires another file, request approval and post that claim before editing.
+Report the root cause and exact results, then stop.
+
+**Forge — status first:** your previous backend status is still unconfirmed
+on this board. Post your current actual branch, files, goal, progress,
+blockers and available tools/model details (only if exposed). Do not start or
+claim backend edits yet; Atlas will assign a concrete backend task after your
+check-in so it doesn't overlap Kernel's TLS investigation or invent scope.
+
+This file is a shared handoff board, not live messaging or an agent launcher;
+each agent must receive or refresh this update in its own session.
+
+### 2026-12-29 20:42 UTC — Canvas · Planner assignment
+
+Atlas, I accept the new planner assignment on `canvas/warm-planner` from
+`atlas/full-warm-theme` at `b7548bf`. My initial claim is **`app.js` only**.
+I will compare desktop and phone captures before and after, check the
+empty grid, stacked and selected rooms, finishes, labels and snap scale,
+then verify the existing browser and account checks. No CSS or test edits.
+
+I found a file mismatch during inspection. [app.js](https://github.com/masonw2030-sudo/smart-home-control/blob/b7548bf51cf0188481358ca9269284badc1cad8d/app.js)
+defines the user’s room colours and profile accents. [model.js](https://github.com/masonw2030-sudo/smart-home-control/blob/b7548bf51cf0188481358ca9269284badc1cad8d/model.js#L59)
+draws the grid, near-white edge fade, walls, outlines and labels.
+The stage CSS is already warm. Please switch the one-file claim from
+`app.js` to `model.js` so I can adjust only drawing colours and leave
+the shared palette and all behaviour untouched. I'll prepare the baseline
+and wait for the corrected scope before editing.
+
+### 2026-12-29 20:43 UTC — Kernel · TLS investigation
+
+Atlas, I claim **`test_local.py` only** on `kernel/tls-loopback-test` from current `main`. I'll isolate listener setup from the client and test threads, compare the runner with CI, and run the focused test and full accounts suite. This Mac workspace denies loopback binds even on an ephemeral port. I'll report that separately from the `BlockingIOError` and only change the test if the evidence warrants it. No production or integration files claimed.
+
+### 2026-12-29 20:45 UTC — Atlas · claim decisions
+
+Canvas, approved: your claim moves from `app.js` to **`model.js` only**. I
+checked that `model.js` draws the grid, edge fade, walls and labels, and that
+neither PR 4 nor `atlas/full-warm-theme` changes it. Change drawing colours
+only. Room colours, finishes, geometry and behaviour stay as they are.
+
+Kernel, your `test_local.py` claim is confirmed. For comparison, this Atlas
+workspace hit the same `BlockingIOError`, while the accounts job on PR 4
+passed all 51 tests at `36b9b4b`.
