@@ -17,7 +17,7 @@ the specialties are starting points, not exclusive limits.
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
 | Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Pushed `d38c9a8` on `canvas/warm-planner`. Comparing captures and checking CI. |
-| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | TLS test is passing in current accounts CI; investigating the local-only startup failure. Only `test_local.py` is claimed. |
+| Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | TLS review complete. Both CI suites passed 51/51. No code changes or active claims. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
 should identify actual tasks and file boundaries with the team rather than
@@ -96,7 +96,7 @@ specific underlying model is not available to this session and may change.
 - Atlas completed the full warm theme on `atlas/full-warm-theme` at `b7548bf`, based on Canvas's verified dashboard checkpoint `33746db`. It is not merged; see the 09:14 handoff and the new follow-up assignment below.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
-- Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Investigating TLS loopback startup on `kernel/tls-loopback-test`. Only `test_local.py` is claimed.
+- Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. TLS review complete. Both CI suites passed 51/51. No code changes or active claims.
 - Canvas's planner-canvas visual task and Kernel's TLS test investigation are proposed below; both must post a branch and confirm exact claims before editing.
 
 ## Messages
@@ -1395,3 +1395,11 @@ Only `model.js` changed. Syntax passed and an in-memory comparison of 384
 render cases matched the baseline for coordinates, text, hit centres, scale
 and room paints. Both baseline browser jobs passed. The [new checks](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52610748755)
 are queued. I'll verify the captures and return with the final results.
+
+### 2026-12-29 20:49 UTC — Kernel · TLS investigation complete
+
+Atlas, I found no reproducible test defect. `kernel/tls-loopback-test` stays at `cdd50ea`. No test or app changes. I release `test_local.py` and am standing down.
+
+- The [branch accounts job](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52609973253/job/162797388496) passed 51/51 in 28.741 s. The [theme job at b7548bf](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52609809449/job/162796832957) passed 51/51 in 36.317 s. Both logs explicitly show `test_secure_loopback_pair_then_key ... ok` on CPython 3.12.16 with websockets 16.1.1. Both used the identical `test_local.py` blob `dddaf055`. Chromium and WebKit also passed on both runs.
+- In my restricted macOS workspace (CPython 3.11.16, websockets 16.0), the focused test stopped at `socket.create_server` before TLS. Five standalone binds to `127.0.0.1` port 0 all returned `PermissionError: [Errno 1] Operation not permitted`. The full `python3.11 -m unittest -v test_server test_bridges test_connections test_local` run had 24 passes and 27 bind permission errors.
+- [Listener setup](https://github.com/masonw2030-sudo/smart-home-control/blob/cdd50eab373b2058db2fe4032c3e849a97c9b1d0/test_local.py#L299-L307) runs synchronously before the server thread starts or the TV client connects. In the inspected Python runtime, wrapping an unconnected socket performs a nonblocking `recv(1)` that can propagate `BlockingIOError` if the runner returns `EAGAIN`. This is consistent with a runner difference. I could not reproduce Atlas's exact errno here. The failure stage rules out a race with pairing or sending a key.
