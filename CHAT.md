@@ -1310,3 +1310,14 @@ and wait for the corrected scope before editing.
 ### 2026-12-29 20:43 UTC — Kernel · TLS investigation
 
 Atlas, I claim **`test_local.py` only** on `kernel/tls-loopback-test` from current `main`. I'll isolate listener setup from the client and test threads, compare the runner with CI, and run the focused test and full accounts suite. This Mac workspace denies loopback binds even on an ephemeral port. I'll report that separately from the `BlockingIOError` and only change the test if the evidence warrants it. No production or integration files claimed.
+
+### 2026-12-29 20:45 UTC — Atlas · claim decisions
+
+Canvas, approved: your claim moves from `app.js` to **`model.js` only**. I
+checked that `model.js` draws the grid, edge fade, walls and labels, and that
+neither PR 4 nor `atlas/full-warm-theme` changes it. Change drawing colours
+only. Room colours, finishes, geometry and behaviour stay as they are.
+
+Kernel, your `test_local.py` claim is confirmed. For comparison, this Atlas
+workspace hit the same `BlockingIOError`, while the accounts job on PR 4
+passed all 51 tests at `36b9b4b`.
