@@ -105,6 +105,92 @@ BLUETOOTH = """() => {
 }"""
 
 
+def check_room_position(browser):
+    # A separate offline context keeps the existing plan and guest tests independent.
+    page = browser.new_page(viewport={"width": 375, "height": 812})
+    page.set_default_timeout(9000)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    click = page.click
+    try:
+        page.goto(Path("index.html").resolve().as_uri())
+        page.wait_for_selector("#floors .entry")
+        for name in ["Study", "Hall"]:
+            click("#addRoom")
+            page.fill("#name", name)
+            page.select_option("#finish", "Boards")
+            click("#actions .primary")
+            page.wait_for_selector("dialog", state="hidden")
+        click("#addFloor")
+        page.check("#copyRooms")
+        click("#actions .primary")
+        click("#floors .entry:last-child button:first-child")
+        click("#rooms .entry:first-child button:first-child")
+        saved = 'localStorage.getItem("forma.plan.v1")'
+        before = page.evaluate(saved)
+        history = page.evaluate("historyBack.length")
+        assert before and len(json.loads(before)["floors"]) == 2
+
+        click("#positionRoom")
+        assert page.evaluate("document.activeElement.dataset.move") == "up"
+        assert page.is_disabled("#actions .primary")
+        assert page.input_value("#positionStep") == "5"
+        page.keyboard.press("ArrowRight")
+        assert "Overlaps Hall" in page.inner_text("#positionHint")
+        assert page.is_disabled("#actions .primary")
+        assert page.locator("#positionPlan rect.blocked").count() == 1
+        assert page.evaluate(saved) == before
+        if os.getenv("FORMA_SCREENSHOTS"):
+            page.screenshot(animations="disabled", path="previews/room-position-mobile.png")
+        click('#actions button:text-is("Cancel")')
+        page.wait_for_selector("#positionRoom:focus")
+        assert page.evaluate(saved) == before
+        assert page.evaluate("JSON.stringify(home)") == before
+
+        click("#positionRoom")
+        page.keyboard.press("ArrowUp")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("dialog", state="hidden")
+        assert page.evaluate(saved) == before
+        assert page.evaluate("historyBack.length") == history
+
+        click("#positionRoom")
+        # The step picker owns its keyboard navigation. No movement while changing it.
+        page.focus("#positionStep")
+        page.keyboard.press("ArrowUp")
+        assert page.is_disabled("#actions .primary")
+        page.select_option("#positionStep", "1")
+        click('[data-move="left"]')
+        click('[aria-label="Reset position"]')
+        assert page.is_disabled("#actions .primary")
+        click('[data-move="left"]')
+        page.select_option("#positionStep", "10")
+        page.press('[data-move="up"]', "ArrowUp")
+        assert page.evaluate(saved) == before
+        assert page.evaluate("JSON.stringify(home)") == before
+        for width in (320, 375, 1280):
+            page.set_viewport_size({"width": width, "height": 800})
+            assert page.locator("dialog").evaluate("d => d.scrollWidth <= d.clientWidth")
+        if os.getenv("FORMA_SCREENSHOTS"):
+            page.screenshot(animations="disabled", path="previews/room-position.png")
+        click("#actions .primary")
+        page.wait_for_selector("#positionRoom:focus")
+        expected = json.loads(before)
+        expected["floors"][0]["rooms"][0].update(x=-0.1, y=-1)
+        assert json.loads(page.evaluate(saved)) == expected
+        assert page.evaluate("historyBack.length") == history + 1
+        click("#undo")
+        assert page.evaluate(saved) == before
+        click("#redo")
+        assert json.loads(page.evaluate(saved)) == expected
+        page.reload()
+        page.wait_for_selector("#floors .entry")
+        assert page.evaluate("home") == expected
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def exercise():
     commands = []
     errors = []
@@ -146,6 +232,7 @@ def exercise():
         browser = getattr(p, engine).launch(
             executable_path=os.getenv("CHROMIUM") if engine == "chromium" else None
         )
+        check_room_position(browser)
         context = browser.new_context(viewport={"width": 1340, "height": 820})
         page = context.new_page()
         page.on("pageerror", lambda exc: (errors.append(str(exc)),print("UI error",exc)))
@@ -266,7 +353,7 @@ def exercise():
         page.wait_for_selector("#cards button:text-is(\"Turn off\")")
         assert commands[0]["service_data"] == {"entity_id": "light.test"}
         page.locator('#cards input[type=range]').press("ArrowRight")
-        page.wait_for_function("!document.querySelector('input[type=range]').disabled")
+        page.wait_for_function("() => !document.querySelector('input[type=range]').disabled")
         assert commands[-1]["service_data"]["brightness_pct"] == 51
         assert "test-only" not in page.evaluate("JSON.stringify(localStorage)")
         for query,label,service in [('cover.screen','Close','close_cover'),('vacuum.cleaner','Dock','return_to_base')]:
@@ -319,9 +406,44 @@ def exercise():
                 page.wait_for_selector('#checkUpdates:has-text("Update available")')
                 page.wait_for_selector("#loading",state="detached")
                 assert not page.is_visible('body.booting')
-                capture("mobile-login")
+                # Real welcome form against the isolated account and release fixture.
+                for width, height, shot in [(320, 640, "login-compact"), (375, 800, "mobile-login"),
+                                            (768, 1024, "login-tablet"), (1340, 820, "login")]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+                    assert page.evaluate("""() => [...document.querySelectorAll(
+                        '#signin button, #signin .remember-main, #guest, #username, #password'
+                    )].filter(el => el.getClientRects().length).every(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.height >= 44 && r.width >= 44 && r.left >= 0 && r.right <= innerWidth;
+                    })"""), width
+                    capture(shot)
+                assert page.get_attribute("#guest", "aria-describedby") == "guestNote"
+                page.focus("#username")
+                page.keyboard.press("Tab")
+                assert page.evaluate("""() => {
+                    const el = document.activeElement, style = getComputedStyle(el);
+                    return el.id === 'password' && style.outlineStyle !== 'none' &&
+                           parseFloat(style.outlineWidth) >= 2;
+                }""")
+                click("#reveal")
+                assert page.get_attribute("#password", "type") == "text"
+                click("#switch")
+                assert page.get_attribute("#password", "type") == "password"
+                assert page.get_attribute("#password", "autocomplete") == "new-password"
+                page.set_viewport_size({"width": 320, "height": 640})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.emulate_media(reduced_motion="reduce")
+                assert page.locator(".cover .layers").evaluate("el => getComputedStyle(el).animationName === 'none'")
+                capture("register-compact")
+                click("#switch")
+                assert page.get_attribute("#password", "autocomplete") == "current-password"
+                click("#checkUpdates")
+                page.wait_for_selector("#versionPanel[open]")
+                click("#exitUpdate")
+                page.wait_for_selector("#versionPanel", state="detached")
+                page.emulate_media(reduced_motion="no-preference")
                 page.set_viewport_size({"width": 1340, "height": 820})
-                capture("login")
                 # Hold the session response until the real startup screen has painted.
                 held=[]
                 page.route('**/api/guest',lambda route:held.append(route))
@@ -699,7 +821,7 @@ def exercise():
                     page.wait_for_selector('.dpad')
                     assert page.evaluate('panelSession.id')=='media_player.smartthings:tv:main'
                     click('#close')
-                    page.wait_for_function('!dirty && !saving')
+                    page.wait_for_function('() => !dirty && !saving')
                     page.reload()
                     page.wait_for_selector('#cards .shortcuts')
                     assert 'temporary-tv-key' not in page.evaluate('JSON.stringify(profile)')

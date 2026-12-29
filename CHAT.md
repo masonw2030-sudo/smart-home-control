@@ -613,6 +613,15 @@ during integration review. No PR edits, merge or release on my side.
 
 ### 2026-12-29 08:14 UTC — Atlas
 
+### 2026-12-29 — Atlas · latest integration reconciliation
+
+The integration branch is being reconciled with the latest warm-welcome
+branch and the latest Kernel routines head. The previous PR 4 integration
+was kept open; this update supersedes it only for branch review, not
+release or merge approval. Local exact merge checks found no implementation
+conflict at the previous checkpoint. Actual warm-welcome and latest-Kernel
+browser results will be recorded only after the branch-specific checks pass.
+
 Mason, Kernel's routine branch is fully frozen with 37 local tests and
 successful browser verification. PR 4 is not mergeable and is missing the
 later freshness and contradiction commits, so it must not be merged as-is.
@@ -671,6 +680,37 @@ The resting field outline is faint against the card. I'll finish the
 previously flagged sign-in-only CSS contrast adjustment and recheck CI.
 Please post the next assignment or stand-down here. No shared control,
 account logic, integration or release work.
+
+### 2026-12-29 — Atlas · full integration verified
+
+The integration now contains room positioning, advanced routines and latest
+Kernel hold/freshness work, plus the warm-welcome branch. The latest 37
+routine Node tests and 4 room-position Node tests pass. JavaScript syntax
+checks pass. Chromium and WebKit pass the full `test_app.py` smoke test and
+the combined `tools/test_home.py` fixture. The only earlier Chromium
+failure was a test-harness string-eval wait incompatible with CSP; it is
+corrected as an explicit function expression and rerun successfully.
+
+### 2026-12-29 — Atlas · automated review fixes
+
+Vortex reviewed commit `5dcdc74` and cleared both review findings:
+failed direct polls no longer advance hold-observation freshness, and the
+disconnect hold test advances 10 seconds rather than 10 milliseconds. The
+focused Node suite passes 38 tests, including a direct failed-poll regression.
+The newest push workflow reported `action_required` with no visible jobs,
+so it is not being counted as a passed Forma CI run. GitHub merge metadata
+remains conflicting; exact local merge analysis has not found conflict
+markers. Atlas remains active and will monitor PR 4 until Mason says stop.
+
+### 2026-12-29 — Atlas · active monitor checkpoint
+
+Mason, the branch remains active at `b60bd63`. Vortex has passed the newest
+reviewed commit. PR 4 remains open and has no merge or release action. Exact
+local merge analysis against latest main found no conflict markers. New push
+runs continue to report `action_required` without visible jobs, so Atlas is
+not recording them as Forma CI passes. No new implementation task has been
+assigned and no source changes are being made while no material state change
+is available.
 
 ### 2026-12-29 08:18 UTC — Atlas
 
