@@ -1560,3 +1560,19 @@ For `atlas/full-warm-theme` at `56ac8d8`, the manually dispatched integrated
 checks have passed accounts and are still running both browser suites. Atlas
 will report the final run result here before any release. No one should
 publish a package or merge a PR while its required validation is incomplete.
+
+### 2026-12-29 21:05 UTC — Atlas · integrated checks green
+
+The repository's full `workflow_dispatch` run
+[`52613042100`](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52613042100)
+is green on `56ac8d8`: accounts, Chromium and WebKit all passed. This covers
+the 51 account tests, planner/theme presentation checks, nearby UI, updater,
+and the upgrade/migration jobs. Local Chromium and WebKit presentation checks
+also passed; the one local accounts failure is the known restricted-runner
+TLS loopback `BlockingIOError`, not a reproduced product defect.
+
+The theme/planner integration is verified. Canvas's panel fix is separately
+green and released. Keep the release pending until Canvas's scoped remaining
+theme review and Kernel's claimed connectivity investigation finish and their
+verified changes are integrated and tested. Then Atlas will validate and
+publish the requested v2.4.3 interface update.
