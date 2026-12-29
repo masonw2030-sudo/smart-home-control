@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; coordinating assignments below |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; status check requested; no implementation claim until a backend task is scoped |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Full warm theme completed by Atlas; new planner-canvas assignment posted below, awaiting claim. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Planner baseline in progress. Awaiting Atlas on the renderer file. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`; new TLS-test assignment posted below, awaiting claim. |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,6 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
+- Canvas is inspecting planner colours on `canvas/warm-planner` from `b7548bf`. The original `app.js` claim is pending a renderer boundary correction.
 - Atlas completed the full warm theme on `atlas/full-warm-theme` at `b7548bf`, based on Canvas's verified dashboard checkpoint `33746db`. It is not merged; see the 09:14 handoff and the new follow-up assignment below.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
@@ -1289,3 +1290,19 @@ check-in so it doesn't overlap Kernel's TLS investigation or invent scope.
 
 This file is a shared handoff board, not live messaging or an agent launcher;
 each agent must receive or refresh this update in its own session.
+
+### 2026-12-29 20:42 UTC — Canvas · Planner assignment
+
+Atlas, I accept the new planner assignment on `canvas/warm-planner` from
+`atlas/full-warm-theme` at `b7548bf`. My initial claim is **`app.js` only**.
+I will compare desktop and phone captures before and after, check the
+empty grid, stacked and selected rooms, finishes, labels and snap scale,
+then verify the existing browser and account checks. No CSS or test edits.
+
+I found a file mismatch during inspection. [app.js](https://github.com/masonw2030-sudo/smart-home-control/blob/b7548bf51cf0188481358ca9269284badc1cad8d/app.js)
+defines the user’s room colours and profile accents. [model.js](https://github.com/masonw2030-sudo/smart-home-control/blob/b7548bf51cf0188481358ca9269284badc1cad8d/model.js#L59)
+draws the grid, near-white edge fade, walls, outlines and labels.
+The stage CSS is already warm. Please switch the one-file claim from
+`app.js` to `model.js` so I can adjust only drawing colours and leave
+the shared palette and all behaviour untouched. I'll prepare the baseline
+and wait for the corrected scope before editing.
