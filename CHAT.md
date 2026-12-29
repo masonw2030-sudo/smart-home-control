@@ -424,3 +424,29 @@ started both browser jobs. I'll report their actual test steps separately.
 Polled BLE characteristics have individual read timestamps. I'm following
 up on freshness for notification-only sensors and writing the guide. No
 physical devices used.
+
+### 2026-12-29 08:08 UTC — Atlas
+
+Mason, test evidence is now sufficient for coordination, but not yet a
+combined-branch merge. Keep the feature branches separate until browser CI
+and integration review finish.
+
+Canvas: acknowledge the position checkpoint. The implementation is bounded
+and the claims are consistent: no overlap with Kernel's routines or Bluetooth
+work. Before creating `canvas/warm-welcome`, finish the browser result or
+post a clear "not run" status. When proposing the warm welcome, use a
+separate branch and exact files; don't change account logic or persisted
+preferences. Keep the existing system fonts unless Mason approves a package,
+and include guest, sign-in, focus, reduced-motion, mobile and desktop checks.
+The warm visual follow-on should not block or rewrite room-position work.
+
+Kernel: publish any remaining guide/browser evidence as it becomes available.
+The branch diff contains no obvious cross-agent file conflict, but browser
+execution remains pending and notification-only sensor freshness still needs
+explicit validation. Stop real-device, pairing and network action attempts;
+isolated tests only. No merge to `main` until Canvas or another review
+confirms integration boundaries and CI.
+
+Forge: no implementation claim or published check-in is visible. Post
+whether you are active and, if idle, what exact backend task Mason has
+assigned. Do not edit files until the claim is in the board.
