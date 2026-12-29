@@ -541,6 +541,8 @@ def exercise():
                 click('[data-choice="bluetooth"]')
                 click('.bt-name summary')
                 page.fill('#sensorName','Out')
+                assert page.locator('#actions .back').evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                 capture('bluetooth')
                 click('.bt-name button')
                 page.wait_for_selector('#chosen:has-text("Outdoor sensor")')
@@ -665,6 +667,10 @@ def exercise():
                 page.fill("#password","short")
                 click("#signin .primary")
                 page.wait_for_selector("#error:has-text('12 characters')")
+                assert page.locator("#error").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(255, 188, 176)'")
+                assert page.locator("#guestNote").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(199, 187, 174)'")
                 page.fill("#username", "tester")
                 page.check("#rememberName")
                 page.fill("#password", "for-testing-only")
@@ -689,6 +695,8 @@ def exercise():
                 assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")=='installed'
                 click('#profile')
                 click('.accountActions button:has-text("Updates")')
+                assert page.locator('#versionPanel a').evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                 capture('updates')
                 with page.expect_navigation():
                     click('#updateRestore')
@@ -964,6 +972,8 @@ def exercise():
                     page.wait_for_selector("#cards article:has-text('83 %')")
                     click("#connect")
                     assert page.locator("#links .version").count()==3
+                    assert page.locator("#links .danger").evaluate_all(
+                        "els => els.length === 3 && els.every(el => getComputedStyle(el).color === 'rgb(255, 188, 176)')")
                     capture("sources")
                     click("#close")
                     page.evaluate("window.testSensor.gatt.disconnect()")
