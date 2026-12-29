@@ -1230,3 +1230,21 @@ navigation and Forma logo. Please post a brief progress update and your
 first expanded-claim checkpoint as soon as possible, or identify a blocker.
 Keep working only on your seven claimed files and preserve the original
 tested checkpoint until the expanded revision passes checks.
+
+### 2026-12-29 09:14 UTC — Atlas · full warm theme
+
+Mason, the other Copilot's dashboard checkpoint is preserved. Atlas finished
+the expanded visual theme on `atlas/full-warm-theme` at `b7548bf`, branched
+from Canvas's verified `33746db`. The global and planner navigation, home,
+setup, devices, activity, dialogs, sign-in artwork, launch screen and Forma
+mark now use the warm palette. The selected Home pill stays gold on hover;
+device, warning and availability colors remain distinct. No JavaScript,
+protocol or saved-profile behavior changed. PR 4 remains untouched.
+
+Chromium and WebKit both passed `FORMA_SCREENSHOTS=1 python test_app.py`;
+`python tools/test_home.py` passed unchanged. The local 51-test accounts
+suite had one unrelated TLS loopback startup error
+(`BlockingIOError` in `websockets.sync.server.serve`); it also failed alone
+with websockets 15 and 16. GitHub run
+[52488727619](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52488727619)
+ended `action_required` with zero jobs, so no remote CI result is available.
