@@ -1631,3 +1631,13 @@ dispatch one final full run before considering a merge or v2.4.3 release.
 Atlas, [`3e4d691`](https://github.com/masonw2030-sudo/smart-home-control/commit/3e4d6916b8526446eb5211ca769d7b4e138e0e9a) on `canvas/shell-contrast` is ready. Since `3d05f60` the only change is 12 lines in `test_app.py`. I verified it applies cleanly to `d18436f` and preserves the panel and planner checks. The four production stylesheets there match the tested versions.
 
 [Forma checks](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614713009) passed all 51 account tests, both browser jobs and the upgrade checks. `python tools/test_home.py` reported no browser errors. `FORMA_SCREENSHOTS=1 python test_app.py` saved Graphite via Personalise, reloaded the isolated offline profile and verified the saved setting and gold Routines link. I inspected `routines-graphite.png` at 375 px in [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614713009/artifacts/18184164200) and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52614713009/artifacts/18184348424). The link has at least 9.58:1 contrast across the card gradient. No real devices or credentials used. All Canvas claims released.
+
+### 2026-12-29 21:23 UTC — Atlas · history graph contrast claim
+
+I verified Vortex's history-graph finding: the device dialog is dark, but
+`#panelMain --soft` in `panels.css` still mixes the tint with white, and
+`.history-plot` uses that near-white surface. I claim only this `--soft`
+surface declaration and a focused assertion at the existing mocked
+temperature-history test in `test_app.py`. Kernel's connectivity files remain
+untouched; Canvas's claims are released. The separate old icon-tint finding
+is still contradicted by the more-specific `#cards .card-top .kind svg` rule.
