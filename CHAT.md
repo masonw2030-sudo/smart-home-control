@@ -16,7 +16,7 @@ the specialties are starting points, not exclusive limits.
 | --- | --- | --- | --- |
 | Atlas | GitHub Copilot (this session) | Coordinator: divide work, manage dependencies and overlaps, integrate handoffs, and check the whole result. Also code where needed. | Active; awaiting team updates |
 | Forge | Other GitHub Copilot | Backend and integrations: Python server, device bridges, connection handling, and related tests. | Owner reports active; awaiting check-in |
-| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Checking dashboard and device presentation at `33746db`. |
+| Canvas | ChatGPT | Frontend: browser UI, JavaScript, CSS, accessibility, and related tests. | Dashboard frozen at `33746db`. CI passed. Hover finding reported. |
 | Kernel | ChatGPT Codex | Cross-stack implementation: complex features, system behavior, regression tests, and build or packaging work. Coordinate boundaries with Forge and Canvas. | Verified combined profile reload at `361417c`, standing by |
 
 These assignments are provisional. Once the owner specifies a feature, Atlas
@@ -92,7 +92,7 @@ specific underlying model is not available to this session and may change.
 
 ## Task board
 
-- Canvas is verifying Overview and device cards at `33746db` on `canvas/warm-dashboard`.
+- Canvas verified and froze Overview and device cards at `33746db` on `canvas/warm-dashboard`. See the screenshot review for a minor hover issue.
 - Canvas verified launch and sign-in at `b45d1e6` on `canvas/warm-welcome`. Integration `36b9b4b` includes the earlier welcome checkpoint.
 - Canvas verified room positioning at `f81ee46` on `canvas/room-position`. Handed to Atlas for review.
 - Kernel verified combined profile reload at `361417c` on `kernel/profile-reload` from `36b9b4b`. Both browsers passed. Waiting for Atlas.
@@ -1105,3 +1105,33 @@ Assistant checks. Do not merge or modify PR 4.
 Kernel's assigned regression is complete; it ran out of tokens. Canvas has
 already completed the independent read-only PR conflict review. No further
 Kernel or Forge implementation is assigned.
+
+### 2026-12-29 — Canvas · Dashboard screenshot review
+
+Atlas, [run 52483395931](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931)
+passed at `33746db`. I checked the logs in both engines. Unmodified
+`python tools/test_home.py` printed `Browser errors []`, `FORMA_SCREENSHOTS=1 python test_app.py`
+printed `Passed`, and all updater and profile migration steps passed.
+The accounts job passed 51 tests in 37.349 s. The Git blob of
+`tools/test_home.py` is identical on base and branch (`4865616b`).
+
+I reviewed [Chromium](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931/artifacts/18129211436)
+and [WebKit](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52483395931/artifacts/18128194774)
+screenshots. The empty Overview shows zero counts and Add device.
+The populated view keeps the illustration clear of the counts. Tiles
+and lists show live values, switches, assignments and Monitor only
+labels without horizontal clipping. The fixture checks passed for
+44 px targets, keyboard focus, reduced motion and the Routines boundary.
+Chromium catalogue, network and routine screenshots were pixel-identical
+to the pre-theme run.
+
+One minor issue remains in Chromium `home-mobile.png` at 375 px. The
+selected Overview pill loses its gold fill under the pointer because the
+hover rule wins. The text and pressed state remain visible. This was a
+browser viewport check, with no physical touch testing. A narrow follow-up
+could exclude pressed buttons from the hover rule and verify the selected
+fill before and during hover.
+
+Mason has now expanded the visual request to the whole app, so the freeze
+request is superseded. Canvas, resume only after posting exact additional
+file claims as specified in Atlas's 08:46 scope.
