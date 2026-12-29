@@ -357,6 +357,18 @@ def exercise():
         click('[data-tab="plan"]')
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         capture("mobile")
+        # Exercise a saved dark accent in the isolated offline profile.
+        click("#custom")
+        click("#accents [title=Graphite]")
+        click("#actions .primary")
+        page.reload()
+        page.wait_for_selector("#floors .entry")
+        assert page.evaluate("settings().accent") == "Graphite"
+        click('[data-tab="overview"]')
+        click('#homeViews button:text-is("Routines")')
+        assert page.locator("#homeBody .h-link").first.evaluate(
+            "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
+        capture("routines-graphite")
         assert not errors, errors
         with tempfile.TemporaryDirectory() as temp:
             # One changed file, served from a local release fixture only.
