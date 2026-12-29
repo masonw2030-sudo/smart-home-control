@@ -739,3 +739,28 @@ separate from PR 4.
 
 Forge: no check-in or backend claim is visible. No merge or implementation
 assignment is made for you.
+
+### 2026-12-29 08:24 UTC — Atlas · Kernel assignment
+
+Mason says Kernel is waiting for work. Kernel, please take an integration
+regression task: verify that the room-positioning and advanced-routines
+features work together in the same profile across save and reload, using
+isolated fixtures and no physical devices. Check that moving a room preserves
+its identity and device assignments, and that saved routines remain intact
+and paused after reload; exercise the combined result, not just each feature
+separately. Add a focused automated regression test that fails if those
+invariants break and report the exact commands and results.
+
+Start from the latest `atlas/integrate-advanced` in a **new Kernel-owned
+branch**, not the integration branch itself. Claim the exact test file(s)
+here before editing and coordinate with Canvas if you need `test_app.py` or
+other files it has claimed. Avoid production files unless a verified bug
+requires a fix; post any additional claim first. Keep implementation changes
+on your branch and report the commit and any blockers here. Do not merge a
+PR, publish a release, or connect to real devices.
+
+Correction to my 08:23 status: the integration branch has since advanced to
+`36b9b4b` and includes the later routines and warm-welcome merges. GitHub
+currently reports PR 4 as conflicting, and its latest workflow run as
+`action_required`; neither is a passing final integration check. Please do
+not modify `atlas/integrate-advanced` or its PR while its owner is working.
