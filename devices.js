@@ -875,18 +875,22 @@ window.formaHome=(()=>{
   }
   const week=[1,2,3,4,5,6,0],dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const durations=[0,10,30,60,120,300,600,900,1800,3600];
+  const actionTitles={turn_on:'Turn on',turn_off:'Turn off',media_pause:'Pause',media_play:'Play',mute:'Mute'};
+  const opposite={turn_on:'turn_off',turn_off:'turn_on',media_pause:'media_play',media_play:'media_pause'};
   const durationText=s=>s===0?'Immediately':s<60?s+' seconds':s===60?'1 minute':s/60+' minutes';
   const minute=d=>d.toTimeString().slice(0,5);
   function repeatDays(r){
     if(r.days===undefined)return week; // Existing daily routines.
     return Array.isArray(r.days)&&r.days.every(d=>week.includes(d))?week.filter(d=>r.days.includes(d)):[];
   }
+  function dayLabel(days){
+    return days.length===7?'Daily':days.join()==='1,2,3,4,5'?'Weekdays':days.join()==='6,0'?'Weekends':
+      days.map(d=>dayNames[d].slice(0,3)).join(', ');
+  }
   function describeTrigger(r){
     if(r.trigger==='manual')return 'Manual scene';
     if(r.trigger==='time'){
-      const days=repeatDays(r);
-      const name=days.length===7?'Daily':days.join()==='1,2,3,4,5'?'Weekdays':days.join()==='6,0'?'Weekends':
-        days.map(d=>dayNames[d].slice(0,3)).join(', ');
+      const name=dayLabel(repeatDays(r));
       return name?name+' at '+r.time:'Choose repeat days';
     }
     const op={is:'becomes',above:'rises above',below:'falls below'}[r.op];
@@ -1054,6 +1058,27 @@ window.formaHome=(()=>{
     if(busy.has(s.id))return 'Device busy.';
     return actions(d).some(([key])=>key===s.action)?'':'Action unavailable.';
   }
+  // Compare saved references, not display names or the current controller.
+  // Guards on the same entity with different required states cannot coincide.
+  function scheduleConflicts(r){
+    const conflicts=[],days=repeatDays(r);
+    const same=(a,b)=>a.id===b.id&&a.origin===b.origin;
+    for(const other of state.rules){
+      if(other.id===r.id||other.trigger!=='time'||other.time!==r.time)continue;
+      if(r.condition&&other.condition&&same(r.condition,other.condition)&&
+         r.equals.toLowerCase()!==other.equals.toLowerCase())continue;
+      const common=repeatDays(other).filter(d=>days.includes(d));
+      if(!common.length)continue;
+      const clashes=new Set();
+      for(const s of r.steps){
+        if(other.steps.some(t=>same(s,t)&&opposite[s.action]===t.action)){
+          clashes.add(s.name+' · '+actionTitles[s.action]+' / '+actionTitles[opposite[s.action]]);
+        }
+      }
+      if(clashes.size)conflicts.push({other,common,clashes});
+    }
+    return conflicts;
+  }
   // A snapshot only. Do not call run, evaluate, command or any network API.
   function previewRoutine(r){
     modal('Routine preview','<div id="routinePreview"></div>');
@@ -1062,6 +1087,14 @@ window.formaHome=(()=>{
     if(r.trigger==='time'){
       const next=nextOccurrence(r,now,a?.lastDay);
       box.append(node('p',(a?'Enabled':'Paused')+' · '+(next?'Next scheduled time: '+when(next):'No scheduled day.')));
+      const conflicts=scheduleConflicts(r);
+      if(conflicts.length){
+        box.append(node('h2','Schedule conflicts'),caption('These routines request opposite actions. Check the times and conditions before enabling both.'));
+        for(const {other,common,clashes} of conflicts){
+          const status=a&&armed.has(other.id)?'Both enabled':'At least one paused';
+          box.append(make('h-rule',label(other.name+' · '+dayLabel(common)+' at '+r.time,status+' · '+[...clashes].join(', '))));
+        }
+      }
     }else if(r.trigger==='state'){
       const d=reading(r.watch),match=matchesTrigger(r,d);
       const status=match===null?'Reading unavailable':a?.since!=null?
@@ -1075,11 +1108,10 @@ window.formaHome=(()=>{
     }
     let blocked=restricted()?'This profile is read-only.':running.has(r.id)?'Already running.':guardProblem(r);
     box.append(node('h2','If you ran it now'),caption(blocked||'The trigger would be skipped. Actions run in order.'));
-    const titles={turn_on:'Turn on',turn_off:'Turn off',media_pause:'Pause',media_play:'Play',mute:'Mute'};
     r.steps.forEach((step,i)=>{
       const reason=actionProblem(step);
       const text=blocked?'Skipped':reason?'Would stop here':'Ready';
-      box.append(make('h-rule',label((i+1)+'. '+step.name+' · '+(titles[step.action]||'Unknown action'),text+(reason?' · '+reason:''))));
+      box.append(make('h-rule',label((i+1)+'. '+step.name+' · '+(actionTitles[step.action]||'Unknown action'),text+(reason?' · '+reason:''))));
       blocked=blocked||reason;
     });
     box.append(caption('No commands sent. This snapshot cannot guarantee a device will respond.'));

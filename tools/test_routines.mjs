@@ -310,3 +310,40 @@ test('exact text uses case-insensitive matching and below is a strict crossing',
   below.sample('399');below.advance(10);
   assert.equal(below.commands.length,1);
 });
+test('preview identifies the conflicting device and common days without touching either rule',()=>{
+  const f=fixture({...time,days:[1,3,6]});
+  const on={...light,action:'turn_on'};
+  const other={...time,id:'two',name:'Early start',days:[3,5,6],steps:[on,on]};
+  f.api.state.rules.push(other);
+  const before=JSON.stringify(f.api.state);
+  const preview=f.preview();
+  assert.match(preview,/Schedule conflicts/);
+  assert.match(preview,/Early start · Wed, Sat at 08:00/);
+  assert.equal(preview.split('Turn off \/ Turn on').length,2);
+  assert.match(preview,/At least one paused/);
+  f.enable();f.api.enableRoutine(other);
+  assert.match(f.preview(),/Both enabled/);
+  assert.equal(JSON.stringify(f.api.state),before);
+  assert.equal(f.commands.length,0);
+});
+test('conflicts exclude other origins, disjoint days, times, scenes and mutually exclusive guards',()=>{
+  const f=fixture({...time,days:[1,2],condition:watch,equals:'ON'});
+  const on={...light,action:'turn_on'};
+  const other={...time,id:'two',name:'Opposite',steps:[on]};
+  for(const change of [{steps:[light]},{steps:[{...on,origin:'other'}]},{steps:[{...on,id:'light.hall'}]},
+                       {days:[3]},{time:'08:01'},{trigger:'manual'},{trigger:'state'},{condition:watch,equals:'off'}]){
+    f.api.state.rules=[f.r,{...other,...change}];
+    assert.doesNotMatch(f.preview(),/Schedule conflicts/);
+  }
+  f.api.state.rules=[f.r,{...other,condition:watch,equals:'on'}];
+  assert.match(f.preview(),/Schedule conflicts/);
+});
+test('play and pause conflict, but mute and play can coincide',()=>{
+  const speaker={id:'media_player.lounge',origin,name:'Lounge',action:'media_play'};
+  const f=fixture({...time,steps:[speaker]});
+  const other={...time,id:'two',steps:[{...speaker,action:'mute'}]};
+  f.api.state.rules.push(other);
+  assert.doesNotMatch(f.preview(),/Schedule conflicts/);
+  other.steps[0].action='media_pause';
+  assert.match(f.preview(),/Lounge · Play \/ Pause/);
+});

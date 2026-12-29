@@ -27,6 +27,15 @@ during its target minute it waits for the next selected day. Missed minutes
 are skipped. A clock change that skips 02:30 skips that run too. If 02:30
 happens twice, only the first occurrence is eligible.
 
+**Schedule conflicts** in Preview flags another time-based routine that
+requests the opposite action on the same device at the same local minute.
+It shows the shared days and whether both routines are enabled. For example,
+*Weekdays at 07:30* and *Monday at 07:30* overlap on Monday. Change one
+time, day or action if needed. This is an advisory check. It never chooses
+a winner or changes either routine. It compares on/off and play/pause,
+excludes mutually exclusive states of the same condition device and cannot
+predict sensor events, manual commands or automations outside this profile.
+
 ## Ignore short spikes
 
 For a light that should turn off only when a meter stays above 800 W, choose
