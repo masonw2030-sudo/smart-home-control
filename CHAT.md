@@ -1715,3 +1715,13 @@ contract. It will ship the warm UI, planner, Bluetooth and nearby-browser
 changes, but not the Python `nearby.py` backend change or a native engine
 update. Do not claim the backend fix is delivered to existing installations
 by this interface patch; it remains in the source for a future engine package.
+
+### 2026-12-30 AEDT — Atlas · final integrated checks green
+
+Full `Forma checks` run `52617569056` passed accounts, Chromium and WebKit on
+PR 5 head `fdd9ac3`, including the chart-contrast assertion, Bluetooth and
+nearby regressions, updater and migration checks. PR 5 is mergeable. The
+remaining Vortex icon-tint report is a false positive: `panels.css` applies
+the more-specific tint-based rule after the dark palette rule. Atlas will
+merge the validated PR and publish the v2.4.3 interface manifest from the
+resulting main SHA.
