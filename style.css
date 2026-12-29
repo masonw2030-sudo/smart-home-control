@@ -285,3 +285,77 @@ body.booting > :not(#loading){visibility:hidden!important}
 
 /* Optical kerning: separate r and m without changing the other letter pairs. */
 .brand .wordmark-tail,.launch-brand .wordmark-tail{margin-left:.045em}
+
+/* Forma's warm, low-glare palette is shared by every screen and panel. */
+:root{
+ color-scheme:dark;
+ --base:#161413;
+ --panel:#28231f;
+ --line:#f7d7ac24;
+ --accent:#edc99c;
+ --gold:#edc99c;
+ --ink:#faf4eb;
+ --muted:#c7bbae;
+ --wash:#edc99c17;
+ --shadow:0 6px 20px #0c08051a;
+}
+body{background:var(--base);color:var(--ink)}
+button{color:var(--ink)}
+button:hover{color:var(--ink);background:var(--wash)}
+header{background:#211d1a;border-color:var(--line)}
+nav{background:#2a2520;box-shadow:inset 0 0 0 1px var(--line)}
+nav button:hover{background:#ffffff0b}
+nav button.active{background:var(--gold);color:#25190f}
+aside{background:#211d1a;border-color:var(--line)}
+#connect,.outlined,.filters button{border-color:#94816d;background:#251f1b;color:var(--ink)}
+#connect{background:var(--gold);color:#25190f}
+#connect:hover{background:#ffdfb7;color:#201710}
+#connect.live{background:#21372c;color:#b8e4c6}
+#connect.live i{background:#78d39a}
+.entry.active,.filters .active,.view .active{background:var(--wash);color:var(--accent)}
+.empty{border-color:#94816d}
+#stage{background:linear-gradient(155deg,#29231f,#1d1a17)}
+.tools,.zoom,.view{background:#28231fe8;border-color:#94816d}
+#hint{background:#28231fe8;color:var(--muted);border:1px solid var(--line)}
+dialog{background:#28231f;color:var(--ink);border-color:var(--line)}
+dialog::backdrop{background:#080604b8}
+#error,dialog:not(:has(#devicePanel)) .danger,.shortcuts .danger{color:#ffbcb0}
+input,select{background:#211d1a;border-color:#94816d;color:var(--ink)}
+label{color:var(--muted)}
+#toast{background:#edc99c;color:#25190f}
+.login{background:var(--base)}
+.cover{background:radial-gradient(ellipse at 75% 20%,#57402e,#29221d 60%,#211d1a);border-color:var(--line)}
+.cover:before{background-image:radial-gradient(#edc99c35 1px,transparent 1px)}
+.cover h2,.cover p{color:var(--ink)}
+.cover p{color:#d8c8b7}
+#signin input{background:#211d1a;border-color:#94816d;color:var(--ink)}
+#signin input:focus{background:#28231f}
+#signin input::placeholder{color:var(--muted);opacity:1}
+#signin label{color:var(--muted)}
+#signin #caps{color:#ffcf85}
+#signin .primary{background:var(--accent);color:#25190f}
+#signin .primary:hover{background:#ffdfb7;color:#201710}
+#switch,#guest{color:var(--accent)}
+#guest:hover,#guest:focus-visible{color:var(--ink)}
+.privacy-line,.guest-footer,#signin .privacy{border-color:var(--line);color:var(--muted)}
+#rooms .empty{background:#211d1a;border-color:#94816d}
+#cards .empty,#quiet{background:#28231f;border-color:var(--line)}
+#cards article{background:#28231f;border-color:var(--line)}
+#cards article.on{background:linear-gradient(145deg,#352b23,#25201c)}
+#loading{background:radial-gradient(ellipse at 50% 45%,#342a22 4%,#211d1a 52%,#161413 100%)}
+#loading:before{background-image:radial-gradient(#edc99c48 .8px,transparent 1px)}
+#loading:after{background:radial-gradient(closest-side,#edc99c1a 12%,transparent 72%);border-color:#edc99c25;box-shadow:0 0 0 10vmin #ffffff08,0 0 0 calc(10vmin + 1px) #edc99c17}
+.launch-mark:before{background:#edc99c50}
+.launch-brand strong{color:var(--ink)}
+.launch-track{background:#5b4b3b}
+.launch-track:after{background:linear-gradient(90deg,#d9a971,#edc99c 60%,#fff0d9)}
+#launchStatus,#launchRetry{color:var(--muted)}
+#launchRetry{color:#25190f;background:var(--accent)}
+:focus-visible{outline-color:var(--gold)}
+.tools .active,.primary{background:var(--gold);color:#25190f}
+.primary:hover{background:#ffdfb7;color:#201710}
+.entry.active,.filters .active,.view .active{background:var(--gold);color:#25190f}
+#top{color:var(--gold)}
+#gridToggle.active{background:var(--gold);color:#25190f}
+#connect:hover{background:#ffdfb7;color:#201710}
+.layers{filter:sepia(1) saturate(.65) hue-rotate(340deg)}

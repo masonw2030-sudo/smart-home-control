@@ -159,6 +159,41 @@ def exercise():
             if os.getenv("FORMA_SCREENSHOTS"):
                 page.screenshot(animations="disabled", path=f"previews/{name}.png", full_page=not page.locator("dialog[open]").count())
 
+        def check_paint(selector):
+            # A dark color-scheme alone can still leave a white page or card.
+            card, stops = {
+                "#overview": (".h-card", ("rgb(43, 38, 34)", "rgb(34, 31, 28)")),
+                "#cards": ("article:not(.on)", ("rgb(44, 39, 35)", "rgb(33, 30, 27)")),
+            }[selector]
+            surface = page.locator(selector).evaluate(
+                "el => getComputedStyle(el.closest('.page')).backgroundColor")
+            assert surface == "rgb(22, 20, 19)", (selector, surface)
+            ink, fill = page.locator(selector).locator(card).first.evaluate("""el => {
+                const style = getComputedStyle(el);
+                return [style.color, style.backgroundImage];
+            }""")
+            assert ink == "rgb(250, 244, 235)" and all(stop in fill for stop in stops), (card, ink, fill)
+
+        def check_surface(selector, sizes):
+            for width, height, screenshot in sizes:
+                page.set_viewport_size({"width": width, "height": height})
+                check_paint(selector)
+                problems = page.locator(selector).evaluate("""root => {
+                    const visible = [...root.querySelectorAll('button, input, select, summary')]
+                        .filter(el => el.getClientRects().length);
+                    const invalid = visible.filter(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.left < 0 || r.right > innerWidth || r.width < 44 || r.height < 44;
+                    }).map(el => el.outerHTML.slice(0, 100));
+                    if (root.scrollWidth > root.clientWidth) invalid.push("content overflow");
+                    if (document.documentElement.scrollWidth > innerWidth) invalid.push("page overflow");
+                    if (getComputedStyle(root).colorScheme !== "dark") invalid.push("missing dark surface");
+                    return invalid;
+                }""")
+                assert not problems, (selector, width, problems)
+                if screenshot:
+                    capture(screenshot)
+
         capture("empty")
         assert page.locator("#rooms .entry").count() == 0
         click("#top")
@@ -216,11 +251,26 @@ def exercise():
         click("#single")
         click("#floors .entry:last-child button:first-child")
         click("#rooms .entry:first-child button:first-child")
+        assert page.locator("#rooms .entry.active").evaluate("""entry => {
+            const small = entry.querySelector("button:first-child small");
+            return getComputedStyle(small).color === "rgb(37, 25, 15)" &&
+                getComputedStyle(entry).backgroundColor === "rgb(237, 201, 156)";
+        }""")
         click("#custom")
         click("#accents [title=Blue]")
         page.select_option("#walls", "Full")
         click("#actions .primary")
         click("#reset")
+        assert page.locator("aside .entry.active").first.evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)' && getComputedStyle(el).color === 'rgb(37, 25, 15)'")
+        assert page.locator("#rooms .entry.active small").evaluate(
+            "el => getComputedStyle(el).color === 'rgb(37, 25, 15)'")
+        assert page.locator("#toast").evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)' && getComputedStyle(el).color === 'rgb(37, 25, 15)'")
+        assert page.locator("nav button.active").evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
+        assert page.locator("#connect").evaluate(
+            "el => getComputedStyle(el).backgroundColor === 'rgb(237, 201, 156)'")
         capture("plan")
         click("#backup")
         with page.expect_download() as export:
@@ -285,6 +335,15 @@ def exercise():
         click('[data-tab="devices"]')
         page.fill("#search", "sensor.test")
         assert page.locator("#cards article").count() == 1
+        click("#stars")
+        page.wait_for_selector("#cards .empty")
+        assert page.locator("#stars").evaluate("""el => {
+            const s = getComputedStyle(el);
+            return el.getAttribute('aria-pressed') === 'true' && s.color === 'rgb(237, 201, 156)' &&
+                s.backgroundColor === 'rgb(71, 53, 40)' && s.borderTopColor === s.color;
+        }""")
+        capture("favourites-empty")
+        click("#stars")
         click("#cards article button")
         click("#stars")
         page.fill("#search", "")
@@ -298,6 +357,18 @@ def exercise():
         click('[data-tab="plan"]')
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         capture("mobile")
+        # Exercise a saved dark accent in the isolated offline profile.
+        click("#custom")
+        click("#accents [title=Graphite]")
+        click("#actions .primary")
+        page.reload()
+        page.wait_for_selector("#floors .entry")
+        assert page.evaluate("settings().accent") == "Graphite"
+        click('[data-tab="overview"]')
+        click('#homeViews button:text-is("Routines")')
+        assert page.locator("#homeBody .h-link").first.evaluate(
+            "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
+        capture("routines-graphite")
         assert not errors, errors
         with tempfile.TemporaryDirectory() as temp:
             # One changed file, served from a local release fixture only.
@@ -507,6 +578,8 @@ def exercise():
                 click('[data-choice="bluetooth"]')
                 click('.bt-name summary')
                 page.fill('#sensorName','Out')
+                assert page.locator('#actions .back').evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                 capture('bluetooth')
                 click('.bt-name button')
                 page.wait_for_selector('#chosen:has-text("Outdoor sensor")')
@@ -515,6 +588,20 @@ def exercise():
                 page.wait_for_selector('#panelMain:has-text("19.25 °C")')
                 page.evaluate('notification.emit(2125)')
                 page.wait_for_selector('#panelMain:has-text("21.25 °C")')
+                page.wait_for_selector('#panelMain .history-plot')
+                assert page.locator('#panelMain .history-plot').evaluate("""el=>{
+                    const values=getComputedStyle(el).backgroundColor.match(/[\\d.]+/g).map(Number).slice(0,3);
+                    const channels=values.map(value=>value<=1?value*255:value);
+                    const match=getComputedStyle(el.parentElement).getPropertyValue('--tint').trim().match(/^#([\\da-f]{6})$/i);
+                    if(channels.length!==3||!match||Math.max(...channels)>=100)return false;
+                    const foreground=match[1].match(/../g).map(value=>parseInt(value,16));
+                    const luminance=rgb=>rgb.map(value=>{
+                      const c=value/255;
+                      return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+                    }).reduce((sum,value,i)=>sum+value*[.2126,.7152,.0722][i],0);
+                    const a=luminance(foreground),b=luminance(channels);
+                    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=3;
+                }""")
                 click('#close')
                 click('#connect')
                 click('#links .danger')
@@ -556,7 +643,20 @@ def exercise():
                     click('article:has-text("Washing machine") .open-panel')
                     assert 'rinse' in page.inner_text('#panelMain').lower()
                     assert page.locator('#panelMain .remote-key').count()==0
+                    stop = page.locator('#panelMain button:text-is("Stop cycle")')
+                    page.locator('#panelMain button:text-is("Pause cycle")').hover()
+                    assert stop.evaluate("""el => !el.matches(':hover') &&
+                        getComputedStyle(el).color === 'rgb(255, 188, 176)' &&
+                        getComputedStyle(el).backgroundColor === 'rgb(75, 40, 37)'""")
+                    for selector in ('#panelMain .device-alert summary', '#actions .change-type'):
+                        assert page.locator(selector).evaluate(
+                            "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                     capture('washer')
+                    stop.hover()
+                    assert stop.evaluate("""el => el.matches(':hover') &&
+                        getComputedStyle(el).color === 'rgb(255, 188, 176)' &&
+                        getComputedStyle(el).backgroundColor === 'rgb(91, 50, 46)'""")
+                    capture('washer-hover')
                     click('#panelMain button:text-is("Pause cycle")')
                     wait_for_command(page)
                     assert vendor.call_args_list[-2].args[1]['commands'][0]['arguments']==['pause']
@@ -631,6 +731,17 @@ def exercise():
                 page.fill("#password","short")
                 click("#signin .primary")
                 page.wait_for_selector("#error:has-text('12 characters')")
+                assert page.locator("#error").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(255, 188, 176)'")
+                assert page.locator("#guestNote").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(199, 187, 174)'")
+                page.dispatch_event("#password", "keyup", {"key": "CapsLock", "modifierCapsLock": True})
+                assert page.is_visible("#caps")
+                assert page.locator("#caps").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(255, 207, 133)'")
+                capture("signin-warning")
+                page.dispatch_event("#password", "keyup", {"key": "CapsLock", "modifierCapsLock": False})
+                assert page.is_hidden("#caps")
                 page.fill("#username", "tester")
                 page.check("#rememberName")
                 page.fill("#password", "for-testing-only")
@@ -655,6 +766,8 @@ def exercise():
                 assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--test-patch')")=='installed'
                 click('#profile')
                 click('.accountActions button:has-text("Updates")')
+                assert page.locator('#versionPanel a').evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                 capture('updates')
                 with page.expect_navigation():
                     click('#updateRestore')
@@ -762,6 +875,9 @@ def exercise():
                 click("#actions .primary")
                 page.wait_for_selector("dialog", state="hidden")
                 click("#profile")
+                page.hover("#signOut")
+                assert page.locator("#signOut").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(255, 188, 176)'")
                 click("#signOut")
                 page.wait_for_selector('#username')
                 page.wait_for_selector('#rememberName:checked')
@@ -785,8 +901,21 @@ def exercise():
                     page.wait_for_selector('#cards article',state='detached')
                     if page.is_visible('dialog'):click('#close')
                     click('#profile')
+                    # Add display metadata only, without saving another key or making a request.
+                    page.evaluate("profile.keys.push({provider:'ha',endpoint:'https://long-example-host.invalid:8123'})")
                     click('.accountActions button:has-text("Saved device keys")')
-                    click('#keyList .danger')
+                    page.evaluate("profile.keys.pop()")
+                    page.set_viewport_size({"width": 375, "height": 812})
+                    assert page.locator('#keyList .key-item').evaluate_all("""rows => rows.length === 2 &&
+                        rows.every(row => getComputedStyle(row).backgroundColor === 'rgb(33, 29, 26)' &&
+                            getComputedStyle(row.querySelector('span')).color === 'rgb(250, 244, 235)' &&
+                            getComputedStyle(row.querySelector('.danger')).color === 'rgb(255, 188, 176)' &&
+                            row.scrollWidth <= row.clientWidth)""")
+                    assert page.locator('#keyList small').last.evaluate(
+                        "el => getComputedStyle(el).color === 'rgb(199, 187, 174)'")
+                    capture('saved-keys-mobile')
+                    page.set_viewport_size({"width": 1340, "height": 820})
+                    click('#keyList .key-item:first-child .danger')
                     page.wait_for_selector('#keyList .danger',state='detached')
                     click('#close')
                 # Send browser requests through Forma and stub only the physical device transport.
@@ -879,10 +1008,46 @@ def exercise():
                     assert page.locator("#cards article").count()==7
                     assert page.locator("#cards article:has-text('-1.25 °C')").count()==1
                     assert page.locator("#cards article:has-text('45.15 %')").count()==1
+                    # Use the seven fixture devices. Only navigate and inspect presentation.
+                    page.emulate_media(reduced_motion="reduce")
+                    click('[data-tab="overview"]')
+                    page.wait_for_selector("#homeBody .h-hero img")
+                    assert page.locator(".h-hero img").evaluate("el => getComputedStyle(el).animationName === 'none'")
+                    assert page.locator("header").evaluate(
+                        "el => getComputedStyle(el).backgroundColor.includes('33, 29, 26')")
+                    page.locator('#homeViews button:text-is("Overview")').hover()
+                    assert page.locator('#homeViews button:text-is("Overview")').evaluate(
+                        "el => getComputedStyle(el).backgroundColor === 'rgb(255, 223, 183)'")
+                    check_surface("#overview", [(320, 640, "dashboard-compact"), (375, 812, None),
+                                                (768, 1024, "dashboard-tablet"), (1340, 820, None)])
+                    click('#homeViews button:text-is("Routines")')
+                    check_paint("#overview")
+                    assert page.locator("#homeBody .h-link").first.evaluate(
+                        "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
+                    page.locator('#homeViews button:text-is("Routines")').hover()
+                    routines_hover_color = page.locator('#homeViews button:text-is("Routines")').evaluate(
+                        "el => getComputedStyle(el).backgroundColor")
+                    assert routines_hover_color == "rgb(255, 223, 183)", routines_hover_color
+                    click('#homeViews button:text-is("Overview")')
+                    click('[data-tab="devices"]')
+                    check_surface("#cards", [(320, 640, "cards-compact"), (375, 812, "cards-mobile"),
+                                             (768, 1024, "cards-tablet"), (1340, 820, None)])
+                    page.focus("#search")
+                    page.keyboard.press("Tab")
+                    assert page.evaluate("""() => {
+                        const active = document.activeElement, style = getComputedStyle(active);
+                        return active.closest('#devices') !== null && active.matches(':focus-visible') &&
+                            style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
+                    }""")
+                    assert page.locator("#cards .toggle").first.evaluate(
+                        "el => getComputedStyle(el, '::after').transitionDuration === '0s'")
+                    page.emulate_media(reduced_motion="no-preference")
+                    page.locator(":focus").evaluate("el => el.blur()")
                     capture("devices")
                     click("#rows")
                     assert page.get_attribute("#rows","aria-pressed")=="true"
                     capture("list")
+                    check_surface("#cards", [(320, 640, "cards-list-compact"), (768, 1024, "cards-list-tablet")])
                     page.set_viewport_size({"width":375,"height":860})
                     assert page.evaluate("document.body.scrollWidth<=innerWidth")
                     click("#tiles")
@@ -896,6 +1061,8 @@ def exercise():
                     page.wait_for_selector("#cards article:has-text('83 %')")
                     click("#connect")
                     assert page.locator("#links .version").count()==3
+                    assert page.locator("#links .danger").evaluate_all(
+                        "els => els.length === 3 && els.every(el => getComputedStyle(el).color === 'rgb(255, 188, 176)')")
                     capture("sources")
                     click("#close")
                     page.evaluate("window.testSensor.gatt.disconnect()")
@@ -944,6 +1111,13 @@ def exercise():
                 page.wait_for_selector('text=Sign in to the original profile first.')
                 other.click('#profile')
                 other.click('#signOut')
+                other.wait_for_selector("#signin",state="visible")
+                assert other.locator(".layers").evaluate(
+                    "el => getComputedStyle(el).filter.includes('sepia')")
+                assert other.locator(".brand img").first.evaluate(
+                    "el => el.complete && el.naturalWidth > 0")
+                if os.getenv("FORMA_SCREENSHOTS"):
+                    other.screenshot(animations="disabled",path="previews/signin-warm.png")
                 other.fill('#username','tester')
                 other.fill('#password','a-new-password-for-tests')
                 other.click('#signin .primary')

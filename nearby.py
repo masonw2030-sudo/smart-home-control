@@ -223,12 +223,20 @@ def discover(duration=2.8):
                 continue
         if not sent:
             raise OSError("Local network unavailable.")
+        # Readiness can change after select, and a single UDP destination
+        # can reject a query while other devices are still replying.
+        udp.setblocking(False)
+        receive_error=None
         end=time.monotonic()+duration
         for _ in range(384):
             left=end-time.monotonic()
-            if left<=0 or not select.select([udp],[],[],left)[0]:
-                break
-            data,(addr,port)=udp.recvfrom(9096)
+            try:
+                if left<=0 or not select.select([udp],[],[],left)[0]:
+                    break
+                data,(addr,port)=udp.recvfrom(9096)
+            except (BlockingIOError,InterruptedError,ConnectionResetError,ConnectionRefusedError) as error:
+                receive_error=error
+                continue
             if port==WIZ_PORT:
                 item=wiz_advertisement(data,addr)
                 entries=[item] if item else []
@@ -241,6 +249,8 @@ def discover(duration=2.8):
                 k=(addr,entry["provider"])
                 if k not in results or entry["name"]=="Sonos speaker":
                     results[k]=entry
+        if receive_error is not None and not results:
+            raise receive_error
         for (ip,kind),r in list(results.items()):
             if kind=="route" and (ip,"speaker") in results:
                 player=results[ip,"speaker"]

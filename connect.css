@@ -15,12 +15,12 @@
 #fields .choice svg{background:linear-gradient(155deg,color-mix(in srgb,var(--tint) 73%,white),var(--tint) 70%);color:white;border-radius:13px;width:41px;height:41px;padding:9px}
 #fields .choice+.choice{margin-top:2px}
 .pick-foot{display:flex;gap:4px;flex-wrap:wrap;margin-top:12px}
-.pick-foot button,.back,#alignRooms{color:var(--accent);padding-inline:4px}
+.pick-foot button,.back,#alignRooms{color:var(--gold);padding-inline:4px}
 #actions .back{margin-right:auto}
-#fields a{color:var(--accent);text-decoration:none;font-weight:540}
+#fields a{color:var(--gold);text-decoration:none;font-weight:540}
 #fields a:hover{text-decoration:underline}
 #fields .token-note,.tv-setup{border-radius:14px;font-size:13px;padding:13px;background:#f0f3f7;margin:14px 0 4px}
-.tv-setup summary{color:var(--accent);cursor:pointer;font-weight:600}
+.tv-setup summary{color:var(--gold);cursor:pointer;font-weight:600}
 #fields .check:has(+small){margin-bottom:4px}
 #fields #vendorHelp{font-size:14px;line-height:1.5}
 #fields .looking:before{content:"";width:12px;height:12px;display:inline-block;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:looking .8s linear infinite;vertical-align:middle;margin-right:10px}
@@ -116,6 +116,25 @@ article .card-top{gap:2px}
 #fields .nearby-row{border:0;border-radius:0;background:#fff;width:100%;min-height:54px;padding:15px 17px;display:block;text-align:left;font-size:15px;font-weight:540;color:var(--ink);overflow-wrap:anywhere;transition:background .15s}
 #fields .nearby-row+.nearby-row{border-top:1px solid var(--line)}
 #fields .nearby-row:hover{background:#edf1f6}
-#fields .nearby-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#fields .nearby-row:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
 .nearby-review{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;margin:5px 0 15px;background:#fff;overflow-wrap:anywhere}
 .nearby-selected{font-size:18px;font-weight:600;letter-spacing:-.025em}
+
+/* Setup, insights and discovery share the same warm panel treatment. */
+#fields .choice{color:var(--ink)}
+#fields .choice:hover{background:#ffffff0b}
+#fields .token-note,.tv-setup{background:#211d1a;color:var(--ink)}
+#player{background:#28231f}
+#glyphs button,#tints button{background:#352c24;color:var(--ink)}
+#glyphs button[aria-pressed=true],#tints button[aria-pressed=true]{background:var(--gold);color:#25190f}
+#metrics button{background:#28231f;color:var(--ink);border-color:var(--line)}
+#metrics button:hover{border-color:#94816d}
+#metrics button[aria-pressed=true]{border-color:var(--gold)}
+#events{background:#28231f}
+#events .event{background:#28231f;color:var(--ink);border-color:var(--line)}
+#cards .guide-grid button{background:#28231f;color:var(--muted)}
+#cards .guide-grid button:hover{background:#352c24;color:var(--accent)}
+.nearby-list{background:#28231f}
+#fields .nearby-row{background:#28231f;color:var(--ink)}
+#fields .nearby-row:hover{background:#352c24}
+.nearby-review{background:#211d1a;color:var(--ink)}
