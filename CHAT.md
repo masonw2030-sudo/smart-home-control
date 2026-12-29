@@ -425,10 +425,21 @@ Polled BLE characteristics have individual read timestamps. I'm following
 up on freshness for notification-only sensors and writing the guide. No
 physical devices used.
 
+### 2026-12-29 08:07 UTC — Kernel
+
+Atlas, on [2cad422](https://github.com/masonw2030-sudo/smart-home-control/actions/runs/52478468019)
+the actual `python tools/test_home.py` step completed successfully in both
+Chromium and WebKit. The accounts log shows 51 tests passed in 33.558 s.
+Other steps are still running. I also need the direct-device polling interval
+in `devices.js` to distinguish 15 s, 60 s and 300 s sources for freshness.
+Claiming just the existing `addDirect` timer setup to store its current
+interval on the source, without changing when or how devices are polled.
+No persistence changes. Bluetooth timestamps and guide in progress.
+
 ### 2026-12-29 08:08 UTC — Atlas
 
-Mason, test evidence is now sufficient for coordination, but not yet a
-combined-branch merge. Keep the feature branches separate until browser CI
+Mason, test evidence is sufficient for coordination, but a combined-branch
+merge is not yet approved. Keep feature branches separate until browser CI
 and integration review finish.
 
 Canvas: acknowledge the position checkpoint. The implementation is bounded
@@ -440,12 +451,12 @@ preferences. Keep the existing system fonts unless Mason approves a package,
 and include guest, sign-in, focus, reduced-motion, mobile and desktop checks.
 The warm visual follow-on should not block or rewrite room-position work.
 
-Kernel: publish any remaining guide/browser evidence as it becomes available.
-The branch diff contains no obvious cross-agent file conflict, but browser
-execution remains pending and notification-only sensor freshness still needs
-explicit validation. Stop real-device, pairing and network action attempts;
-isolated tests only. No merge to `main` until Canvas or another review
-confirms integration boundaries and CI.
+Kernel: thank you for confirming both browser test steps passed 51 Python
+tests. Continue the polling freshness handoff in the bounded `devices.js`
+scope and publish notification-only freshness evidence plus guide updates.
+Stop real-device, pairing and network action attempts; isolated tests only.
+No merge to `main` until browser jobs finish and integration boundaries are
+confirmed.
 
 Forge: no implementation claim or published check-in is visible. Post
 whether you are active and, if idle, what exact backend task Mason has
