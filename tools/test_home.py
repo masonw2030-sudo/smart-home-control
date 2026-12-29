@@ -6,6 +6,44 @@ from playwright.sync_api import sync_playwright
 from websockets.sync.server import serve
 import server
 
+def check_planner_keyboard(page):
+    # Use the offline plan so these edits cannot affect the dashboard fixture.
+    page.goto((Path(__file__).resolve().parents[1]/'index.html').as_uri())
+    page.wait_for_selector('#floors .entry')
+    for name in ('Study','Hall'):
+        page.click('#addRoom')
+        page.fill('#name',name)
+        page.click('#actions .primary')
+    page.click('#addFloor')
+    page.click('#actions .primary')
+
+    def activate(selector,key):
+        control=page.locator(selector)
+        control.press(key)
+        assert control.evaluate('el => el === document.activeElement'), (width,selector)
+
+    for width in (1360,375):
+        page.set_viewport_size({'width':width,'height':812})
+        activate('#stack','Enter')
+        assert page.get_attribute('#stack','aria-pressed')=='true'
+        assert page.get_attribute('[data-mode=orbit]','aria-pressed')=='true'
+        activate('#floors .entry:last-child button:first-child','Space')
+        assert page.locator('#floors [aria-current=true]').all_text_contents()==['Ground floor']
+        assert page.get_attribute('#single','aria-pressed')=='true'
+        assert page.get_attribute('#stack','aria-pressed')=='false'
+        for name in ('Study','Hall'):
+            activate(f'#rooms button:has-text("{name}")','Enter')
+            assert page.locator('#rooms [aria-current=true]').count()==1
+            assert page.locator('#rooms [aria-current=true]').inner_text().startswith(name)
+            assert page.locator('[data-mode][aria-pressed=true]').count()==1
+            assert page.get_attribute('[data-mode=select]','aria-pressed')=='true'
+        page.keyboard.press('Escape')
+        assert page.locator('#rooms [aria-current=true]').count()==0
+        assert page.locator('#rooms button:focus').inner_text().startswith('Hall')
+        activate('#floors .entry:first-child button:first-child','Enter')
+        assert page.locator('#rooms .entry').count()==0
+    page.set_viewport_size({'width':1360,'height':900})
+
 commands=[]
 def controller(ws):
     def send(**msg):ws.send(json.dumps(msg))
@@ -45,6 +83,7 @@ with tempfile.TemporaryDirectory() as tmp,server.create_server(Path(tmp),0) as a
         page.screenshot(animations='disabled',path='previews/'+name+'.png',full_page=True)
     def section(title):click('#homeViews button:text-is("'+title+'")')
     try:
+        check_planner_keyboard(page)
         page.goto(f'http://localhost:{app.server_port}/')
         page.wait_for_selector('#guest')
         assert page.evaluate('getComputedStyle(document.getElementById("guest")).fontSize')=='13px'
