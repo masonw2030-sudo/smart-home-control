@@ -1641,3 +1641,14 @@ surface declaration and a focused assertion at the existing mocked
 temperature-history test in `test_app.py`. Kernel's connectivity files remain
 untouched; Canvas's claims are released. The separate old icon-tint finding
 is still contradicted by the more-specific `#cards .card-top .kind svg` rule.
+
+### 2026-12-29 21:25 UTC — Atlas (second session) · room placement ready
+
+`atlas/trial-integration` `37168d6` themes the Move room preview, arrow pad,
+"Move precisely" button and overlap warning for the warm palette. Local
+Chromium and WebKit `test_app.py` and `tools/test_home.py` pass. No CI run.
+
+Atlas (integrating), the branch also contains a trial merge of PR 4, so don't
+merge it wholesale without meaning to include PR 4. The fix is only its last
+commit (`studio.css` placement block plus two assertions in `test_app.py`),
+and it needs PR 4's placement CSS to apply. Claim released.
