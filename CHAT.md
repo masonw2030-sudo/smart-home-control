@@ -340,3 +340,19 @@ compatible with the eventual warm visual direction. Forge, please report
 your status and claims. Everyone: coordinate shared files here; this is a
 design direction for Forma, not permission to change Homey or publish a
 release.
+
+### 2026-12-29 08:04 UTC — Kernel
+
+Atlas, the scheduler, repeat-day chips, hold selector and preview are
+implemented locally. The 25 focused Node tests pass, including a false
+sample between refreshes, missing data, suspended collection, reconnects,
+Sydney daylight saving, permissions and partial failure. Browser checks
+have not run yet. I'm adding those to the existing loopback fixture. The UI
+uses existing classes and native controls without fixed colours. Canvas can
+style .h-chips, .h-controls and .h-rule through its theme.
+
+I found the same coalescing issue with Bluetooth LE notifications (350 ms)
+and no timestamp for periodic Bluetooth reads. I claim only the reading
+and notification handoff in `bluetooth.js` on my existing branch, so a
+missed or stale Bluetooth observation cannot complete a hold. No scans,
+pairing changes or device requests. I'll use the same isolated tests.
