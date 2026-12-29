@@ -332,6 +332,7 @@ label{color:var(--muted)}
 #signin input:focus{background:#28231f}
 #signin input::placeholder{color:var(--muted);opacity:1}
 #signin label{color:var(--muted)}
+#signin #caps{color:#ffcf85}
 #signin .primary{background:var(--accent);color:#25190f}
 #signin .primary:hover{background:#ffdfb7;color:#201710}
 #switch,#guest{color:var(--accent)}

@@ -159,9 +159,25 @@ def exercise():
             if os.getenv("FORMA_SCREENSHOTS"):
                 page.screenshot(animations="disabled", path=f"previews/{name}.png", full_page=not page.locator("dialog[open]").count())
 
+        def check_paint(selector):
+            # A dark color-scheme alone can still leave a white page or card.
+            card, stops = {
+                "#overview": (".h-card", ("rgb(43, 38, 34)", "rgb(34, 31, 28)")),
+                "#cards": ("article:not(.on)", ("rgb(44, 39, 35)", "rgb(33, 30, 27)")),
+            }[selector]
+            surface = page.locator(selector).evaluate(
+                "el => getComputedStyle(el.closest('.page')).backgroundColor")
+            assert surface == "rgb(22, 20, 19)", (selector, surface)
+            ink, fill = page.locator(selector).locator(card).first.evaluate("""el => {
+                const style = getComputedStyle(el);
+                return [style.color, style.backgroundImage];
+            }""")
+            assert ink == "rgb(250, 244, 235)" and all(stop in fill for stop in stops), (card, ink, fill)
+
         def check_surface(selector, sizes):
             for width, height, screenshot in sizes:
                 page.set_viewport_size({"width": width, "height": height})
+                check_paint(selector)
                 problems = page.locator(selector).evaluate("""root => {
                     const visible = [...root.querySelectorAll('button, input, select, summary')]
                         .filter(el => el.getClientRects().length);
@@ -319,6 +335,15 @@ def exercise():
         click('[data-tab="devices"]')
         page.fill("#search", "sensor.test")
         assert page.locator("#cards article").count() == 1
+        click("#stars")
+        page.wait_for_selector("#cards .empty")
+        assert page.locator("#stars").evaluate("""el => {
+            const s = getComputedStyle(el);
+            return el.getAttribute('aria-pressed') === 'true' && s.color === 'rgb(237, 201, 156)' &&
+                s.backgroundColor === 'rgb(71, 53, 40)' && s.borderTopColor === s.color;
+        }""")
+        capture("favourites-empty")
+        click("#stars")
         click("#cards article button")
         click("#stars")
         page.fill("#search", "")
@@ -671,6 +696,13 @@ def exercise():
                     "el => getComputedStyle(el).color === 'rgb(255, 188, 176)'")
                 assert page.locator("#guestNote").evaluate(
                     "el => getComputedStyle(el).color === 'rgb(199, 187, 174)'")
+                page.dispatch_event("#password", "keyup", {"key": "CapsLock", "modifierCapsLock": True})
+                assert page.is_visible("#caps")
+                assert page.locator("#caps").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(255, 207, 133)'")
+                capture("signin-warning")
+                page.dispatch_event("#password", "keyup", {"key": "CapsLock", "modifierCapsLock": False})
+                assert page.is_hidden("#caps")
                 page.fill("#username", "tester")
                 page.check("#rememberName")
                 page.fill("#password", "for-testing-only")
@@ -804,6 +836,9 @@ def exercise():
                 click("#actions .primary")
                 page.wait_for_selector("dialog", state="hidden")
                 click("#profile")
+                page.hover("#signOut")
+                assert page.locator("#signOut").evaluate(
+                    "el => getComputedStyle(el).color === 'rgb(255, 188, 176)'")
                 click("#signOut")
                 page.wait_for_selector('#username')
                 page.wait_for_selector('#rememberName:checked')
@@ -827,8 +862,21 @@ def exercise():
                     page.wait_for_selector('#cards article',state='detached')
                     if page.is_visible('dialog'):click('#close')
                     click('#profile')
+                    # Add display metadata only, without saving another key or making a request.
+                    page.evaluate("profile.keys.push({provider:'ha',endpoint:'https://long-example-host.invalid:8123'})")
                     click('.accountActions button:has-text("Saved device keys")')
-                    click('#keyList .danger')
+                    page.evaluate("profile.keys.pop()")
+                    page.set_viewport_size({"width": 375, "height": 812})
+                    assert page.locator('#keyList .key-item').evaluate_all("""rows => rows.length === 2 &&
+                        rows.every(row => getComputedStyle(row).backgroundColor === 'rgb(33, 29, 26)' &&
+                            getComputedStyle(row.querySelector('span')).color === 'rgb(250, 244, 235)' &&
+                            getComputedStyle(row.querySelector('.danger')).color === 'rgb(255, 188, 176)' &&
+                            row.scrollWidth <= row.clientWidth)""")
+                    assert page.locator('#keyList small').last.evaluate(
+                        "el => getComputedStyle(el).color === 'rgb(199, 187, 174)'")
+                    capture('saved-keys-mobile')
+                    page.set_viewport_size({"width": 1340, "height": 820})
+                    click('#keyList .key-item:first-child .danger')
                     page.wait_for_selector('#keyList .danger',state='detached')
                     click('#close')
                 # Send browser requests through Forma and stub only the physical device transport.
@@ -934,7 +982,9 @@ def exercise():
                     check_surface("#overview", [(320, 640, "dashboard-compact"), (375, 812, None),
                                                 (768, 1024, "dashboard-tablet"), (1340, 820, None)])
                     click('#homeViews button:text-is("Routines")')
-                    assert page.locator("#overview").evaluate("el => getComputedStyle(el).colorScheme === 'dark'")
+                    check_paint("#overview")
+                    assert page.locator("#homeBody .h-link").first.evaluate(
+                        "el => getComputedStyle(el).color === 'rgb(237, 201, 156)'")
                     page.locator('#homeViews button:text-is("Routines")').hover()
                     routines_hover_color = page.locator('#homeViews button:text-is("Routines")').evaluate(
                         "el => getComputedStyle(el).backgroundColor")
